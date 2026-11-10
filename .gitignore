@@ -1,0 +1,33 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Local runtime data
+var/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+data/
+# Old app archive (contains secrets + user data)
+quizforge-original/
+quizforge-original/data/
+
+# Uploads and backups
+uploads/
+backups/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
