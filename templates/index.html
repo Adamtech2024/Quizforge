@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QuizForge — Build Knowledge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div id="toasts"></div>
+
+<!-- ══ NAV ════════════════════════════════════════════ -->
+<nav>
+  <div class="logo" onclick="nav('home')">QuizForge</div>
+  <div class="nav-links" id="nav-links">
+    <button class="nav-lnk" data-view="home"      onclick="nav('home')">Home</button>
+    <button class="nav-lnk" data-view="explore"   onclick="nav('explore')">Explore</button>
+    <button class="nav-lnk" data-view="dashboard" onclick="nav('dashboard')">Dashboard</button>
+    <button class="nav-lnk" data-view="create"    onclick="nav('create')">Create</button>
+        <button class="nav-lnk" data-view="settings"  onclick="nav('settings')">Settings</button>
+        <button class="nav-lnk" data-view="admin" id="nav-admin-btn" onclick="nav('admin')" style="display:none">🔧 Admin</button>
+      </div>
+  <div class="nav-r">
+    <div class="user-btn" id="user-btn" onclick="handleUserBtn()">
+      <div class="avatar" id="nav-av">?</div>
+      <span id="nav-name">Sign In</span>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="logout-btn" style="display:none" onclick="doLogout()">Logout</button>
+    <div class="burger" id="burger" onclick="toggleMenu()">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+</nav>
+
+<!-- ══ HOME ══════════════════════════════════════════ -->
+<div id="view-home" class="view active">
+  <section class="hero">
+    <div class="orb orb-1"></div><div class="orb orb-2"></div>
+    <div class="eyebrow">⚡ AI-Powered Quiz Builder</div>
+    <h1 class="hero-title"><span class="l1">Build Smarter</span><span class="l2">Quizzes.</span></h1>
+    <p class="hero-sub">Generate quizzes from text, URLs, or any file — powered by Gemini or AuTron AI.</p>
+    <div class="hero-ctas">
+      <button class="btn btn-primary btn-lg" onclick="nav('create')">Create Now ✨</button>
+      <button class="btn btn-secondary btn-lg" onclick="nav('explore')">Explore →</button>
+    </div>
+    <div class="hero-stats">
+      <div><div class="hero-stat-num" id="s-quizzes">0</div><div class="hero-stat-label">Quizzes</div></div>
+      <div><div class="hero-stat-num" id="s-plays">0</div><div class="hero-stat-label">Total Plays</div></div>
+      <div><div class="hero-stat-num" id="s-users">0</div><div class="hero-stat-label">Learners</div></div>
+    </div>
+  </section>
+  <section class="features">
+    <div class="section-label">Why QuizForge</div>
+    <h2 class="section-title">Everything you need<br><em>to learn anything.</em></h2>
+    <div class="feat-grid">
+      <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-title">Dual AI Engines</div><div class="feat-desc">Use Gemini for fast cloud generation, or AuTron 5 Neo for fully local, private AI — your choice.</div></div>
+      <div class="feat-card"><div class="feat-icon">📂</div><div class="feat-title">Any File Input</div><div class="feat-desc">Upload PDFs, Word docs, images, spreadsheets, code files — the AI reads them all.</div></div>
+      <div class="feat-card"><div class="feat-icon">🧠</div><div class="feat-title">Mastery Mode</div><div class="feat-desc">Smart spaced repetition targets your weak spots until you've truly mastered the material.</div></div>
+      <div class="feat-card"><div class="feat-icon">⏱️</div><div class="feat-title">Test Mode</div><div class="feat-desc">Timed exam experience with automatic scoring. Perfect for realistic exam preparation.</div></div>
+      <div class="feat-card"><div class="feat-icon">🌐</div><div class="feat-title">Share & Explore</div><div class="feat-desc">Publish quizzes to the community library. Remix others' work and grow together.</div></div>
+      <div class="feat-card"><div class="feat-icon">📊</div><div class="feat-title">Analytics</div><div class="feat-desc">Track progress, streaks, and performance over time with your personal dashboard.</div></div>
+    </div>
+  </section>
+</div>
+
+<!-- ══ EXPLORE ════════════════════════════════════════ -->
+<div id="view-explore" class="view">
+  <div class="view-hd"><h1 class="view-title">Explore Quizzes</h1><p class="view-sub">Community-created quizzes to test your knowledge</p></div>
+  <div class="filters" id="explore-filters">
+    <div class="pill active" onclick="filterQ(this,'all')">All</div>
+    <div class="pill" onclick="filterQ(this,'science')">🔬 Science</div>
+    <div class="pill" onclick="filterQ(this,'history')">📜 History</div>
+    <div class="pill" onclick="filterQ(this,'tech')">💻 Tech</div>
+    <div class="pill" onclick="filterQ(this,'language')">🌍 Language</div>
+    <div class="pill" onclick="filterQ(this,'maths')">📐 Maths</div>
+    <div class="pill" onclick="filterQ(this,'general')">🎯 General</div>
+  </div>
+  <div class="quiz-grid" id="explore-grid"><div style="grid-column:1/-1;text-align:center;padding:56px 0"><div class="spinner"></div></div></div>
+</div>
+
+<!-- ══ DASHBOARD ══════════════════════════════════════ -->
+<div id="view-dashboard" class="view">
+  <div class="dash-layout">
+    <div class="dash-hero">
+      <div class="avatar-lg" id="dash-av">?</div>
+      <div style="flex:1">
+        <div class="prof-name" id="dash-name">Learner</div>
+        <div class="prof-user" id="dash-user">@username</div>
+      </div>
+      <button class="btn btn-secondary" onclick="nav('settings')">Edit Profile</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">Created</div><div class="stat-value" id="ds-cr">0</div><div class="stat-sub">Quizzes made</div></div>
+      <div class="stat-card"><div class="stat-label">Plays</div><div class="stat-value" id="ds-pl">0</div><div class="stat-sub">Total plays</div></div>
+      <div class="stat-card"><div class="stat-label">Likes</div><div class="stat-value" id="ds-li">0</div><div class="stat-sub">Received</div></div>
+      <div class="stat-card"><div class="stat-label">Avg Score</div><div class="stat-value" id="ds-sc">—</div><div class="stat-sub">Last 10 sessions</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-bottom:28px" id="dash-grid">
+      <div>
+        <div class="sec-h2">📚 My Quizzes</div>
+        <div class="glass" style="padding:0;overflow:hidden"><div id="my-q-list" style="padding:6px 18px"></div></div>
+        <button class="btn btn-secondary" style="margin-top:11px;width:100%" onclick="nav('create')">+ New Quiz</button>
+      </div>
+      <div>
+        <div class="sec-h2">⚡ Activity</div>
+        <div class="activity-list" id="act-list"></div>
+      </div>
+    </div>
+    <div style="margin-top:28px">
+      <div class="sec-h2">📊 Stats</div>
+      <div class="glass" style="padding:18px">
+        <div id="stats-summary" style="display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-bottom:18px">
+          <div><div class="stat-label">Quizzes Taken</div><div class="stat-value" style="font-size:22px" id="st-total">0</div></div>
+          <div><div class="stat-label">Avg Score</div><div class="stat-value" style="font-size:22px" id="st-avg">—</div></div>
+          <div><div class="stat-label">Best</div><div class="stat-value" style="font-size:22px" id="st-best">—</div></div>
+          <div><div class="stat-label">Worst</div><div class="stat-value" style="font-size:22px" id="st-worst">—</div></div>
+        </div>
+        <div id="stats-chart" style="display:flex;gap:4px;align-items:flex-end;min-height:80px;margin-bottom:14px"></div>
+        <div id="stats-list" style="max-height:280px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CREATE ══════════════════════════════════════════ -->
+<div id="view-create" class="view">
+  <div class="create-layout">
+    <div class="create-hd">
+      <div style="display:flex;align-items:center;gap:11px;margin-bottom:7px">
+        <h1 class="view-title" id="create-title">Create Quiz</h1>
+        <span class="badge badge-gold" id="edit-badge" style="display:none">Editing</span>
+      </div>
+      <p class="view-sub">Build manually or generate with AI</p>
+    </div>
+
+    <!-- Quiz Info -->
+    <div class="form-sec">
+      <div class="form-sec-title">📋 Quiz Info</div>
+      <div class="form-r form-r2">
+        <div><label class="label">Title *</label><input class="input" id="q-title" placeholder="e.g. Biology 101 Midterm" /></div>
+        <div><label class="label">Category</label>
+          <div class="dd-wrap">
+            <div class="dd-trigger" id="dd-cat" onclick="toggleDD('cat')"><span id="dd-cat-v">General</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-cat">
+              <div class="dd-opt sel" onclick="selDD('cat','General')">General</div>
+              <div class="dd-opt" onclick="selDD('cat','Science')">🔬 Science</div>
+              <div class="dd-opt" onclick="selDD('cat','History')">📜 History</div>
+              <div class="dd-opt" onclick="selDD('cat','Tech')">💻 Tech</div>
+              <div class="dd-opt" onclick="selDD('cat','Language')">🌍 Language</div>
+              <div class="dd-opt" onclick="selDD('cat','Maths')">📐 Maths</div>
+              <div class="dd-opt" onclick="selDD('cat','Geography')">Geography</div>
+              <div class="dd-opt" onclick="selDD('cat','Art')">Art</div>
+              <div class="dd-opt" onclick="selDD('cat','Music')">Music</div>
+              <div class="dd-opt" onclick="selDD('cat','Sports')">Sports</div>
+              <div class="dd-opt" onclick="selDD('cat','Business')">Business</div>
+              <div class="dd-opt" onclick="selDD('cat','Medicine')">Medicine</div>
+              <div class="dd-opt" onclick="selDD('cat','Programming')">Programming</div>
+              <div class="dd-opt" onclick="selDD('cat','Literature')">Literature</div>
+              <div class="dd-opt" onclick="selDD('cat','Economics')">Economics</div>
+              <div class="dd-opt" onclick="selDD('cat','Politics')">Politics</div>
+              <div class="dd-opt" onclick="setOtherCategory()" style="border-top:1px solid var(--border);color:var(--gold)">✏️ Other</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div><label class="label">Description</label><textarea class="textarea" id="q-desc" placeholder="What is this quiz about?" rows="2"></textarea></div>
+      <div style="margin-top:11px"><label class="label">Tags</label><input class="input" id="q-tags" placeholder="e.g. biology, exam prep, cells" /></div>
+      <div style="margin-top:11px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;color:var(--muted)">
+          <input type="checkbox" id="q-public" style="accent-color:var(--gold);width:15px;height:15px"> Make Public
+        </label>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="form-sec">
+      <div class="tabs" id="create-tabs" style="margin-bottom:18px">
+        <button class="tab-btn active" onclick="switchTab('manual',this)">📝 Manual</button>
+        <button class="tab-btn" onclick="switchTab('ai',this)">⚡ AI Generate</button>
+        <button class="tab-btn" onclick="switchTab('import',this)">📥 Import</button>
+      </div>
+
+      <!-- Manual Tab -->
+      <div id="tab-manual" class="tab-panel active">
+        <div class="q-list" id="q-list"></div>
+        <button class="add-q" onclick="addQ()" style="margin-top:11px">+ Add Question</button>
+      </div>
+
+      <!-- AI Tab -->
+      <div id="tab-ai" class="tab-panel">
+
+        <!-- Provider Cards -->
+        <div class="form-sec-title">🤖 AI Provider</div>
+        <div class="provider-cards" id="provider-cards">
+          <div class="pcard active" id="pcard-gemini" onclick="selectProvider('gemini')">
+            <div class="pcard-check">✓</div>
+            <div class="pcard-icon">✨</div>
+            <div class="pcard-name">Gemini</div>
+            <div class="pcard-desc">Fast cloud generation<br>+ Vision for images</div>
+          </div>
+          <div class="pcard" id="pcard-autron" onclick="selectProvider('autron')">
+            <div class="pcard-check"></div>
+            <div class="pcard-icon">⚡</div>
+            <div class="pcard-name">AuTron 5 Neo</div>
+            <div class="pcard-desc">Local on-device AI<br>Private &amp; offline</div>
+          </div>
+        </div>
+
+        <!-- AuTron depth (shown when autron selected) -->
+        <div id="autron-opts" style="display:none;margin-bottom:14px">
+          <label class="label">Reasoning Depth</label>
+          <div class="dd-wrap">
+            <div class="dd-trigger" onclick="toggleDD('depth')"><span id="dd-depth-v">Fast</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-depth">
+              <div class="dd-opt sel" onclick="selDD('depth','fast')">⚡ Fast</div>
+              <div class="dd-opt" onclick="selDD('depth','medium')">🔥 Medium</div>
+              <div class="dd-opt" onclick="selDD('depth','high')">🚀 High</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sources -->
+        <div class="form-sec-title" style="margin-top:6px">📥 Sources</div>
+        <div class="src-tabs">
+          <button class="src-tab active" onclick="switchSrc('text',this)">📄 Text</button>
+          <button class="src-tab" onclick="switchSrc('url',this)">🔗 URL</button>
+          <button class="src-tab" onclick="switchSrc('file',this)">📂 File Upload</button>
+        </div>
+
+        <div id="src-text" style="margin-bottom:11px">
+          <textarea class="textarea" id="ai-text" placeholder="Paste your study material, notes, or any text here..." rows="5"></textarea>
+          <button class="btn btn-sm btn-secondary" style="margin-top:7px" onclick="addSrc('text')">+ Add Text</button>
+        </div>
+        <div id="src-url" style="display:none;margin-bottom:11px">
+          <input class="input" id="ai-url" placeholder="https://example.com/article" />
+          <button class="btn btn-sm btn-secondary" style="margin-top:7px" onclick="addSrc('url')">+ Add URL</button>
+        </div>
+        <div id="src-file" style="display:none;margin-bottom:11px">
+          <div class="upload-zone" id="upload-zone"
+               ondrop="handleDrop(event)" ondragover="event.preventDefault();this.classList.add('drag-over')"
+               ondragleave="this.classList.remove('drag-over')"
+               onclick="document.getElementById('file-hidden').click()">
+            <input type="file" id="file-hidden" multiple class="file-input-hidden" onchange="handleFiles(this.files)">
+            <div class="upload-icon">📂</div>
+            <div class="upload-text">Drop files here or <span>browse</span></div>
+            <div class="upload-sub">PDF, DOCX, Images, TXT, CSV, code files and more — any format</div>
+          </div>
+        </div>
+
+        <!-- Source chips -->
+        <div style="margin-bottom:14px">
+          <label class="label">Added Sources</label>
+          <div class="chips" id="chips"><span style="font-size:12.5px;color:var(--dim)">No sources yet</span></div>
+        </div>
+
+        <!-- Generation Settings -->
+        <div class="form-sec-title">⚙️ Generation Settings</div>
+        <div class="settings-g" style="margin-bottom:14px">
+          <div><label class="label">📊 Count</label>
+            <div class="count-bar" id="count-bar">
+              <button class="count-btn" data-c="5" onclick="selCount(5)">5</button>
+              <button class="count-btn active" data-c="10" onclick="selCount(10)">10</button>
+              <button class="count-btn" data-c="15" onclick="selCount(15)">15</button>
+              <button class="count-btn" data-c="20" onclick="selCount(20)">20</button>
+              <button class="count-btn" data-c="30" onclick="selCount(30)">30</button>
+              <button class="count-btn" data-c="40" onclick="selCount(40)">40</button>
+              <button class="count-btn" data-c="50" onclick="selCount(50)">50</button>
+              <button class="count-btn" data-c="75" onclick="selCount(75)">75</button>
+              <button class="count-btn" data-c="100" onclick="selCount(100)">100</button>
+              <button class="count-btn custom" id="count-custom-btn" onclick="setCustomCount()">✏️</button>
+            </div>
+            <div id="custom-count-wrap" style="display:none;margin-top:7px">
+              <input class="input" id="custom-count-input" type="number" min="1" max="100" placeholder="1-100" style="width:100px;display:inline-block"/>
+              <button class="btn btn-ghost btn-sm" onclick="applyCustomCount()">Set</button>
+            </div>
+          </div>
+          <div><label class="label">Difficulty</label>
+            <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('diff')"><span id="dd-diff-v">Medium</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-diff">
+              <div class="dd-opt" onclick="selDD('diff','Easy')">🟢 Easy</div><div class="dd-opt sel" onclick="selDD('diff','Medium')">🟡 Medium</div>
+              <div class="dd-opt" onclick="selDD('diff','Hard')">🔴 Hard</div><div class="dd-opt" onclick="selDD('diff','Mixed')">🎲 Mixed</div>
+            </div></div>
+          </div>
+          <div><label class="label">Type</label>
+            <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('type')"><span id="dd-type-v">Mixed</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-type">
+              <div class="dd-opt sel" onclick="selDD('type','Mixed')">🔀 Mixed</div><div class="dd-opt" onclick="selDD('type','MCQ')">🅐 MCQ</div>
+              <div class="dd-opt" onclick="selDD('type','True/False')">✅ True/False</div>
+            </div></div>
+          </div>
+          <div><label class="label">Focus</label>
+            <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('focus')"><span id="dd-focus-v">Balanced</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-focus">
+              <div class="dd-opt sel" onclick="selDD('focus','Balanced')">⚖️ Balanced</div><div class="dd-opt" onclick="selDD('focus','Definitions')">📖 Definitions</div>
+              <div class="dd-opt" onclick="selDD('focus','Concepts')">💡 Concepts</div><div class="dd-opt" onclick="selDD('focus','Application')">🔧 Application</div>
+            </div></div>
+          </div>
+          <div><label class="label">Tone</label>
+            <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('tone')"><span id="dd-tone-v">Neutral</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-tone">
+              <div class="dd-opt sel" onclick="selDD('tone','Neutral')">Neutral</div><div class="dd-opt" onclick="selDD('tone','Academic')">🎓 Academic</div>
+              <div class="dd-opt" onclick="selDD('tone','Casual')">😊 Casual</div><div class="dd-opt" onclick="selDD('tone','Challenging')">💪 Challenging</div>
+            </div></div>
+          </div>
+          <div><label class="label">Personality</label>
+            <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('pers')"><span id="dd-pers-v">Standard</span><span class="arr">▼</span></div>
+            <div class="dd-menu" id="dm-pers">
+              <div class="dd-opt sel" onclick="selDD('pers','Standard')">🤖 Standard</div>
+              <div class="dd-opt" onclick="selDD('pers','AuTron')">✨ Gen Z (AuTron)</div>
+            </div></div>
+          </div>
+        </div>
+
+        <button class="gen-btn" id="gen-btn" onclick="generateAI()">
+          <span>⚡ Generate Quiz</span>
+        </button>
+        <div class="ai-status" id="ai-status">
+          <div class="pulse"></div>
+          <span id="ai-status-text">Generating your quiz...</span>
+        </div>
+      </div>
+
+      <!-- Import Tab -->
+      <div id="tab-import" class="tab-panel">
+        <div class="form-sec-title" style="margin-top:0">📥 Import from Quizlet / Blooket</div>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.5">Paste a Quizlet URL, or paste Quizlet export text (term and definition separated by tab).</p>
+        <label class="label">Quizlet URL</label>
+        <input class="input" id="import-url" placeholder="https://quizlet.com/123456789/set-name" style="margin-bottom:11px"/>
+        <label class="label">Or paste export text</label>
+        <textarea class="textarea" id="import-text" placeholder="term &#9; definition&#10;mitochondria &#9; powerhouse of the cell" rows="5" style="margin-bottom:14px"></textarea>
+        <button class="btn btn-primary" style="width:100%" onclick="doImport()" id="import-btn">📥 Import Questions</button>
+        <div id="import-status" style="margin-top:11px;display:none"></div>
+      </div>
+    </div>
+
+    <!-- Save Bar -->
+    <div style="display:flex;justify-content:flex-end;gap:11px;padding-top:7px">
+      <button class="btn btn-ghost" onclick="nav('dashboard')">Cancel</button>
+      <button class="btn btn-secondary" onclick="saveQuiz(false)">Save Draft</button>
+      <button class="btn btn-primary" onclick="saveQuiz(true)">Publish ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DETAIL ══════════════════════════════════════════ -->
+<div id="view-detail" class="view">
+  <div class="detail-hero">
+    <div class="detail-bar"></div>
+    <div style="display:flex;gap:7px;margin-bottom:11px;flex-wrap:wrap">
+      <span class="badge badge-gold" id="d-cat">General</span>
+      <span class="badge badge-green" id="d-diff">Medium</span>
+      <span class="badge badge-gold" id="d-type">Mixed</span>
+    </div>
+    <h1 class="detail-title" id="d-title">Quiz Title</h1>
+    <p class="detail-desc" id="d-desc"></p>
+    <div class="detail-meta">
+      <span class="detail-mi">📝 <span id="d-qc">0 questions</span></span>
+      <span class="detail-mi">👤 <span id="d-auth">Anonymous</span></span>
+      <span class="detail-mi">▶️ <span id="d-plays">0 plays</span></span>
+      <span class="detail-mi">❤️ <span id="d-likes">0</span></span>
+    </div>
+    <div class="chips" id="d-tags" style="margin:14px 0 18px"></div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;padding-bottom:28px">
+      <button class="btn btn-ghost btn-sm" onclick="likeQuiz()">❤️ Like</button>
+      <button class="btn btn-ghost btn-sm" onclick="shareQuiz()">Share</button>
+      <button class="btn btn-ghost btn-sm" onclick="remixQuiz()">🔀 Remix</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportAnki()">📥 Anki</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportQuizlet()">📥 Quizlet</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportJSON()">📥 JSON</button>
+      <button class="btn btn-ghost btn-sm" id="d-edit-btn" style="display:none" onclick="editCurrent()">✏️ Edit</button>
+      <button class="btn btn-danger btn-sm" id="d-admin-del-btn" style="display:none" onclick="adminDeleteQuizFromDetail()">🗑 Admin Delete</button>
+    </div>
+  </div>
+  <div class="mode-cards">
+    <div class="mode-card" onclick="startPlay('study')"><div class="mode-icon">📖</div><div class="mode-name">Study</div><div class="mode-desc">Instant feedback with explanations after each answer</div></div>
+    <div class="mode-card" onclick="startPlay('test')"><div class="mode-icon">⏱️</div><div class="mode-name">Test</div><div class="mode-desc">Timed exam — no hints, score revealed at the end</div></div>
+    <div class="mode-card" onclick="startPlay('practice')"><div class="mode-icon">🔥</div><div class="mode-name">Practice</div><div class="mode-desc">Smart loop — wrong answers repeat until mastered</div></div>
+    <div class="mode-card" onclick="startPlay('adaptive')"><div class="mode-icon">🧠</div><div class="mode-name">Adaptive</div><div class="mode-desc">Adjusts difficulty in real-time — gets harder as you improve</div></div>
+    <div class="mode-card" onclick="startFlashcards()"><div class="mode-icon">🃏</div><div class="mode-name">Flashcards</div><div class="mode-desc">Flip through cards, mark mastered or still learning</div></div>
+    <div class="mode-card" onclick="startExam()"><div class="mode-icon">📄</div><div class="mode-name">Exam Paper</div><div class="mode-desc">Full mock exam with mark scheme and print option</div></div>
+    <div class="mode-card" onclick="startMatch()"><div class="mode-icon">🧩</div><div class="mode-name">Match</div><div class="mode-desc">Speed match questions to answers against the clock</div></div>
+  </div>
+  <div style="padding:0 22px 40px;max-width:880px;margin:0 auto">
+    <div class="sec-h2">Preview</div>
+    <div id="d-preview"></div>
+  </div>
+</div>
+
+<!-- ══ PLAY ══════════════════════════════════════════ -->
+<div id="view-play" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitPlay()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="play-title">Quiz</div>
+      <span class="badge badge-gold" id="play-badge">Study</span>
+    </div>
+    <div class="play-timer" id="play-timer" style="display:none">0:00</div>
+  </div>
+  <div class="prog-bar"><div class="prog-fill" id="prog-fill"></div></div>
+
+  <!-- Question Screen -->
+  <div id="play-q-screen">
+    <div class="play-body">
+      <div class="mastery-wrap" id="mastery-wrap" style="display:none">
+        <div class="mastery-hd"><span>Mastery</span><div class="streak" id="streak-el">🔥 0 streak</div></div>
+        <div class="mastery-track"><div class="mastery-fill" id="mastery-fill" style="width:0%"></div></div>
+      </div>
+      <div class="q-counter" id="q-counter">Question 1 of 10</div>
+      <div id="q-image" style="display:none;text-align:center"></div>
+      <div class="q-text" id="q-text">Loading...</div>
+      <div class="opts-list" id="opts-list"></div>
+      <div id="exp-area"></div>
+      <div style="text-align:center"><button class="next-btn" id="next-btn" style="display:none" onclick="nextQ()">Next →</button></div>
+    </div>
+  </div>
+
+  <!-- Results Screen -->
+  <div id="play-res-screen" style="display:none">
+    <div class="results-wrap fade-in">
+      <div class="results-ring">
+        <svg width="148" height="148" viewBox="0 0 148 148">
+          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(200,168,75,.14)" stroke-width="6"/>
+          <circle cx="74" cy="74" r="68" fill="none" stroke="var(--gold)" stroke-width="6"
+            stroke-dasharray="427.26" id="res-circle" stroke-dashoffset="427.26" stroke-linecap="round"
+            style="transition:stroke-dashoffset 1.2s ease"/>
+        </svg>
+        <div class="results-pct" id="res-pct">0%</div>
+        <div class="results-lbl">Score</div>
+      </div>
+      <div class="results-title" id="res-title">Well done!</div>
+      <div class="results-sub" id="res-sub">Here's how you did</div>
+      <div class="results-grid">
+        <div class="res-stat"><div class="res-val" id="rc-correct">0</div><div class="res-label">Correct</div></div>
+        <div class="res-stat"><div class="res-val" id="rc-wrong">0</div><div class="res-label">Wrong</div></div>
+        <div class="res-stat"><div class="res-val" id="rc-time">0s</div><div class="res-label">Time</div></div>
+      </div>
+      <div class="results-actions">
+        <button class="btn btn-primary" id="review-missed-btn" onclick="reviewMissed()" style="display:none">🔥 Review Missed</button>
+        <button class="btn btn-secondary" onclick="restartPlay()">↺ Retry</button>
+        <button class="btn btn-primary" onclick="exitPlay()">Done ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SETTINGS ══════════════════════════════════════ -->
+<div id="view-settings" class="view">
+  <div class="settings-layout">
+    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title">⚙️ Settings</h1></div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2">👤 Profile</div>
+      <div class="settings-card">
+        <div class="settings-row"><div><div class="sr-label">👤 Display Name</div><div class="sr-sub">Shown on quizzes and profile</div></div><input class="input" id="s-name" style="max-width:190px" placeholder="Your name"/></div>
+        <div class="settings-row"><div><div class="sr-label">🔑 Username</div><div class="sr-sub">Unique @handle</div></div><input class="input" id="s-user" style="max-width:190px" placeholder="@username"/></div>
+        <div class="settings-row"><div><div class="sr-label">📧 Email</div><div class="sr-sub">For account recovery</div></div><input class="input" id="s-email" style="max-width:190px" placeholder="you@email.com" type="email"/></div>
+        <div class="settings-row"><div style="flex:1"></div><button class="btn btn-primary btn-sm" onclick="saveProfile()">💾 Save</button></div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2">🔒 Security</div>
+      <div class="settings-card">
+        <div class="settings-row"><div><div class="sr-label">🔑 Change Password</div><div class="sr-sub">Update your account password</div></div></div>
+        <div style="padding:0 18px 18px;display:grid;gap:11px">
+          <input class="input" id="s-cur-pass" type="password" placeholder="Current password" style="max-width:220px"/>
+          <input class="input" id="s-new-pass" type="password" placeholder="New password (min 4 chars)" style="max-width:220px"/>
+          <div style="display:flex;gap:9px;align-items:center"><button class="btn btn-secondary btn-sm" onclick="changePassword()">🔒 Update Password</button><span id="pw-status" style="font-size:13px"></span></div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2">🎨 Appearance</div>
+      <div class="settings-card">
+        <div class="settings-row"><div><div class="sr-label">🌙 Dark Mode</div><div class="sr-sub">Toggle light/dark theme</div></div>
+          <label class="toggle-wrap"><input type="checkbox" class="toggle-input" id="dark-toggle" checked onchange="toggleTheme(this)"><span class="toggle-sl"></span></label>
+        </div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2">ℹ️ About</div>
+      <div class="settings-card">
+        <div class="settings-row"><div class="sr-label">📦 Version</div><span style="font-family:var(--mono);font-size:13.5px;color:var(--muted)">A.V5.1 BETA</span></div>
+        <div class="settings-row"><div><div class="sr-label">🗑️ Clear Local Data</div><div class="sr-sub">Wipe all local quizzes and settings</div></div><button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Clear</button></div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px;border:2px solid rgba(220,80,80,.35);border-radius:var(--r);padding:22px;background:rgba(220,80,80,.04)">
+      <div class="sec-h2" style="color:#dc5050">☠️ HIGHLY DANGEROUS AREA</div>
+      <div class="settings-card" style="border-color:rgba(220,80,80,.25)">
+        <div class="settings-row"><div><div class="sr-label" style="color:#dc5050">🗑 Delete Account</div><div class="sr-sub">Permanently delete your account and all data. Requires 3 confirmations.</div></div><button class="btn btn-danger btn-sm" onclick="dangerDeleteAccount()">🗑 Delete Account</button></div>
+        <div style="border-top:1px solid rgba(220,80,80,.15);padding:14px 18px">
+          <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
+            <div style="flex:1;min-width:140px"><div class="sr-label" style="color:#dc5050;font-size:13px">📊 Clear Stats</div><div class="sr-sub" style="font-size:11px">Remove attempts, scores, or activity</div></div>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('attempts')">🧹 Attempts</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('scores')">🧹 Scores</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('activity')">🧹 Activity</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('all')">🧹 All Stats</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="donate-card">
+      <div style="font-size:26px;margin-bottom:11px">☕ 💜 ✨</div>
+      <div style="font-family:var(--head);font-size:22px;font-weight:700;margin-bottom:7px">Support QuizForge</div>
+      <div style="font-size:13.5px;color:var(--muted);margin-bottom:18px;line-height:1.6">If QuizForge has helped you learn, consider buying us a coffee!</div>
+      <a href="https://revolut.me/adamtech2024" target="_blank" class="btn btn-primary btn-lg">💜 Donate via Revolut</a>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ADMIN ══════════════════════════════════════════ -->
+<div id="view-admin" class="view">
+  <div class="admin-layout">
+    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title">🔧 Admin Panel</h1><p class="view-sub">Manage users and quizzes across QuizForge</p></div>
+    <div class="admin-section">
+      <h2>Users <span id="admin-user-count" style="font-weight:400;color:var(--muted)"></span></h2>
+      <div id="admin-user-list"></div>
+    </div>
+    <div class="admin-section" id="admin-quiz-section" style="display:none">
+      <h2 id="admin-quiz-header">Quizzes</h2>
+      <div id="admin-quiz-list"></div>
+      <button class="btn btn-ghost btn-sm" onclick="adminCloseQuizList()" style="margin-top:11px">← Back to users</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ FLASHCARDS ══════════════════════════════════════ -->
+<div id="view-flashcards" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitFlashcards()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="fc-title">Flashcards</div>
+      <span class="badge badge-gold" id="fc-badge">🃏 Flashcards</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-ghost btn-sm" onclick="shuffleFlashcards()">🔀 Shuffle</button>
+      <span class="q-counter" id="fc-counter" style="margin-bottom:0">1 / 10</span>
+    </div>
+  </div>
+  <div class="prog-bar"><div class="prog-fill" id="fc-prog" style="width:0%"></div></div>
+
+  <!-- Card Area -->
+  <div id="fc-card-screen" style="max-width:640px;margin:0 auto;padding:36px 20px">
+    <div class="fc-scene">
+      <div class="fc-card" id="fc-card" onclick="flipCard()">
+        <div class="fc-front">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+            <span class="badge badge-gold" id="fc-cat">General</span>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-q-text').textContent)" title="Read aloud">🔊</button>
+              <span class="badge badge-green" id="fc-type">MCQ</span>
+            </div>
+          </div>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px 0">
+            <div id="fc-q-text" style="font-family:var(--head);font-size:clamp(19px,3.5vw,27px);font-weight:700;line-height:1.35;text-align:center"></div>
+          </div>
+          <div style="text-align:center;color:var(--dim);font-size:12.5px;margin-top:14px">Click or press Space to flip</div>
+        </div>
+        <div class="fc-back">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#7eda96">✓ CORRECT ANSWER</span>
+            <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-answer').textContent)" title="Read aloud">🔊</button>
+          </div>
+          <div id="fc-answer" style="font-family:var(--head);font-size:clamp(17px,3vw,23px);font-weight:700;line-height:1.3;color:#7eda96;margin-bottom:16px"></div>
+          <div id="fc-explanation" style="font-size:14px;color:var(--muted);line-height:1.6;flex:1"></div>
+          <div id="fc-all-opts" style="margin-top:14px;font-size:12.5px;color:var(--dim);white-space:pre-line;line-height:1.5"></div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:11px;margin-top:22px">
+      <button class="fc-btn-still" onclick="fcMark('learning')" id="fc-btn-learning">❌ Still Learning (←)</button>
+      <button class="fc-btn-mastered" onclick="fcMark('mastered')" id="fc-btn-mastered">✅ Mastered (→)</button>
+    </div>
+    <div class="fc-progress" id="fc-progress" style="margin-top:14px">
+      <span id="fc-learning-count" style="color:var(--muted)">Still Learning: 0</span>
+      <span id="fc-mastered-count" style="color:#7eda96">Mastered: 0</span>
+    </div>
+  </div>
+
+  <!-- Flashcard Complete Screen -->
+  <div id="fc-complete-screen" style="display:none">
+    <div class="results-wrap fade-in">
+      <div style="font-size:52px;margin-bottom:16px">🎉</div>
+      <div class="results-title" id="fc-complete-title">All Cards Reviewed!</div>
+      <div class="results-sub" id="fc-complete-sub">Review summary</div>
+      <div class="results-grid" style="margin-bottom:28px">
+        <div class="res-stat"><div class="res-val" id="fc-res-mastered" style="color:#7eda96">0</div><div class="res-label">Mastered</div></div>
+        <div class="res-stat"><div class="res-val" id="fc-res-learning" style="color:#ff9999">0</div><div class="res-label">Still Learning</div></div>
+        <div class="res-stat"><div class="res-val" id="fc-res-total">0</div><div class="res-label">Total Cards</div></div>
+      </div>
+      <div class="results-actions">
+        <button class="btn btn-secondary" onclick="restartFlashcards()">↺ Restart All</button>
+        <button class="btn btn-primary" id="fc-study-unmastered-btn" onclick="studyUnmastered()" style="display:none">🔥 Study Unmastered</button>
+        <button class="btn btn-ghost" onclick="exitFlashcards()">Done ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ EXAM PAPER ══════════════════════════════════════ -->
+<div id="view-exam" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitExam()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="exam-title">Mock Exam</div>
+      <span class="badge badge-gold">📄 Exam Paper</span>
+    </div>
+    <div class="play-timer" id="exam-timer" style="display:none">0:00</div>
+  </div>
+
+  <div id="exam-paper-screen">
+    <div class="exam-paper" id="exam-paper">
+      <div class="exam-header">
+        <div style="font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.12em;margin-bottom:5px">QuizForge Examination Board</div>
+        <div class="exam-title" id="exam-paper-title">GENERAL CERTIFICATE OF EDUCATION</div>
+        <div style="font-size:14.5px;color:var(--muted);margin-top:4px" id="exam-paper-subject">Mock Examination Paper</div>
+        <div style="display:flex;justify-content:center;gap:28px;margin-top:14px;font-size:13px;color:var(--muted)">
+          <span>Time Allowed: <strong id="exam-time-display" style="color:var(--text)">45 Minutes</strong></span>
+          <span>Total Marks: <strong id="exam-total-marks" style="color:var(--text)">0</strong></span>
+        </div>
+      </div>
+      <div class="exam-candidate">
+        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Name</span><input class="exam-fill-input" id="exam-candidate-name" placeholder="Enter your name" style="margin-top:4px"/></div>
+        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Number</span><input class="exam-fill-input" id="exam-candidate-number" placeholder="e.g. 10482" style="margin-top:4px"/></div>
+      </div>
+      <div class="exam-instructions">
+        <div style="font-weight:700;margin-bottom:6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--gold)">Instructions to Candidates</div>
+        <ul style="font-size:13px;color:var(--muted);line-height:1.8;padding-left:18px">
+          <li>Answer ALL questions in the spaces provided on this paper.</li>
+          <li>For multiple-choice questions, select ONE option clearly.</li>
+          <li>For short-answer questions, write clearly in the provided space.</li>
+        </ul>
+      </div>
+      <div id="exam-questions"></div>
+      <div class="exam-actions" style="display:flex;gap:11px;justify-content:center;margin-top:32px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-lg" onclick="submitExam()">📤 Submit Mock Exam</button>
+        <button class="btn btn-secondary" onclick="toggleMarkScheme()">👁️ Toggle Mark Scheme</button>
+        <button class="btn btn-ghost" onclick="window.print()">🖨️ Print Exam Paper</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exam Results Screen -->
+  <div id="exam-results-screen" style="display:none">
+    <div class="results-wrap fade-in">
+      <div class="results-ring">
+        <svg width="148" height="148" viewBox="0 0 148 148">
+          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(200,168,75,.14)" stroke-width="6"/>
+          <circle cx="74" cy="74" r="68" fill="none" stroke="var(--gold)" stroke-width="6"
+            stroke-dasharray="427.26" id="exam-res-circle" stroke-dashoffset="427.26" stroke-linecap="round"
+            style="transition:stroke-dashoffset 1.2s ease"/>
+        </svg>
+        <div class="results-pct" id="exam-res-pct">0%</div>
+        <div class="results-lbl">Score</div>
+      </div>
+      <div class="results-title" id="exam-res-title">Exam Complete</div>
+      <div class="results-sub" id="exam-res-sub">Here is your result</div>
+      <div class="results-grid">
+        <div class="res-stat"><div class="res-val" id="exam-rc-correct" style="color:#7eda96">0</div><div class="res-label">Correct</div></div>
+        <div class="res-stat"><div class="res-val" id="exam-rc-wrong" style="color:#ff9999">0</div><div class="res-label">Wrong</div></div>
+        <div class="res-stat"><div class="res-val" id="exam-rc-marks">0/0</div><div class="res-label">Marks</div></div>
+      </div>
+      <div class="results-actions">
+        <button class="btn btn-secondary" onclick="reviewExamAnswers()">📋 Review Paper & Mark Scheme</button>
+        <button class="btn btn-secondary" onclick="startExam()">↺ Retake Exam</button>
+        <button class="btn btn-primary" onclick="exitExam()">Done ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MATCH GAME ══════════════════════════════════════ -->
+<div id="view-match" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitMatch()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="match-title">Match Game</div>
+      <span class="badge badge-gold">🧩 Match</span>
+    </div>
+    <div class="match-timer" id="match-timer">0.0s</div>
+  </div>
+
+  <div id="match-game-screen">
+    <div class="match-container">
+      <div class="match-header">
+        <span id="match-pairs-left" style="color:var(--muted);font-size:14px;font-weight:500">6 pairs remaining</span>
+        <span id="match-penalty" style="color:#ff9999;font-size:13px;font-family:var(--mono)"></span>
+      </div>
+      <div class="match-grid" id="match-grid"></div>
+    </div>
+  </div>
+
+  <!-- Match Complete Screen -->
+  <div id="match-complete-screen" style="display:none">
+    <div class="match-complete fade-in">
+      <div style="font-size:52px;margin-bottom:14px">🏆</div>
+      <div class="match-time-result" id="match-final-time">0.0s</div>
+      <div style="font-family:var(--head);font-size:28px;font-weight:700;margin-bottom:8px">All Matched!</div>
+      <div style="font-size:15px;color:var(--muted);margin-bottom:28px" id="match-best-msg"></div>
+      <div class="results-actions">
+        <button class="btn btn-secondary" onclick="startMatch()">↺ Play Again</button>
+        <button class="btn btn-primary" onclick="exitMatch()">Done ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODALS ══════════════════════════════════════════ -->
+<div class="modal-ov" id="modal-login">
+  <div class="modal-box">
+    <div class="modal-hd"><div class="modal-title">Join QuizForge</div><button class="modal-close" onclick="closeModal('modal-login')">✕</button></div>
+    <div class="tabs" style="margin-bottom:18px">
+      <button class="tab-btn active" onclick="switchLoginTab('signin',this)">Sign In</button>
+      <button class="tab-btn" onclick="switchLoginTab('signup',this)">Sign Up</button>
+    </div>
+    <div id="login-signin" class="tab-panel active">
+      <label class="label">Username</label>
+      <input class="input" id="si-user" placeholder="Your username" style="margin-bottom:11px" onkeydown="if(event.key==='Enter')doSignIn()"/>
+      <label class="label">Password</label>
+      <input class="input" id="si-pass" type="password" placeholder="Password" style="margin-bottom:7px" onkeydown="if(event.key==='Enter')doSignIn()"/>
+      <div style="text-align:right;margin-bottom:18px"><a href="#" style="color:var(--gold);font-size:12.5px;text-decoration:none" onclick="openModal('modal-forgot');return false">Forgot Password?</a></div>
+      <button class="btn btn-primary" style="width:100%" onclick="doSignIn()">Sign In →</button>
+      <p id="si-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
+    </div>
+    <div id="login-signup" class="tab-panel">
+      <label class="label">Username</label>
+      <input class="input" id="su-user" placeholder="e.g. curious_learner" style="margin-bottom:7px"/>
+      <p style="font-size:12px;color:var(--dim);margin-bottom:11px">Letters, numbers and underscores only</p>
+      <label class="label">Display Name</label>
+      <input class="input" id="su-display" placeholder="Your name" style="margin-bottom:11px"/>
+      <label class="label">Password</label>
+      <input class="input" id="su-pass" type="password" placeholder="At least 4 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doSignUp()"/>
+      <button class="btn btn-primary" style="width:100%" onclick="doSignUp()">Create Account →</button>
+      <p id="su-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="modal-forgot">
+  <div class="modal-box">
+    <div class="modal-hd"><div class="modal-title">Reset Password</div><button class="modal-close" onclick="closeModal('modal-forgot')">✕</button></div>
+    <div id="forgot-step-email">
+      <p style="color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6">Enter your email or username and we'll send you a reset link.</p>
+      <label class="label">Email or Username</label>
+      <input class="input" id="forgot-input" placeholder="you@email.com or username" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doForgotPassword()"/>
+      <button class="btn btn-primary" style="width:100%" onclick="doForgotPassword()">Send Reset Link →</button>
+      <p id="forgot-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
+      <p id="forgot-success" style="color:#7eda96;font-size:13px;margin-top:9px;display:none"></p>
+    </div>
+    <div id="forgot-step-reset" style="display:none">
+      <p style="color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6">Enter your new password below.</p>
+      <label class="label">New Password</label>
+      <input class="input" id="forgot-new-pass" type="password" placeholder="At least 4 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doResetPassword()"/>
+      <button class="btn btn-primary" style="width:100%" onclick="doResetPassword()">Reset Password ✓</button>
+      <p id="reset-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
+      <p id="reset-success" style="color:#7eda96;font-size:13px;margin-top:9px;display:none"></p>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="modal-confirm">
+  <div class="modal-box">
+    <div class="modal-hd"><div class="modal-title" id="conf-title">Are you sure?</div><button class="modal-close" onclick="closeModal('modal-confirm')">✕</button></div>
+    <p id="conf-body" style="color:var(--muted);font-size:14.5px;margin-bottom:22px;line-height:1.6"></p>
+    <div style="display:flex;gap:11px;justify-content:flex-end">
+      <button class="btn btn-secondary" id="conf-cancel" onclick="closeModal('modal-confirm')">Cancel</button>
+      <button class="btn btn-danger" id="conf-ok">Confirm</button>
+    </div>
+  </div>
+</div>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

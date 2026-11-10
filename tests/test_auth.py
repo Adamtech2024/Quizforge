@@ -1,0 +1,117 @@
+"""Authentication and session tests."""
+
+from __future__ import annotations
+
+from tests.helpers import auth_headers, signup
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_signup_signin_me_and_signout(client):
+    response = signup(client, "alice", "correct-horse-battery", display_name="Alice")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["user"]["username"] == "alice"
+    assert body["token"]
+    headers = auth_headers(response)
+
+    me = client.get("/api/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["user"]["username"] == "alice"
+    assert me.json()["user"]["isAdmin"] is True  # first account becomes admin
+
+    signout = client.post("/api/auth/signout", headers=headers)
+    assert signout.status_code == 200
+    assert client.get("/api/me", headers=headers).status_code == 401
+
+
+def test_cookie_session_works_without_bearer(client):
+    signup(client, "cookieuser", "correct-horse-battery")
+    me = client.get("/api/me")
+    assert me.status_code == 200
+    assert me.json()["user"]["username"] == "cookieuser"
+
+
+def test_signin_wrong_password_and_duplicate_username(client):
+    signup(client, "bob", "correct-horse-battery")
+    wrong = client.post("/api/auth/signin", json={"username": "bob", "password": "nope-nope-nope"})
+    assert wrong.status_code == 401
+
+    duplicate = signup(client, "bob", "correct-horse-battery")
+    assert duplicate.status_code == 409
+
+    good = client.post("/api/auth/signin", json={"username": "bob", "password": "correct-horse-battery"})
+    assert good.status_code == 200
+    assert good.json()["user"]["username"] == "bob"
+
+
+def test_signup_validation(client):
+    short = signup(client, "shorty", "1234567")
+    assert short.status_code == 422
+
+    bad_name = signup(client, "bad name!", "correct-horse-battery")
+    assert bad_name.status_code == 400
+
+    bad_email = signup(client, "emailuser", "correct-horse-battery", email="not-an-email")
+    assert bad_email.status_code == 400
+
+
+def test_me_requires_auth(client):
+    assert client.get("/api/me").status_code == 401
+
+
+def test_profile_update_and_password_change(client):
+    response = signup(client, "carol", "correct-horse-battery")
+    headers = auth_headers(response)
+
+    updated = client.post(
+        "/api/auth/update-profile",
+        headers=headers,
+        json={"displayName": "Carol C", "email": "carol@example.com", "bio": "hello"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["user"]["displayName"] == "Carol C"
+
+    changed = client.post(
+        "/api/auth/change-password",
+        headers=headers,
+        json={"currentPassword": "correct-horse-battery", "newPassword": "a-new-password"},
+    )
+    assert changed.status_code == 200
+    new_headers = {"Authorization": f"Bearer {changed.json()['token']}"}
+
+    assert client.get("/api/me", headers=headers).status_code == 401
+    assert client.get("/api/me", headers=new_headers).status_code == 200
+
+
+def test_password_reset_flow(client):
+    signup(client, "dave", "correct-horse-battery", email="dave@example.com")
+
+    forgot = client.post("/api/auth/forgot-password", json={"email": "dave@example.com"})
+    assert forgot.status_code == 200
+    reset_link = forgot.json().get("reset_link")
+    assert reset_link, forgot.text
+    token = reset_link.split("reset_token=", 1)[1]
+
+    reset = client.post(
+        "/api/auth/reset-password",
+        json={"token": token, "password": "brand-new-password"},
+    )
+    assert reset.status_code == 200
+
+    reuse = client.post(
+        "/api/auth/reset-password",
+        json={"token": token, "password": "another-password"},
+    )
+    assert reuse.status_code == 400
+
+    assert client.post(
+        "/api/auth/signin", json={"username": "dave", "password": "correct-horse-battery"}
+    ).status_code == 401
+    assert client.post(
+        "/api/auth/signin", json={"username": "dave", "password": "brand-new-password"}
+    ).status_code == 200

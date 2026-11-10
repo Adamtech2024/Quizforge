@@ -1,0 +1,232 @@
+"""Authentication: users, password verification, sessions, and password resets."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app import models
+from app.config import settings
+from app.db import get_db
+from app.security import (
+    future,
+    hash_password,
+    hash_token,
+    needs_rehash,
+    new_token,
+    normalize_email,
+    utcnow,
+    validate_password,
+    validate_username,
+    verify_password,
+)
+
+SESSION_COOKIE = "qf_session"
+CSRF_COOKIE = "qf_csrf"
+SESSION_DAYS = 7
+
+
+def create_user(
+    db: Session,
+    username: str,
+    password: str,
+    display_name: str = "",
+    email: str | None = None,
+) -> models.User:
+    try:
+        username = validate_username(username)
+        validate_password(password)
+        email = normalize_email(email or "") or None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if db.scalar(select(models.User).where(models.User.username == username)):
+        raise HTTPException(status_code=409, detail="Username already taken")
+    if email and db.scalar(select(models.User).where(models.User.email == email)):
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    is_first = db.scalar(select(models.User.id).limit(1)) is None
+    user = models.User(
+        username=username,
+        email=email,
+        display_name=(display_name or username).strip()[:80],
+        password_hash=hash_password(password),
+        email_verified=False,
+        is_admin=is_first or (email is not None and email in settings.admin_emails),
+        plan="free",
+    )
+    db.add(user)
+    db.flush()
+    user.storage = models.UserStorage(user_id=user.id, data={})
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def authenticate(db: Session, identifier: str, password: str) -> models.User | None:
+    value = (identifier or "").strip().lower()
+    if not value:
+        return None
+    user = db.scalar(
+        select(models.User).where(or_(models.User.username == value, models.User.email == value))
+    )
+    if user is None or not user.password_hash:
+        return None
+    if not verify_password(user.password_hash, password):
+        return None
+    if user.is_banned:
+        raise HTTPException(status_code=403, detail="This account is suspended")
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+        db.commit()
+    return user
+
+
+def create_session(db: Session, user: models.User, request: Request) -> tuple[str, str]:
+    token = new_token(32)
+    csrf = new_token(24)
+    session = models.AuthSession(
+        token_hash=hash_token(token),
+        csrf_token=csrf,
+        user_id=user.id,
+        ip=(request.client.host if request.client else "")[:64],
+        user_agent=request.headers.get("user-agent", "")[:300],
+        expires_at=future(days=SESSION_DAYS),
+    )
+    db.add(session)
+    db.commit()
+    return token, csrf
+
+
+def set_session_cookies(response: Response, token: str, csrf: str) -> None:
+    max_age = SESSION_DAYS * 24 * 60 * 60
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=max_age,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        path="/",
+    )
+    response.set_cookie(
+        CSRF_COOKIE,
+        csrf,
+        max_age=max_age,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        path="/",
+    )
+
+
+def clear_session_cookies(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
+
+
+def _token_from_request(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip() or None
+    return request.cookies.get(SESSION_COOKIE)
+
+
+def resolve_session(db: Session, request: Request) -> tuple[models.User | None, models.AuthSession | None]:
+    token = _token_from_request(request)
+    if not token:
+        return None, None
+    session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
+    if session is None:
+        return None, None
+    expires = session.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=utcnow().tzinfo)
+    if expires <= utcnow():
+        db.delete(session)
+        db.commit()
+        return None, None
+    user = db.get(models.User, session.user_id)
+    if user is None or user.is_banned:
+        return None, None
+
+    # Avoid a write on every request; once a minute is enough for presence.
+    last = session.last_seen_at
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=utcnow().tzinfo)
+    if (utcnow() - last).total_seconds() > 60:
+        session.last_seen_at = utcnow()
+        db.commit()
+    return user, session
+
+
+def revoke_current_session(db: Session, request: Request) -> None:
+    token = _token_from_request(request)
+    if not token:
+        return
+    session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
+    if session is not None:
+        db.delete(session)
+        db.commit()
+
+
+def revoke_all_sessions(db: Session, user: models.User) -> None:
+    for session in list(user.sessions):
+        db.delete(session)
+    db.commit()
+
+
+def require_user(request: Request, db: Session = Depends(get_db)) -> models.User:
+    user, _ = resolve_session(db, request)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in required")
+    return user
+
+
+def require_admin(user: models.User = Depends(require_user)) -> models.User:
+    if not user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required")
+    return user
+
+
+def issue_password_reset(db: Session, user: models.User) -> str:
+    raw = new_token(32)
+    db.add(
+        models.PasswordReset(
+            token_hash=hash_token(raw),
+            user_id=user.id,
+            expires_at=utcnow() + timedelta(minutes=30),
+        )
+    )
+    db.commit()
+    return raw
+
+
+def reset_password(db: Session, raw_token: str, new_password: str) -> models.User:
+    try:
+        validate_password(new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    token_hash = hash_token(raw_token or "")
+    row = db.get(models.PasswordReset, token_hash)
+    if row is None or row.used_at is not None:
+        raise HTTPException(status_code=400, detail="This reset link is invalid or already used")
+    expires = row.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=utcnow().tzinfo)
+    if expires <= utcnow():
+        raise HTTPException(status_code=400, detail="This reset link has expired")
+
+    user = db.get(models.User, row.user_id)
+    if user is None:
+        raise HTTPException(status_code=400, detail="Account not found")
+
+    user.password_hash = hash_password(new_password)
+    row.used_at = utcnow()
+    for session in list(user.sessions):
+        db.delete(session)
+    db.commit()
+    return user

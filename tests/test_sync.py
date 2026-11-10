@@ -1,0 +1,161 @@
+"""Local-first sync, public discovery, and share-link tests."""
+
+from __future__ import annotations
+
+from tests.helpers import auth_headers, signup
+
+QUIZ = {
+    "id": "qf3_test_quiz_1",
+    "title": "Photosynthesis",
+    "desc": "A short quiz",
+    "category": "Biology",
+    "tags": ["biology", "plants"],
+    "difficulty": "Easy",
+    "type": "Mixed",
+    "public": True,
+    "createdAt": 1_700_000_000_000,
+    "updatedAt": 1_700_000_100_000,
+    "plays": 7,
+    "questions": [
+        {
+            "q": "What gas do plants absorb?",
+            "options": ["Oxygen", "Carbon dioxide", "Nitrogen", "Hydrogen"],
+            "correct": 1,
+            "explanation": "Plants absorb CO2 for photosynthesis.",
+            "type": "mcq",
+        },
+        {
+            "q": "Plants need sunlight.",
+            "options": ["True", "False"],
+            "correct": 0,
+            "type": "tf",
+        },
+    ],
+}
+
+
+def test_sync_requires_auth(client):
+    assert client.post("/api/sync", json={"quizzes": []}).status_code == 401
+
+
+def test_sync_quiz_and_public_discovery(client):
+    response = signup(client, "alice")
+    headers = auth_headers(response)
+
+    synced = client.post(
+        "/api/sync",
+        headers=headers,
+        json={"user": {"username": "alice"}, "quizzes": [QUIZ], "scores": [80, 90]},
+    )
+    assert synced.status_code == 200, synced.text
+
+    public = client.get("/api/public/quizzes")
+    assert public.status_code == 200
+    quizzes = public.json()["quizzes"]
+    assert len(quizzes) == 1
+    assert quizzes[0]["id"] == QUIZ["id"]
+    assert quizzes[0]["author"] == "alice"
+    assert len(quizzes[0]["questions"]) == 2
+
+    stats = client.get("/api/stats")
+    assert stats.json()["quizzes"] == 1
+    assert stats.json()["users"] == 1
+    assert stats.json()["plays"] == 7
+
+    profile = client.get("/api/users/alice")
+    assert profile.status_code == 200
+    assert profile.json()["storage"]["quizzes"][0]["id"] == QUIZ["id"]
+    assert "email" in profile.json()["user"]
+
+    shared = client.get(f"/api/quizzes/{QUIZ['id']}")
+    assert shared.status_code == 200
+    assert shared.json()["quiz"]["title"] == "Photosynthesis"
+
+
+def test_private_quiz_hidden_from_anonymous_but_visible_to_owner(client):
+    response = signup(client, "bob")
+    headers = auth_headers(response)
+    private = {**QUIZ, "id": "qf3_private_1", "public": False, "title": "Private notes"}
+
+    assert client.post("/api/sync", headers=headers, json={"quizzes": [private]}).status_code == 200
+
+    client.cookies.clear()
+    assert client.get("/api/public/quizzes").json()["quizzes"] == []
+    assert client.get("/api/quizzes/qf3_private_1").status_code == 404
+
+    owner_view = client.get("/api/users/bob", headers=headers)
+    assert owner_view.json()["storage"]["quizzes"][0]["title"] == "Private notes"
+
+    anonymous_view = client.get("/api/users/bob")
+    assert anonymous_view.json()["storage"]["quizzes"] == []
+
+
+def test_sync_attempt_and_user_stats(client):
+    response = signup(client, "carol")
+    headers = auth_headers(response)
+    client.post("/api/sync", headers=headers, json={"quizzes": [QUIZ]})
+
+    attempt = {
+        "id": "att_test_1",
+        "quizId": QUIZ["id"],
+        "quizTitle": QUIZ["title"],
+        "mode": "test",
+        "score": 2,
+        "total": 2,
+        "percentage": 100,
+        "date": 1_700_000_200_000,
+        "answers": [1, 0],
+    }
+    synced = client.post("/api/sync/attempts", headers=headers, json={"attempts": [attempt]})
+    assert synced.status_code == 200
+    assert synced.json()["count"] == 1
+
+    stats = client.get("/api/stats/user/carol", headers=headers)
+    assert stats.status_code == 200
+    assert stats.json()["summary"]["total"] == 1
+    assert stats.json()["attempts"][0]["score"] == 2
+
+
+def test_sync_cannot_write_another_user(client):
+    first = signup(client, "first")
+    second = signup(client, "second")
+    headers = auth_headers(second)
+
+    response = client.post(
+        "/api/sync",
+        headers=headers,
+        json={"user": {"username": "first"}, "quizzes": []},
+    )
+    assert response.status_code == 403
+
+
+def test_share_slug_survives_later_syncs(client):
+    response = signup(client, "sharer")
+    headers = auth_headers(response)
+    quiz = {**QUIZ, "id": "qf3_slug_quiz", "shareSlug": "my-custom-link"}
+
+    assert client.post("/api/sync", headers=headers, json={"quizzes": [quiz]}).status_code == 200
+    assert client.get("/api/quizzes/my-custom-link").status_code == 200
+
+    # A later sync without shareSlug must not reset the custom link.
+    quiz_without_slug = {key: value for key, value in quiz.items() if key != "shareSlug"}
+    assert client.post(
+        "/api/sync", headers=headers, json={"quizzes": [quiz_without_slug]}
+    ).status_code == 200
+    assert client.get("/api/quizzes/my-custom-link").status_code == 200
+
+
+def test_quiz_id_collision_is_rejected_for_other_owner(client):
+    first = signup(client, "owner1")
+    second = signup(client, "owner2")
+
+    assert client.post(
+        "/api/sync", headers=auth_headers(first), json={"quizzes": [QUIZ]}
+    ).status_code == 200
+
+    response = client.post(
+        "/api/sync",
+        headers=auth_headers(second),
+        json={"quizzes": [{**QUIZ, "title": "Stolen"}]},
+    )
+    assert response.status_code == 403

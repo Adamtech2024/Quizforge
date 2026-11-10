@@ -1,0 +1,195 @@
+"""AI provider chain: OpenRouter first, then Gemini, then local Ollama."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+import httpx
+
+from app.config import settings
+
+
+class AIUnavailable(RuntimeError):
+    pass
+
+
+def build_prompt(sources: list[dict], options: dict) -> str:
+    source_text = ""
+    for source in sources:
+        kind = source.get("type", "text")
+        if kind == "text":
+            source_text += f"\n[TEXT]\n{source.get('content', '')}\n"
+        elif kind == "url":
+            source_text += f"\n[URL] {source.get('content', '')}\n"
+        elif kind == "file" and not source.get("is_image"):
+            source_text += f"\n[FILE: {source.get('filename', 'file')}]\n{source.get('content', '')}\n"
+
+    return f"""Generate an educational quiz as a JSON array.
+
+MATERIAL:
+{source_text or '(No source provided - generate general knowledge questions)'}
+
+SETTINGS:
+- Questions: {options.get('count', 10)}
+- Difficulty: {options.get('difficulty', 'Medium')}
+- Type: {options.get('type', 'Mixed')}  (Mixed=MCQ+TF+Fill, MCQ=4 options, TF=True/False only)
+- Focus: {options.get('focus', 'Balanced')}
+- Tone: {options.get('tone', 'Neutral')}
+- Personality: {options.get('personality', 'Standard')}
+
+OUTPUT RULES:
+1. Return ONLY a valid JSON array - no markdown, no explanation.
+2. Each item: {{"q":"question text","options":["A","B","C","D"],"correct":0,"explanation":"why","type":"mcq"}}
+3. True/False: options = ["True","False"], correct = 0 or 1, type = "tf".
+4. "correct" is the 0-based index for mcq/tf. For "multiselect" it is a comma-separated string like "0,2". For "fill" it is always 0, and options are accepted answers.
+5. Explanations: 1-2 sentences.
+6. Vary the position of the correct option.
+
+JSON array:"""
+
+
+def normalize_question(raw: dict) -> dict:
+    qtype = str(raw.get("type") or "mcq").lower()
+    options = raw.get("options") if isinstance(raw.get("options"), list) else []
+    if qtype == "tf" or (
+        len(options) == 2 and str(options[0]).lower() == "true" and str(options[1]).lower() == "false"
+    ):
+        qtype = "tf"
+    if qtype not in {"mcq", "tf", "fill", "multiselect"}:
+        qtype = "mcq"
+    correct: Any = raw.get("correct", 0)
+    if qtype == "multiselect":
+        correct = str(correct or "0")
+    else:
+        try:
+            correct = int(correct or 0)
+        except (TypeError, ValueError):
+            correct = 0
+    return {
+        "q": str(raw.get("q") or raw.get("question") or raw.get("text") or "").strip(),
+        "options": [str(option) for option in options],
+        "correct": correct,
+        "explanation": str(raw.get("explanation") or ""),
+        "type": qtype,
+        "image": str(raw.get("image") or ""),
+    }
+
+
+def parse_questions(raw: str) -> list[dict]:
+    text = (raw or "").strip()
+    if not text:
+        return []
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE | re.MULTILINE).strip()
+    candidates: list[Any] = []
+    try:
+        candidates.append(json.loads(text))
+    except Exception:
+        pass
+    match = re.search(r"\[[\s\S]*\]", text)
+    if match:
+        try:
+            candidates.append(json.loads(match.group()))
+        except Exception:
+            pass
+    for candidate in candidates:
+        if isinstance(candidate, dict):
+            for key in ("questions", "quiz", "items", "data"):
+                if isinstance(candidate.get(key), list):
+                    candidate = candidate[key]
+                    break
+        if isinstance(candidate, list):
+            questions = [normalize_question(item) for item in candidate if isinstance(item, dict)]
+            questions = [q for q in questions if q["q"] and q["options"]]
+            if questions:
+                return questions
+    return []
+
+
+async def _openrouter(prompt: str, images: list[dict], model: str) -> str:
+    if not settings.openrouter_api_key or not model:
+        raise AIUnavailable("OpenRouter is not configured")
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for image in images:
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{image.get('mime', 'image/jpeg')};base64,{image.get('content', '')}"},
+            }
+        )
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(
+            f"{settings.openrouter_base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {settings.openrouter_api_key}",
+                "HTTP-Referer": settings.openrouter_site_url or settings.app_base_url,
+                "X-Title": settings.openrouter_app_name,
+            },
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": content if images else prompt}],
+                "temperature": 0.7,
+                "max_tokens": 8192,
+            },
+        )
+    if response.status_code >= 300:
+        raise AIUnavailable(f"OpenRouter error {response.status_code}: {response.text[:200]}")
+    data = response.json()
+    return data.get("choices", [{}])[0].get("message", {}).get("content", "")
+
+
+async def _gemini(prompt: str, images: list[dict]) -> str:
+    if not settings.gemini_api_key:
+        raise AIUnavailable("Gemini is not configured")
+    parts: list[dict] = [{"text": prompt}]
+    for image in images:
+        parts.append({"inline_data": {"mime_type": image.get("mime", "image/jpeg"), "data": image.get("content", "")}})
+    model = settings.gemini_model
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            params={"key": settings.gemini_api_key},
+            json={"contents": [{"parts": parts}], "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.7}},
+        )
+    if response.status_code != 200:
+        raise AIUnavailable(f"Gemini error {response.status_code}: {response.text[:200]}")
+    data = response.json()
+    return data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+
+
+async def _ollama(prompt: str) -> str:
+    async with httpx.AsyncClient(timeout=120) as client:
+        response = await client.post(
+            f"{settings.ollama_base_url}/api/generate",
+            json={"model": settings.ollama_model, "prompt": prompt, "stream": False},
+        )
+    if response.status_code != 200:
+        raise AIUnavailable(f"Ollama error {response.status_code}")
+    return response.json().get("response", "")
+
+
+async def generate(prompt: str, images: list[dict], requested: str = "") -> tuple[str, str]:
+    requested = (requested or "").lower()
+    order = list(settings.ai_provider_order)
+    if requested in {"openrouter", "gemini", "ollama", "autron"}:
+        preferred = "ollama" if requested == "autron" else requested
+        order = [preferred] + [provider for provider in order if provider != preferred]
+
+    errors: list[str] = []
+    for provider in order:
+        try:
+            if provider == "openrouter":
+                raw = await _openrouter(prompt, images, settings.openrouter_model)
+            elif provider == "gemini":
+                raw = await _gemini(prompt, images)
+            elif provider == "ollama":
+                raw = await _ollama(prompt)
+            else:
+                continue
+            if raw.strip():
+                return raw, provider
+        except Exception as exc:
+            errors.append(f"{provider}: {exc}")
+
+    raise AIUnavailable("; ".join(errors) or "No AI provider is configured")
