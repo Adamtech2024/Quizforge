@@ -14,6 +14,7 @@ from app import __version__
 from app.api import admin as admin_api
 from app.api import ai as ai_api
 from app.api import auth as auth_api
+from app.api import oauth as oauth_api
 from app.api import public as public_api
 from app.api import quizzes as quizzes_api
 from app.api import sync as sync_api
@@ -55,6 +56,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_api.router)
+app.include_router(oauth_api.router)
 app.include_router(public_api.router)
 app.include_router(sync_api.router)
 app.include_router(quizzes_api.router)

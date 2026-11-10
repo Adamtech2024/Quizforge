@@ -19,6 +19,7 @@
     <button class="nav-lnk" data-view="explore"   onclick="nav('explore')">Explore</button>
     <button class="nav-lnk" data-view="dashboard" onclick="nav('dashboard')">Dashboard</button>
     <button class="nav-lnk" data-view="create"    onclick="nav('create')">Create</button>
+    <button class="nav-lnk" data-view="tools"     onclick="nav('tools')">Tools</button>
         <button class="nav-lnk" data-view="settings"  onclick="nav('settings')">Settings</button>
         <button class="nav-lnk" data-view="admin" id="nav-admin-btn" onclick="nav('admin')" style="display:none">🔧 Admin</button>
       </div>
@@ -40,7 +41,7 @@
     <div class="orb orb-1"></div><div class="orb orb-2"></div>
     <div class="eyebrow">⚡ AI-Powered Quiz Builder</div>
     <h1 class="hero-title"><span class="l1">Build Smarter</span><span class="l2">Quizzes.</span></h1>
-    <p class="hero-sub">Generate quizzes from text, URLs, or any file — powered by Gemini or AuTron AI.</p>
+    <p class="hero-sub">Generate quizzes from text, URLs, or any file — powered by free OpenRouter models, with Gemini and local AI fallbacks.</p>
     <div class="hero-ctas">
       <button class="btn btn-primary btn-lg" onclick="nav('create')">Create Now ✨</button>
       <button class="btn btn-secondary btn-lg" onclick="nav('explore')">Explore →</button>
@@ -55,7 +56,7 @@
     <div class="section-label">Why QuizForge</div>
     <h2 class="section-title">Everything you need<br><em>to learn anything.</em></h2>
     <div class="feat-grid">
-      <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-title">Dual AI Engines</div><div class="feat-desc">Use Gemini for fast cloud generation, or AuTron 5 Neo for fully local, private AI — your choice.</div></div>
+      <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-title">Free AI, Three Ways</div><div class="feat-desc">OpenRouter free models first, Gemini next, then local Ollama. The chain falls back automatically so generation keeps working.</div></div>
       <div class="feat-card"><div class="feat-icon">📂</div><div class="feat-title">Any File Input</div><div class="feat-desc">Upload PDFs, Word docs, images, spreadsheets, code files — the AI reads them all.</div></div>
       <div class="feat-card"><div class="feat-icon">🧠</div><div class="feat-title">Mastery Mode</div><div class="feat-desc">Smart spaced repetition targets your weak spots until you've truly mastered the material.</div></div>
       <div class="feat-card"><div class="feat-icon">⏱️</div><div class="feat-title">Test Mode</div><div class="feat-desc">Timed exam experience with automatic scoring. Perfect for realistic exam preparation.</div></div>
@@ -194,11 +195,11 @@
         <!-- Provider Cards -->
         <div class="form-sec-title">🤖 AI Provider</div>
         <div class="provider-cards" id="provider-cards">
-          <div class="pcard active" id="pcard-gemini" onclick="selectProvider('gemini')">
+          <div class="pcard active" id="pcard-openrouter" onclick="selectProvider('openrouter')">
             <div class="pcard-check">✓</div>
             <div class="pcard-icon">✨</div>
-            <div class="pcard-name">Gemini</div>
-            <div class="pcard-desc">Fast cloud generation<br>+ Vision for images</div>
+            <div class="pcard-name">OpenRouter</div>
+            <div class="pcard-desc">Free cloud models first<br>Gemini fallback included</div>
           </div>
           <div class="pcard" id="pcard-autron" onclick="selectProvider('autron')">
             <div class="pcard-check"></div>
@@ -464,8 +465,23 @@
         <div class="settings-row"><div><div class="sr-label">🔑 Change Password</div><div class="sr-sub">Update your account password</div></div></div>
         <div style="padding:0 18px 18px;display:grid;gap:11px">
           <input class="input" id="s-cur-pass" type="password" placeholder="Current password" style="max-width:220px"/>
-          <input class="input" id="s-new-pass" type="password" placeholder="New password (min 4 chars)" style="max-width:220px"/>
+          <input class="input" id="s-new-pass" type="password" placeholder="New password (min 8 chars)" style="max-width:220px"/>
           <div style="display:flex;gap:9px;align-items:center"><button class="btn btn-secondary btn-sm" onclick="changePassword()">🔒 Update Password</button><span id="pw-status" style="font-size:13px"></span></div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2">🔗 Linked Accounts</div>
+      <div class="settings-card">
+        <div class="settings-row">
+          <div><div class="sr-label">Google</div><div class="sr-sub">One-click sign-in and account recovery</div></div>
+          <span id="oauth-google-state" class="oauth-state" data-linked="0">Not linked</span>
+          <button id="oauth-google-btn" class="btn btn-secondary btn-sm" onclick="oauthToggle('google')">Link</button>
+        </div>
+        <div class="settings-row">
+          <div><div class="sr-label">GitHub</div><div class="sr-sub">One-click sign-in for developers</div></div>
+          <span id="oauth-github-state" class="oauth-state" data-linked="0">Not linked</span>
+          <button id="oauth-github-btn" class="btn btn-secondary btn-sm" onclick="oauthToggle('github')">Link</button>
         </div>
       </div>
     </div>
@@ -520,6 +536,48 @@
       <h2 id="admin-quiz-header">Quizzes</h2>
       <div id="admin-quiz-list"></div>
       <button class="btn btn-ghost btn-sm" onclick="adminCloseQuizList()" style="margin-top:11px">← Back to users</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ TOOLS LAUNCHER ══════════════════════════════════ -->
+<div id="view-tools" class="view">
+  <div class="tools-layout">
+    <div class="view-hd tools-hd">
+      <h1 class="view-title">All Tools</h1>
+      <p class="view-sub">Every QuizForge workspace in one place. All free, no credits, no paywall.</p>
+    </div>
+    <div class="tools-controls">
+      <input class="input tools-search" id="tools-search" type="search" placeholder="Search tools… e.g. flashcards, essay, mindmap" oninput="filterTools(this.value)" autocomplete="off"/>
+      <div class="tools-filters" id="tools-filters"></div>
+    </div>
+    <div class="tools-grid" id="tools-grid"></div>
+    <p class="tools-count" id="tools-count"></p>
+  </div>
+</div>
+
+<!-- ══ GENERIC TOOL WORKSPACE (replaced tool by tool) ══ -->
+<div id="view-tool" class="view">
+  <div class="tool-layout">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('tools')">← All tools</button>
+    <div class="tool-head">
+      <div class="tool-head-icon" id="tool-icon">🧰</div>
+      <div style="flex:1;min-width:0">
+        <h1 class="view-title" id="tool-title">Tool</h1>
+        <p class="view-sub" id="tool-desc"></p>
+      </div>
+      <span class="badge badge-gold" id="tool-phase">Phase 3</span>
+    </div>
+    <div class="tool-placeholder">
+      <div class="tool-placeholder-mark" id="tool-placeholder-icon">🧰</div>
+      <h2 id="tool-placeholder-title">Workspace in progress</h2>
+      <p id="tool-placeholder-body">This tool is registered and routed. Its workspace ships in an upcoming patch.</p>
+      <div class="tool-placeholder-meta">
+        <span class="badge" id="tool-category">Learn</span>
+        <span class="badge badge-green">Free forever</span>
+      </div>
+      <button class="btn btn-secondary" style="margin-top:22px" onclick="nav('tools')">Browse other tools</button>
     </div>
   </div>
 </div>
@@ -714,6 +772,11 @@
       <button class="tab-btn active" onclick="switchLoginTab('signin',this)">Sign In</button>
       <button class="tab-btn" onclick="switchLoginTab('signup',this)">Sign Up</button>
     </div>
+    <div class="oauth-stack" id="oauth-stack">
+      <button class="btn btn-oauth" data-oauth-provider="google" onclick="oauthStart('google')"><span class="oauth-ico oauth-google">G</span> Continue with Google</button>
+      <button class="btn btn-oauth" data-oauth-provider="github" onclick="oauthStart('github')"><span class="oauth-ico oauth-github">◈</span> Continue with GitHub</button>
+    </div>
+    <div class="oauth-divider" id="oauth-divider"><span>or use email</span></div>
     <div id="login-signin" class="tab-panel active">
       <label class="label">Username</label>
       <input class="input" id="si-user" placeholder="Your username" style="margin-bottom:11px" onkeydown="if(event.key==='Enter')doSignIn()"/>
@@ -730,7 +793,7 @@
       <label class="label">Display Name</label>
       <input class="input" id="su-display" placeholder="Your name" style="margin-bottom:11px"/>
       <label class="label">Password</label>
-      <input class="input" id="su-pass" type="password" placeholder="At least 4 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doSignUp()"/>
+      <input class="input" id="su-pass" type="password" placeholder="At least 8 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doSignUp()"/>
       <button class="btn btn-primary" style="width:100%" onclick="doSignUp()">Create Account →</button>
       <p id="su-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
     </div>
@@ -751,7 +814,7 @@
     <div id="forgot-step-reset" style="display:none">
       <p style="color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6">Enter your new password below.</p>
       <label class="label">New Password</label>
-      <input class="input" id="forgot-new-pass" type="password" placeholder="At least 4 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doResetPassword()"/>
+      <input class="input" id="forgot-new-pass" type="password" placeholder="At least 8 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doResetPassword()"/>
       <button class="btn btn-primary" style="width:100%" onclick="doResetPassword()">Reset Password ✓</button>
       <p id="reset-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
       <p id="reset-success" style="color:#7eda96;font-size:13px;margin-top:9px;display:none"></p>
@@ -769,6 +832,7 @@
     </div>
   </div>
 </div>
+<script src="/static/js/core/tools.js"></script>
 <script src="/static/js/app.js"></script>
 </body>
 </html>

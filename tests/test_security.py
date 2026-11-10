@@ -54,10 +54,15 @@ def test_tokens_are_hashed_and_signed():
     assert hash_token(raw) != raw
     assert len(hash_token(raw)) == 64
 
-    signed = sign_payload({"username": "alice", "iat": time.time()}, "secret")
-    assert verify_payload(signed, "secret", max_age=60)["username"] == "alice"
+    signed = sign_payload({"username": "alice"}, "secret")
+    payload = verify_payload(signed, "secret", max_age=60)
+    assert payload["username"] == "alice"
+    assert payload["iat"] > 0
     assert verify_payload(signed, "wrong-secret", max_age=60) is None
     assert verify_payload(signed, "secret", max_age=0) is not None
+
+    stale = sign_payload({"username": "alice", "iat": int(time.time()) - 120}, "secret")
+    assert verify_payload(stale, "secret", max_age=60) is None
 
 
 def test_username_validation():

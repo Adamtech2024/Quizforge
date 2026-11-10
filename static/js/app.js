@@ -34,7 +34,7 @@ let exploreAll    = [];
 let exploreFilter = 'all';
 let aiSources     = [];
 let qDraft        = [];
-let aiProvider    = 'gemini';
+let aiProvider    = 'openrouter';
 let activeView    = 'home';
 
 const ddVals = {cat:'General',depth:'fast',count:'10',diff:'Mixed',type:'Mixed',focus:'Balanced',tone:'Neutral',pers:'Standard'};
@@ -116,6 +116,90 @@ function mergeCloudData(cloudStorage){
 }
 
 /* ═══════════════════════════════════════════════════════
+   TOOLS LAUNCHER
+═══════════════════════════════════════════════════════ */
+let toolsCategory = 'All';
+let toolsQuery = '';
+
+function allTools(){ return Array.isArray(window.QF_TOOLS) ? window.QF_TOOLS : []; }
+
+function renderTools(){
+  const grid = document.getElementById('tools-grid');
+  if(!grid) return;
+  const cats = Array.isArray(window.QF_TOOL_CATEGORIES) ? window.QF_TOOL_CATEGORIES : ['All'];
+  const filters = document.getElementById('tools-filters');
+  if(filters && !filters.dataset.ready){
+    filters.innerHTML = cats.map(cat =>
+      `<button class="pill${cat==='All'?' active':''}" data-cat="${esc(cat)}" onclick="setToolsCategory('${esc(cat)}')">${esc(cat)}</button>`
+    ).join('');
+    filters.dataset.ready = '1';
+  }
+
+  const q = toolsQuery.trim().toLowerCase();
+  const rows = allTools().filter(tool => {
+    if(toolsCategory !== 'All' && tool.category !== toolsCategory) return false;
+    if(!q) return true;
+    return [tool.name, tool.desc, tool.category, tool.slug].join(' ').toLowerCase().includes(q);
+  });
+
+  if(!rows.length){
+    grid.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><div>No tools match that search.</div></div>';
+  } else {
+    grid.innerHTML = rows.map(tool => {
+      const live = tool.status === 'live';
+      return `<button class="tool-card" onclick="openTool('${esc(tool.slug)}')">
+        <div class="tool-card-top">
+          <span class="tool-card-icon">${tool.icon||'🧰'}</span>
+          <span class="tool-status ${live?'is-live':'is-soon'}">${live?'Live':'Soon'}</span>
+        </div>
+        <span class="tool-card-name">${esc(tool.name)}</span>
+        <span class="tool-card-desc">${esc(tool.desc)}</span>
+        <span class="tool-card-foot"><span>${esc(tool.category)}</span><span>Phase ${tool.phase||'—'}</span></span>
+      </button>`;
+    }).join('');
+  }
+
+  const count = document.getElementById('tools-count');
+  if(count) count.textContent = `Showing ${rows.length} of ${allTools().length} tools`;
+}
+
+function setToolsCategory(cat){
+  toolsCategory = cat;
+  document.querySelectorAll('#tools-filters .pill').forEach(pill => {
+    pill.classList.toggle('active', pill.dataset.cat === cat);
+  });
+  renderTools();
+}
+
+function filterTools(value){
+  toolsQuery = value || '';
+  renderTools();
+}
+
+function openTool(slug, skipHash){
+  const tool = allTools().find(item => item.slug === slug);
+  if(!tool){ nav('tools'); return; }
+  if(tool.route){ nav(tool.route); return; }
+
+  document.getElementById('tool-icon').textContent = tool.icon || '🧰';
+  document.getElementById('tool-title').textContent = tool.name;
+  document.getElementById('tool-desc').textContent = tool.desc;
+  document.getElementById('tool-phase').textContent = 'Phase ' + (tool.phase || '—');
+  document.getElementById('tool-placeholder-icon').textContent = tool.icon || '🧰';
+  document.getElementById('tool-placeholder-title').textContent = tool.name + ' is on the way';
+  document.getElementById('tool-placeholder-body').textContent =
+    `${tool.desc} The workspace is scheduled for Patch ${tool.phase || 3} and will use the same flat QuizForge panels as every other view.`;
+  document.getElementById('tool-category').textContent = tool.category;
+
+  if(activeView !== 'tool') nav('tool', true);
+  else window.scrollTo(0, 0);
+  if(!skipHash){
+    const path = '/tools/' + tool.slug;
+    if(path !== location.pathname) history.pushState(null, '', path);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    ROUTER
 ═══════════════════════════════════════════════════════ */
 function nav(view,skipHash){
@@ -131,6 +215,7 @@ function nav(view,skipHash){
   if(view==='explore')loadExplore();
   else if(view==='dashboard')loadDashboard();
   else if(view==='home')animateStats();
+  else if(view==='tools')renderTools();
   else if(view==='settings')loadSettings();
   else if(view==='create'&&!editingId)resetCreate();
   else if(view==='admin')loadAdminPanel();
@@ -193,6 +278,60 @@ async function doSignUp(){
     DB.set('user',currentUser);updateNav();closeModal('modal-login');
     toast('🎉 Account created! Welcome, '+d+'!');nav('dashboard');
   }catch(e){err.textContent='Network error';err.style.display='block'}
+}
+async function loadOAuthProviders(){
+  const stack=document.getElementById('oauth-stack');
+  const divider=document.getElementById('oauth-divider');
+  if(!stack)return;
+  try{
+    const r=await fetch('/api/auth/oauth/providers');
+    if(!r.ok)return;
+    const d=await r.json();
+    const available=Array.isArray(d.providers)?d.providers:[];
+    stack.querySelectorAll('[data-oauth-provider]').forEach(btn=>{
+      btn.style.display=available.includes(btn.dataset.oauthProvider)?'':'none';
+    });
+    const anyVisible=available.length>0;
+    stack.style.display=anyVisible?'':'none';
+    if(divider)divider.style.display=anyVisible?'':'none';
+  }catch{}
+}
+function oauthStart(provider, link){
+  window.location.href='/auth/'+provider+'/start'+(link?'?link=1':'');
+}
+async function oauthToggle(provider){
+  if(!currentUser){openModal('modal-login');return}
+  const state=document.getElementById('oauth-'+provider+'-state');
+  if(state&&state.dataset.linked==='1'){
+    if(!await confirmAsync('Unlink '+provider,'Remove '+provider+' from this account? You can link it again later.'))return;
+    try{
+      const r=await fetch('/api/me/oauth/'+provider,{method:'DELETE',headers:authHeaders()});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){toast('⚠️ '+(d.detail||'Could not unlink'),'warn');return}
+      toast('✅ '+provider+' unlinked');loadOAuthSettings();
+    }catch{toast('⚠️ Network error','warn')}
+    return;
+  }
+  oauthStart(provider,true);
+}
+async function loadOAuthSettings(){
+  if(!currentUser)return;
+  try{
+    const r=await fetch('/api/me/oauth',{headers:authHeaders()});
+    if(!r.ok)return;
+    const d=await r.json();
+    const available=Array.isArray(d.available)?d.available:[];
+    for(const provider of ['google','github']){
+      const acct=(d.accounts||[]).find(a=>a.provider===provider);
+      const state=document.getElementById('oauth-'+provider+'-state');
+      const btn=document.getElementById('oauth-'+provider+'-btn');
+      if(!state||!btn)continue;
+      state.dataset.linked=acct?'1':'0';
+      state.textContent=acct?('Linked'+(acct.email?' · '+acct.email:'')):(available.includes(provider)?'Not linked':'Unavailable');
+      btn.textContent=acct?'Unlink':'Link';
+      btn.disabled=!acct&&!available.includes(provider);
+    }
+  }catch{}
 }
 async function doLogout(){
   try{await fetch('/api/auth/signout',{method:'POST',headers:authHeaders()})}catch{}
@@ -472,7 +611,7 @@ function selectProvider(p){
   document.querySelectorAll('.pcard').forEach(c=>c.classList.remove('active'));
   document.getElementById('pcard-'+p).classList.add('active');
   document.getElementById('autron-opts').style.display=p==='autron'?'block':'none';
-  document.getElementById('pcard-gemini').querySelector('.pcard-check').textContent=p==='gemini'?'✓':'';
+  document.getElementById('pcard-openrouter').querySelector('.pcard-check').textContent=p==='openrouter'?'✓':'';
   document.getElementById('pcard-autron').querySelector('.pcard-check').textContent=p==='autron'?'✓':'';
 }
 
@@ -539,7 +678,7 @@ async function generateAI(){
   const status=document.getElementById('ai-status');
   const statusText=document.getElementById('ai-status-text');
   btn.disabled=true;status.classList.add('on');
-  statusText.textContent=aiProvider==='autron'?'AuTron 5 Neo is thinking...':'Gemini is generating...';
+  statusText.textContent=aiProvider==='autron'?'AuTron 5 Neo is thinking...':'AI is generating...';
   try{
     const payload={
       sources:aiSources,provider:aiProvider,
@@ -895,6 +1034,7 @@ function loadSettings(){
     document.getElementById('s-name').value=currentUser.displayName||'';
     document.getElementById('s-user').value=currentUser.username||'';
     document.getElementById('s-email').value=currentUser.email||'';
+    loadOAuthSettings();
   }
   document.getElementById('dark-toggle').checked=document.documentElement.getAttribute('data-theme')!=='light';
 }
@@ -1455,6 +1595,30 @@ async function loadExploreAndOpenSharedQuiz(){
   return true;
 }
 
+async function bootstrapSession(){
+  if(currentUser&&currentUser.username)return;
+  try{
+    const r=await fetch('/api/me');
+    if(!r.ok)return;
+    const d=await r.json();
+    if(!d.user||!d.user.username)return;
+    currentUser={...d.user,joinedAt:d.user.joinedAt||Date.now()};
+    localStorage.setItem('qf3_user',JSON.stringify(currentUser));
+    updateNav();
+    const r2=await fetch('/api/users/'+encodeURIComponent(currentUser.username));
+    if(r2.ok){
+      const d2=await r2.json();
+      if(d2.storage)mergeCloudData(d2.storage);
+      if(d2.user){
+        currentUser={...currentUser,email:d2.user.email||'',avatarUrl:d2.user.avatarUrl||'',bio:d2.user.bio||'',isAdmin:!!d2.user.isAdmin};
+        localStorage.setItem('qf3_user',JSON.stringify(currentUser));
+        updateNav();
+      }
+    }
+    if(activeView==='dashboard')loadDashboard();
+  }catch{}
+}
+
 /* ═══════════════════════════════════════════════════════
    INIT
 ═══════════════════════════════════════════════════════ */
@@ -1462,13 +1626,23 @@ async function loadExploreAndOpenSharedQuiz(){
   const theme=DB.get('theme')||'dark';
   if(theme==='light')document.documentElement.setAttribute('data-theme','light');
   updateNav();enhanceCreateControls();addQ();
-  selectProvider('gemini');
+  selectProvider('openrouter');
+  loadOAuthProviders();
   selDD('diff','Mixed');
   selCount(10);
+  const oauthError=new URLSearchParams(location.search).get('oauth_error');
+  if(oauthError){
+    toast('⚠️ '+oauthError,'warn');
+    const clean=new URL(location.href);clean.searchParams.delete('oauth_error');
+    history.replaceState({},'',clean.pathname+(clean.search||''));
+  }
   // Path routing
   var pth = location.pathname.replace(/\/+$/,'') || '/';
+  if(pth==='/login'){ openModal('modal-login'); }
   if(pth.startsWith('/quiz/')){ /* handled after data loads */ }
-  else if(pth==='/'){ animateStats(); }
+  else if(pth==='/'||pth==='/login'){ animateStats(); }
+  else if(pth==='/tools'){ nav('tools', true); }
+  else if(pth.startsWith('/tools/')){ openTool(decodeURIComponent(pth.slice(7)), true); }
   else {
     var viewName = pth.slice(1);
     if(document.getElementById('view-'+viewName)) nav(viewName, true);
@@ -1477,6 +1651,8 @@ async function loadExploreAndOpenSharedQuiz(){
   window.addEventListener('popstate', function(){
     var p2 = location.pathname.replace(/\/+$/,'') || '/';
     if(p2.startsWith('/quiz/')){ loadExploreAndOpenSharedQuiz(); return; }
+    if(p2==='/tools'){ nav('tools', true); return; }
+    if(p2.startsWith('/tools/')){ openTool(decodeURIComponent(p2.slice(7)), true); return; }
     var v2 = p2==='/'?'home':p2.slice(1);
     if(document.getElementById('view-'+v2)) nav(v2, true);
   });
@@ -1491,7 +1667,8 @@ async function loadExploreAndOpenSharedQuiz(){
     }).catch(()=>{});
   }
   loadExploreAndOpenSharedQuiz();
-  const resetToken=new URL(window.location.href).searchParams.get('reset_token');
+  bootstrapSession();
+  const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
   if(resetToken)showResetForm();
 })();
 

@@ -14,6 +14,12 @@ os.environ["AI_PROVIDER_ORDER"] = "openrouter,gemini,ollama"
 os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["ADMIN_EMAILS"] = ""
+os.environ["OAUTH_GOOGLE_ENABLED"] = "false"
+os.environ["OAUTH_GITHUB_ENABLED"] = "false"
+os.environ["GOOGLE_CLIENT_ID"] = ""
+os.environ["GOOGLE_CLIENT_SECRET"] = ""
+os.environ["GITHUB_CLIENT_ID"] = ""
+os.environ["GITHUB_CLIENT_SECRET"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

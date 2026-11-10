@@ -467,3 +467,69 @@ nav{position:fixed;top:0;left:0;right:0;height:var(--nav);display:flex;align-ite
 @keyframes matchWrong{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .match-complete{text-align:center;padding:48px 20px}
 .match-time-result{font-family:var(--mono);font-size:46px;font-weight:500;color:var(--gold);margin-bottom:8px}
+
+/* ─────────────────── OAUTH ─────────────────── */
+.oauth-stack{display:flex;flex-direction:column;gap:9px;margin-bottom:16px}
+.btn-oauth{background:var(--bg3);border:1px solid var(--border2);color:var(--text);justify-content:center;font-weight:500}
+.btn-oauth:hover{background:var(--surface2);border-color:var(--gold);transform:none}
+.oauth-ico{width:22px;height:22px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:700;background:var(--surface2);border:1px solid var(--border)}
+.oauth-google{color:#e8cfa0}
+.oauth-github{color:#f0ecde}
+.oauth-divider{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:16px}
+.oauth-divider::before,.oauth-divider::after{content:'';flex:1;height:1px;background:var(--border)}
+.oauth-state{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.oauth-state[data-linked="1"]{color:var(--gold)}
+
+/* ─────────────────── TOOLS LAUNCHER ─────────────────── */
+.tools-layout{max-width:1120px;margin:0 auto;padding:0 22px 64px}
+.tools-hd{padding-left:0;padding-right:0}
+.tools-controls{display:flex;flex-direction:column;gap:14px;margin-bottom:22px}
+.tools-search{max-width:440px}
+.tools-filters{display:flex;gap:8px;flex-wrap:wrap}
+.tools-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.tool-card{display:flex;flex-direction:column;gap:8px;text-align:left;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;font-family:var(--body);color:var(--text);transition:border-color var(--ease),background var(--ease)}
+.tool-card:hover{border-color:var(--border2);background:var(--surface2)}
+.tool-card-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px}
+.tool-card-icon{font-size:24px;line-height:1}
+.tool-status{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;padding:3px 7px;border-radius:4px;border:1px solid var(--border)}
+.tool-status.is-live{color:#7eda96;border-color:rgba(100,200,120,.3);background:rgba(100,200,120,.07)}
+.tool-status.is-soon{color:var(--muted);background:var(--surface)}
+.tool-card-name{font-family:var(--head);font-size:17px;font-weight:700;line-height:1.25}
+.tool-card-desc{font-size:12.5px;color:var(--muted);line-height:1.55;flex:1}
+.tool-card-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-family:var(--mono);border-top:1px solid var(--border);padding-top:9px;margin-top:3px}
+.tools-count{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;font-family:var(--mono)}
+
+/* ─────────────────── GENERIC TOOL WORKSPACE ─────────────────── */
+.tool-layout{max-width:900px;margin:0 auto;padding:32px 22px 64px}
+.tool-back{margin-bottom:18px}
+.tool-head{display:flex;align-items:flex-start;gap:18px;padding-bottom:24px;border-bottom:1px solid var(--border);margin-bottom:26px}
+.tool-head-icon{width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:26px;background:var(--surface);border:1px solid var(--border2);flex-shrink:0}
+.tool-placeholder{max-width:560px;margin:48px auto;text-align:center;padding:38px 26px;background:var(--surface);border:1px dashed var(--border2);border-radius:var(--r)}
+.tool-placeholder-mark{font-size:44px;margin-bottom:14px;opacity:.8}
+.tool-placeholder h2{font-family:var(--head);font-size:24px;margin-bottom:10px}
+.tool-placeholder p{color:var(--muted);font-size:14px;line-height:1.65}
+.tool-placeholder-meta{display:flex;gap:8px;justify-content:center;margin-top:18px}
+
+/* ═══════════════════════════════════════════════════════
+   2D PASS — same layout, flatter surfaces
+   No blur, no lift, no glow. Borders and flat gold carry the depth.
+═══════════════════════════════════════════════════════ */
+nav{background:var(--bg2);backdrop-filter:none}
+[data-theme=light] nav{background:var(--bg2)}
+.logo{background:none;-webkit-text-fill-color:currentColor;color:var(--gold);letter-spacing:-.2px}
+.btn{transition:background var(--ease),border-color var(--ease),color var(--ease)}
+.btn-primary{background:var(--gold);border:1px solid var(--gold2);box-shadow:none;color:#0a0800}
+.btn-primary:hover{background:var(--gold2);box-shadow:none;transform:none}
+.btn-secondary:hover,.btn-ghost:hover,.btn-danger:hover{transform:none}
+.avatar,.avatar-lg{background:var(--gold);box-shadow:none;color:#0a0800}
+.glass,.feat-card,.quiz-card,.pcard,.stat-card{backdrop-filter:none;box-shadow:none}
+.glass:hover,.feat-card:hover,.quiz-card:hover,.pcard:hover{transform:none;box-shadow:none}
+.feat-card::before,.pcard::before{display:none}
+.orb{filter:none;opacity:.45}
+.hero-title .l2,.hero-stat-num{background:none;-webkit-text-fill-color:currentColor;color:var(--gold)}
+.modal-ov{backdrop-filter:none;background:rgba(0,0,0,.8)}
+.modal-box{box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.dd-menu{box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.quiz-banner{background:var(--gold)}
+.stat-card::after{display:none}
+.tab-btn.active{box-shadow:none;border:1px solid var(--border)}

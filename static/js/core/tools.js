@@ -1,0 +1,63 @@
+/* QuizForge tool registry.
+ *
+ * One place for every tool name, icon, slug, and status. Renaming a tool is a
+ * one-line change here; routes stay stable because they use `slug`.
+ *
+ * status: "live"     — the feature is implemented and routable
+ *         "soon"     — placeholder workspace, scheduled in the phase shown
+ * route:  existing top-level view to open instead of the generic workspace
+ */
+window.QF_TOOLS = [
+  /* Learn & practise */
+  { slug: "quizzes", name: "QuizForge Quizzes", icon: "⚡", category: "Learn", phase: 1, status: "live", route: "create", desc: "Create, AI-generate, share, and play quizzes in study, test, practice, or adaptive mode." },
+  { slug: "flashcards", name: "Flashcards", icon: "🃏", category: "Learn", phase: 2, status: "live", route: "flashcards", desc: "Spaced-repetition review with card flipping, audio, and print-friendly decks." },
+  { slug: "study-lab", name: "Study Lab", icon: "🧪", category: "Learn", phase: 3, status: "soon", desc: "One workspace for due cards, weak questions, notes, a focus timer, and your next best action." },
+  { slug: "exams", name: "Test / Examinations", icon: "📝", category: "Learn", phase: 3, status: "live", route: "exam", desc: "Timed mock papers with mark schemes, autosave, grading, and printable exam sheets." },
+  { slug: "train-memory", name: "AuTron Train Memory", icon: "🧠", category: "Learn", phase: 3, status: "soon", desc: "Blurt, reverse mastery, recall ladders, and retention curves that train long-term memory." },
+  { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "soon", desc: "RSVP and chunked reading with comprehension checks and WPM tracking." },
+  { slug: "pomodoro", name: "AI Pomodoro", icon: "🍅", category: "Learn", phase: 3, status: "soon", desc: "A focus timer that adapts session length to task difficulty and your fatigue." },
+  { slug: "roadmaps", name: "Study Roadmaps", icon: "🗺️", category: "Learn", phase: 3, status: "soon", desc: "A day-by-day plan from your topics, files, and deadline that reacts to mastery." },
+  { slug: "dailys", name: "AuTron Dailys", icon: "📅", category: "Learn", phase: 3, status: "soon", desc: "A daily mastery curriculum with knowledge points, streaks, due reviews, and a heatmap." },
+  { slug: "arcade", name: "Arcade", icon: "🕹️", category: "Learn", phase: 3, status: "live", route: "match", desc: "Learning games: match, speed quiz, memory, boss rounds, and class leaderboards." },
+
+  /* Read, write, research */
+  { slug: "olearn", name: "OLearn", icon: "🎓", category: "Read & research", phase: 3, status: "soon", desc: "A personalised learning path: diagnose, explain, practise, then prove mastery." },
+  { slug: "notes", name: "Notes", icon: "🗒️", category: "Read & research", phase: 3, status: "soon", desc: "Markdown, LaTeX, and code notes with an AI co-writer and shared notebooks." },
+  { slug: "summarize", name: "Note Summarization", icon: "📄", category: "Read & research", phase: 3, status: "soon", desc: "Summarise text, files, URLs, and lectures while keeping citations attached." },
+  { slug: "real-sources", name: "AuTron Real Sources", icon: "🔎", category: "Read & research", phase: 3, status: "soon", desc: "Research with real, linked sources. No fabricated citations, ever." },
+  { slug: "tutor", name: "AI Tutor", icon: "🦉", category: "Read & research", phase: 3, status: "soon", desc: "Streaming chat with Socratic, gentle, or challenging modes, attachments, and deep think." },
+  { slug: "visual-tutor", name: "Visual Tutor", icon: "🎨", category: "Read & research", phase: 3, status: "soon", desc: "A whiteboard sketch plus narration that explains any concept visually." },
+  { slug: "debate", name: "Debate with/watch AI", icon: "⚖️", category: "Read & research", phase: 3, status: "soon", desc: "Watch two AI experts argue a topic, then join a side or judge the round." },
+  { slug: "time-traveler", name: "Time Traveler Interview", icon: "🕰️", category: "Read & research", phase: 3, status: "soon", desc: "Chat with historical figures, grounded in real biographies and primary sources." },
+  { slug: "tone-rewriter", name: "Tone Rewriter", icon: "🎚️", category: "Read & research", phase: 3, status: "soon", desc: "Slide from casual to academic, with a diff and a rationale for every change." },
+  { slug: "essay-feedback", name: "Essay Feedback", icon: "✍️", category: "Read & research", phase: 3, status: "soon", desc: "Rubric-based marking with structure, evidence, and clarity notes plus a rewrite plan." },
+  { slug: "lecture", name: "Lecture", icon: "🎙️", category: "Read & research", phase: 3, status: "soon", desc: "Live transcription and AI highlights that turn a lecture into notes, quizzes, and cards." },
+  { slug: "podcast", name: "Podcast", icon: "🎧", category: "Read & research", phase: 3, status: "soon", desc: "Two-host audio episodes generated from any material, saved to your library." },
+  { slug: "otranslator", name: "OTranslator", icon: "🌍", category: "Read & research", phase: 3, status: "soon", desc: "Translate text and documents, plus an oral-exam mode with speech and a report." },
+  { slug: "mailings", name: "AuTron Mailings", icon: "📬", category: "Read & research", phase: 4, status: "soon", desc: "Draft, schedule, and send study or class emails and weekly digests." },
+
+  /* Visual & structured */
+  { slug: "mindmap", name: "AI Mindmap", icon: "🧩", category: "Visual", phase: 3, status: "soon", desc: "An expandable mind map from a topic, note, or file." },
+  { slug: "graph-maker", name: "Graph Maker", icon: "📈", category: "Visual", phase: 3, status: "soon", desc: "Function and data graphs with SVG and PNG export." },
+  { slug: "flowchart", name: "Flowchart Maker", icon: "🔀", category: "Visual", phase: 3, status: "soon", desc: "Drag-and-drop flowcharts that export and embed anywhere." },
+  { slug: "whiteboard", name: "Whiteboard", icon: "🖼️", category: "Visual", phase: 3, status: "soon", desc: "An infinite canvas with shapes, text, and images; share or export it." },
+  { slug: "table-gen", name: "Table Gen", icon: "📊", category: "Visual", phase: 3, status: "soon", desc: "AI-built comparison and study tables with CSV export." },
+  { slug: "presentation", name: "Presentation Gen", icon: "📽️", category: "Visual", phase: 3, status: "soon", desc: "Slide decks from notes or a topic, with speaker notes and export." },
+  { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "soon", desc: "Build surveys, polls, and questionnaires; collect and analyse responses." },
+
+  /* Social, teaching, groups */
+  { slug: "community", name: "Community", icon: "💬", category: "Social", phase: 4, status: "soon", desc: "Posts, replies, polls, media, badges, and moderation in one feed." },
+  { slug: "courses", name: "Public Courses", icon: "🏫", category: "Social", phase: 4, status: "soon", desc: "Publish a course of quizzes and decks; enrol learners and issue certificates." },
+  { slug: "study-rooms", name: "Study Rooms", icon: "👥", category: "Social", phase: 4, status: "soon", desc: "Realtime chat, presence, shared files, and co-study sessions." },
+  { slug: "live-quiz", name: "Live Quiz", icon: "🎯", category: "Social", phase: 4, status: "soon", desc: "A join-code quiz game with a live scoreboard, built for classes." },
+  { slug: "classrooms", name: "Classrooms", icon: "🧑‍🏫", category: "Social", phase: 4, status: "soon", desc: "Classes, join codes, assignments, attendance, and report cards." },
+  { slug: "parent-portal", name: "Parent Portal", icon: "👨‍👩‍👧", category: "Social", phase: 4, status: "soon", desc: "Link a student, follow progress, view grades, pause access, and message teachers." },
+  { slug: "academy-architect", name: "AuTron Academy Architect", icon: "🏛️", category: "Social", phase: 4, status: "soon", desc: "Generate a full course: syllabus, lessons, quizzes, decks, and a schedule." },
+
+  /* Utilities */
+  { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "soon", desc: "Ready-made study and business templates: plans, essays, decks, and trackers." },
+  { slug: "calc", name: "AuTron-Calc", icon: "🧮", category: "Utilities", phase: 3, status: "soon", desc: "A scientific and graphing calculator with unit and grade calculators." },
+  { slug: "filing-sorter", name: "AuTron Filing Sorter", icon: "🗂️", category: "Utilities", phase: 3, status: "soon", desc: "Auto-sort notes, files, and quizzes into folders and tags." },
+];
+
+window.QF_TOOL_CATEGORIES = ["All", "Learn", "Read & research", "Visual", "Social", "Utilities"];

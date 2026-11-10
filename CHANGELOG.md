@@ -94,3 +94,85 @@ git reset --hard 510ad02   # back to the docs-only commit
 The migration does **not** modify `quizforge-original/data`; it only reads it.
 To discard the imported database, stop the app and delete `var/quizforge.db`
 (and any `-wal`/`-shm` files), then re-run `python -m app.migrate` when ready.
+
+---
+
+## Patch 2 — OAuth, tools launcher, 2D visual pass (2026-11-10)
+
+Tag: `patch-2`
+
+### Added
+
+- **Google and GitHub sign-in** (`app/oauth.py`, `app/api/oauth.py`):
+  - Authorization code flow with PKCE (S256) and a signed, HttpOnly state
+    cookie. No Authlib dependency.
+  - Routes: `GET /auth/{provider}/start` and
+    `GET /auth/{provider}/callback`.
+  - Redirect URIs are exactly the ones in `OAUTH.md`:
+    `https://quizforge.tunnelmy.app/auth/google/callback` and
+    `https://quizforge.tunnelmy.app/auth/github/callback`.
+  - Account linking by verified email; unverified collisions are refused with
+    a clear message instead of silently merging accounts.
+  - GitHub asks `/user/emails` for a verified primary address.
+  - `/api/me/oauth` lists linked providers and `DELETE /api/me/oauth/{provider}`
+    unlinks one. A passwordless user cannot unlink their only sign-in method.
+- **OAuth UI**: Continue with Google/GitHub buttons in the sign-in modal
+  (hidden automatically when a provider is not configured), and a Linked
+  Accounts section in Settings with Link/Unlink actions.
+- **Tools launcher** (`/tools`, `static/js/core/tools.js`):
+  - Searchable, category-filtered grid of every workspace.
+  - All **35 named tools** are registered, plus six plan extras
+    (Notes, AI Tutor, Study Rooms, Live Quiz, Classrooms, Parent Portal).
+  - Stable slugs; deep links at `/tools/{slug}`.
+  - Live tools open their existing view (Quizzes, Flashcards, Test /
+    Examinations, Arcade). The rest open a routed placeholder workspace that
+    the next patches replace one by one.
+- **2D visual pass** at the end of `static/css/app.css`: solid nav and
+  surfaces, no backdrop blur, no hover lift, no glow shadows, flat gold
+  buttons and avatars. Layout, fonts, and the gold/obsidian palette are
+  unchanged.
+- **Cookie-only session bootstrap** so users returning from OAuth land signed
+  in without a Bearer token in `localStorage`.
+- **OAuth tests** (`tests/test_oauth.py`): provider discovery, disabled
+  provider redirect, PKCE authorize URLs for both providers, state rejection,
+  full mocked callback + session creation, replay rejection, linked-account
+  list/unlink, passwordless unlink guard, verified-email linking, unverified
+  collision, unique usernames, and provider-owned-by-another-user guard.
+
+### Changed
+
+- The AI provider card now says **OpenRouter** and defaults to it; Gemini is
+  described as the automatic fallback, matching the backend chain.
+- Hero and feature copy now describe the OpenRouter → Gemini → Ollama chain.
+- `sign_payload()` adds an `iat` claim automatically. This fixes signed OAuth
+  state cookies always looking expired; callers can still pass their own
+  `iat`.
+- Version bumped to `2.0.0-alpha.2`.
+
+### Fixed
+
+- Signed state cookies now survive the ten-minute OAuth window.
+- Settings no longer offers a username field that the backend would ignore;
+  display name and email save correctly.
+- Login/reset copy now says the real minimum password length (8).
+
+### Tests
+
+- `45 passed` (was 31).
+
+### Revert
+
+```bash
+git revert patch-2
+```
+
+Or reset to Patch 1 (this also drops the uncommitted working tree, so commit
+anything you want to keep first):
+
+```bash
+git reset --hard patch-1
+```
+
+Reverting this patch removes OAuth routes and buttons but does not touch the
+`oauth_accounts` table. Existing linked rows stay in SQLite and are simply
+unused until OAuth is restored.

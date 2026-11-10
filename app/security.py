@@ -145,7 +145,8 @@ def _b64d(raw: str) -> bytes:
 
 
 def sign_payload(payload: dict[str, Any], secret: str) -> str:
-    body = _b64e(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    body_payload = {"iat": int(time.time()), **payload}
+    body = _b64e(json.dumps(body_payload, separators=(",", ":")).encode("utf-8"))
     sig = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
     return f"{body}.{sig}"
 
