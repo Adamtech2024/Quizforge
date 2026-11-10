@@ -179,7 +179,7 @@ function filterTools(value){
 function openTool(slug, skipHash){
   const tool = allTools().find(item => item.slug === slug);
   if(!tool){ nav('tools'); return; }
-  if(tool.route){ nav(tool.route); return; }
+  if(tool.route){ nav(tool.route, skipHash); return; }
 
   document.getElementById('tool-icon').textContent = tool.icon || '🧰';
   document.getElementById('tool-title').textContent = tool.name;
@@ -216,6 +216,8 @@ function nav(view,skipHash){
   else if(view==='dashboard')loadDashboard();
   else if(view==='home')animateStats();
   else if(view==='tools')renderTools();
+  else if(view==='lab')loadStudyLab();
+  else if(view==='calc')initCalc();
   else if(view==='settings')loadSettings();
   else if(view==='create'&&!editingId)resetCreate();
   else if(view==='admin')loadAdminPanel();
@@ -1577,6 +1579,11 @@ function openDetail(id){
   document.getElementById('d-likes').textContent=(currentQuiz.likes||0).toLocaleString();
   const tags=document.getElementById('d-tags');
   if(tags)tags.innerHTML=(currentQuiz.tags||[]).map(tag=>`<div class="chip"><span>#${esc(tag)}</span></div>`).join('');
+  const fcDesc=document.getElementById('d-fc-desc');
+  if(fcDesc){
+    const due=srsDueCount(currentQuiz.id,currentQuiz.questions||[]);
+    fcDesc.textContent=due?`${due} card(s) due · rate Again, Hard, Good, or Easy`:'Spaced repetition — all caught up';
+  }
   document.getElementById('d-edit-btn').style.display=(currentUser&&currentUser.username===currentQuiz.author)?'flex':'none';
   document.getElementById('d-admin-del-btn').style.display=(currentUser&&currentUser.isAdmin)?'flex':'none';
   const qs=(currentQuiz.questions||[]).slice(0,3).map(normalizeQuestion);
@@ -1690,18 +1697,120 @@ function speakText(text){
 }
 
 /* ═══════════════════════════════════════════════════════
+   SPACED REPETITION (local, per quiz)
+═══════════════════════════════════════════════════════ */
+const SRS_DAY = 86400000;
+
+function srsKey(q, i){
+  const seed = (q.q || '') + '|' + (q.type || '') + '|' + i;
+  let h = 5381;
+  for(let n = 0; n < seed.length; n++) h = ((h << 5) + h + seed.charCodeAt(n)) | 0;
+  return 'c' + Math.abs(h).toString(36);
+}
+
+function srsLoad(quizId){
+  try{ return JSON.parse(localStorage.getItem('qf3_srs_' + quizId)) || {}; }
+  catch{ return {}; }
+}
+
+function srsSave(quizId, data){
+  try{ localStorage.setItem('qf3_srs_' + quizId, JSON.stringify(data)); }catch{}
+}
+
+function srsRate(quizId, key, rating){
+  const data = srsLoad(quizId);
+  const rec = data[key] || { ease: 2.5, interval: 0, reps: 0, lapses: 0, due: 0, last: 0 };
+  const now = Date.now();
+
+  if(rating === 0){
+    rec.ease = Math.max(1.3, rec.ease - 0.2);
+    rec.interval = 0;
+    rec.lapses = (rec.lapses || 0) + 1;
+    rec.due = now + 10 * 60000;
+    rec.reps = 0;
+  } else if(rating === 1){
+    rec.ease = Math.max(1.3, rec.ease - 0.15);
+    rec.interval = rec.reps ? Math.max(1, Math.round(rec.interval * 1.2)) : 1;
+    rec.reps = (rec.reps || 0) + 1;
+    rec.due = now + rec.interval * SRS_DAY;
+  } else if(rating === 2){
+    rec.interval = rec.reps ? Math.max(1, Math.round(rec.interval * rec.ease)) : 1;
+    rec.reps = (rec.reps || 0) + 1;
+    rec.due = now + rec.interval * SRS_DAY;
+  } else {
+    rec.ease = Math.min(3.2, rec.ease + 0.15);
+    rec.interval = rec.reps ? Math.max(2, Math.round(rec.interval * rec.ease * 1.3)) : 3;
+    rec.reps = (rec.reps || 0) + 1;
+    rec.due = now + rec.interval * SRS_DAY;
+  }
+
+  rec.last = now;
+  data[key] = rec;
+  srsSave(quizId, data);
+  return rec;
+}
+
+function srsDueCount(quizId, questions){
+  const srs = srsLoad(quizId);
+  const now = Date.now();
+  return (questions || []).reduce((count, q, i) => {
+    const rec = srs[srsKey(q, i)];
+    return count + (!rec || !rec.due || rec.due <= now ? 1 : 0);
+  }, 0);
+}
+
+function srsAllDue(){
+  const quizzes = mergeQuizLists(DB.get('quizzes') || [], exploreAll || []);
+  let total = 0;
+  const perQuiz = [];
+  for(const quiz of quizzes){
+    if(!(quiz.questions || []).length) continue;
+    const due = srsDueCount(quiz.id, quiz.questions);
+    if(due > 0){
+      total += due;
+      perQuiz.push({ quiz, due });
+    }
+  }
+  perQuiz.sort((a, b) => b.due - a.due);
+  return { total, perQuiz };
+}
+
+function srsNextLabel(rec){
+  if(!rec || !rec.due) return 'New card';
+  const diff = rec.due - Date.now();
+  if(diff <= 0) return 'Due now';
+  if(diff < 3600000) return 'Due in ' + Math.max(1, Math.round(diff / 60000)) + ' min';
+  if(diff < SRS_DAY) return 'Due in ' + Math.round(diff / 3600000) + ' h';
+  return 'Due in ' + Math.round(diff / SRS_DAY) + ' d';
+}
+
+/* ═══════════════════════════════════════════════════════
    FLASHCARDS STUDY MODE
 ═══════════════════════════════════════════════════════ */
-let fcState = { cards: [], current: 0, mastered: [], learning: [], flipped: false };
+let fcState = { cards: [], current: 0, flipped: false, total: 0, mastered: new Set(), learning: new Set(), ratings: [0, 0, 0, 0] };
+
+function fcBuildCards(questions){
+  return (questions || []).map((q, i) => ({ ...q, _key: srsKey(q, i) }));
+}
 
 function startFlashcards(){
   if(!currentQuiz || !(currentQuiz.questions || []).length){ toast("⚠️ No questions in this quiz", "warn"); return; }
-  const cards = shuffle([...currentQuiz.questions]);
-  fcState = { cards, current: 0, mastered: [], learning: [], flipped: false };
+  const all = fcBuildCards(currentQuiz.questions);
+  const srs = srsLoad(currentQuiz.id);
+  const now = Date.now();
+  const due = all.filter(card => {
+    const rec = srs[card._key];
+    return !rec || !rec.due || rec.due <= now;
+  });
+  const cards = due.length ? due : all;
+
+  fcState = { cards, current: 0, flipped: false, total: cards.length, mastered: new Set(), learning: new Set(), ratings: [0, 0, 0, 0] };
   document.getElementById("fc-title").textContent = currentQuiz.title;
+  document.getElementById("fc-badge").textContent = due.length ? "🃏 " + due.length + " due" : "🃏 Full review";
   document.getElementById("fc-card-screen").style.display = "block";
   document.getElementById("fc-complete-screen").style.display = "none";
   addActivity("flashcards", `Studied flashcards for <strong>"${currentQuiz.title}"</strong>`);
+  toast(due.length ? "🃏 " + due.length + " card(s) due for review" : "🃏 All caught up — full review", "info");
   renderFlashcard();
   nav("flashcards");
 }
@@ -1715,28 +1824,28 @@ function renderFlashcard(){
   document.getElementById("fc-q-text").textContent = card.q;
   document.getElementById("fc-cat").textContent = currentQuiz.category || "General";
   document.getElementById("fc-type").textContent = (card.type || "mcq").toUpperCase();
-  
-  // Back side
+
   const correctIdx = typeof card.correct === "number" ? card.correct : (parseInt(card.correct, 10) || 0);
   const correctAns = (card.options || [])[correctIdx] || ((card.options || [])[0] || "");
   document.getElementById("fc-answer").textContent = correctAns;
   document.getElementById("fc-explanation").textContent = card.explanation || "No additional explanation provided.";
-  
-  // Show options preview if MCQ
+
+  const rec = srsLoad(currentQuiz.id)[card._key];
+  const srsEl = document.getElementById("fc-srs");
+  if(srsEl) srsEl.textContent = "🧠 " + srsNextLabel(rec);
+
   if(card.options && card.options.length > 1){
     const allOpts = card.options.map((o, i) => (i === correctIdx ? "✓ " : "  ") + String.fromCharCode(65 + i) + ". " + o).join("\n");
     document.getElementById("fc-all-opts").textContent = allOpts;
   } else {
     document.getElementById("fc-all-opts").textContent = "";
   }
-  
-  // Progress
-  const total = fcState.cards.length + fcState.mastered.length + fcState.learning.length;
-  const done = fcState.mastered.length + fcState.learning.length;
+
+  const mastered = fcState.mastered.size;
   document.getElementById("fc-counter").textContent = (fcState.current + 1) + " / " + fcState.cards.length;
-  document.getElementById("fc-prog").style.width = (total > 0 ? (done / total * 100) : 0) + "%";
-  document.getElementById("fc-learning-count").textContent = "Still Learning: " + fcState.learning.length;
-  document.getElementById("fc-mastered-count").textContent = "Mastered: " + fcState.mastered.length;
+  document.getElementById("fc-prog").style.width = (fcState.total > 0 ? (mastered / fcState.total * 100) : 0) + "%";
+  document.getElementById("fc-learning-count").textContent = "Still Learning: " + (fcState.total - mastered);
+  document.getElementById("fc-mastered-count").textContent = "Mastered: " + mastered;
 }
 
 function flipCard(){
@@ -1746,55 +1855,71 @@ function flipCard(){
   fcState.flipped = !fcState.flipped;
 }
 
-function fcMark(status){
+function fcRate(rating){
   const card = fcState.cards[fcState.current];
   if(!card) return;
-  if(status === "mastered"){
-    fcState.mastered.push(card);
-  } else {
-    fcState.learning.push(card);
-  }
+  srsRate(currentQuiz.id, card._key, rating);
+  fcState.ratings[rating] = (fcState.ratings[rating] || 0) + 1;
+
   fcState.cards.splice(fcState.current, 1);
-  if(fcState.current >= fcState.cards.length) fcState.current = 0;
-  if(fcState.cards.length === 0){
-    showFcComplete();
+  if(rating < 2){
+    fcState.learning.add(card._key);
+    fcState.mastered.delete(card._key);
+    fcState.cards.push(card);
   } else {
-    renderFlashcard();
+    fcState.mastered.add(card._key);
+    fcState.learning.delete(card._key);
   }
+
+  if(fcState.current >= fcState.cards.length) fcState.current = 0;
+  if(fcState.cards.length === 0) showFcComplete();
+  else renderFlashcard();
+}
+
+function fcMark(status){
+  fcRate(status === "mastered" ? 2 : 0);
 }
 
 function showFcComplete(){
+  const mastered = fcState.mastered.size;
+  const total = fcState.total;
   document.getElementById("fc-card-screen").style.display = "none";
   document.getElementById("fc-complete-screen").style.display = "block";
-  document.getElementById("fc-res-mastered").textContent = fcState.mastered.length;
-  document.getElementById("fc-res-learning").textContent = fcState.learning.length;
-  document.getElementById("fc-res-total").textContent = fcState.mastered.length + fcState.learning.length;
+  document.getElementById("fc-res-mastered").textContent = mastered;
+  document.getElementById("fc-res-learning").textContent = total - mastered;
+  document.getElementById("fc-res-total").textContent = total;
   document.getElementById("fc-prog").style.width = "100%";
   const unmBtn = document.getElementById("fc-study-unmastered-btn");
-  unmBtn.style.display = fcState.learning.length > 0 ? "inline-flex" : "none";
-  if(fcState.learning.length > 0){
+  unmBtn.style.display = mastered < total ? "inline-flex" : "none";
+  if(mastered < total){
     document.getElementById("fc-complete-title").textContent = "Round Finished!";
-    document.getElementById("fc-complete-sub").textContent = fcState.learning.length + " card(s) still need practice";
+    document.getElementById("fc-complete-sub").textContent = (total - mastered) + " card(s) still need practice";
   } else {
     document.getElementById("fc-complete-title").textContent = "All Cards Mastered! 🎉";
-    document.getElementById("fc-complete-sub").textContent = "You have mastered all terms in this set";
+    document.getElementById("fc-complete-sub").textContent = "Spaced repetition has scheduled the next reviews";
   }
 }
 
 function studyUnmastered(){
-  fcState.cards = shuffle([...fcState.learning]);
-  fcState.learning = [];
+  const remaining = (currentQuiz.questions || [])
+    .map((q, i) => ({ ...q, _key: srsKey(q, i) }))
+    .filter(card => !fcState.mastered.has(card._key));
+  fcState.cards = shuffle(remaining);
   fcState.current = 0;
+  fcState.total = fcState.cards.length;
+  fcState.learning = new Set();
   document.getElementById("fc-card-screen").style.display = "block";
   document.getElementById("fc-complete-screen").style.display = "none";
   renderFlashcard();
 }
 
 function restartFlashcards(){
-  fcState.cards = shuffle([...(currentQuiz.questions || [])]);
-  fcState.mastered = [];
-  fcState.learning = [];
+  fcState.cards = shuffle(fcBuildCards(currentQuiz.questions || []));
+  fcState.mastered = new Set();
+  fcState.learning = new Set();
+  fcState.ratings = [0, 0, 0, 0];
   fcState.current = 0;
+  fcState.total = fcState.cards.length;
   document.getElementById("fc-card-screen").style.display = "block";
   document.getElementById("fc-complete-screen").style.display = "none";
   renderFlashcard();
@@ -1810,6 +1935,592 @@ function shuffleFlashcards(){
 function exitFlashcards(){
   if(window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel();
   nav("detail");
+}
+
+/* ═══════════════════════════════════════════════════════
+   STUDY LAB
+═══════════════════════════════════════════════════════ */
+let labTimerState = { duration: 25 * 60, remaining: 25 * 60, running: false, interval: null };
+
+function studyLabQuizzes(){
+  return mergeQuizLists(DB.get('quizzes') || [], exploreAll || []).filter(q => (q.questions || []).length);
+}
+
+function studyLabWeak(){
+  const attempts = DB.get('attempts') || [];
+  const groups = new Map();
+  for(const attempt of attempts){
+    const id = attempt.quizId || '';
+    if(!id) continue;
+    const row = groups.get(id) || { quizId: id, title: attempt.quizTitle || 'Quiz', sum: 0, count: 0 };
+    row.sum += Number(attempt.percentage || 0);
+    row.count += 1;
+    groups.set(id, row);
+  }
+  return [...groups.values()]
+    .map(row => ({ ...row, avg: Math.round(row.sum / Math.max(1, row.count)) }))
+    .sort((a, b) => a.avg - b.avg);
+}
+
+function studyLabStreak(){
+  const days = new Set();
+  const stamp = value => {
+    const date = new Date(Number(value) || 0);
+    if(!Number.isNaN(date.getTime())) days.add(date.toDateString());
+  };
+  (DB.get('attempts') || []).forEach(a => stamp(a.date));
+  (DB.get('activity') || []).forEach(a => stamp(a.ts));
+  let cursor = new Date();
+  if(!days.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while(days.has(cursor.toDateString())){
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function loadStudyLab(){
+  const quizzes = studyLabQuizzes();
+  const due = srsAllDue();
+  const weak = studyLabWeak();
+  const attempts = DB.get('attempts') || [];
+  const weakCount = weak.filter(row => row.avg < 80).length;
+
+  document.getElementById('lab-due').textContent = due.total;
+  document.getElementById('lab-weak').textContent = weakCount;
+  document.getElementById('lab-attempts').textContent = attempts.length;
+  document.getElementById('lab-streak').textContent = studyLabStreak();
+
+  const next = document.getElementById('lab-next');
+  if(due.total > 0){
+    const first = due.perQuiz[0];
+    next.innerHTML = `<div class="lab-next-icon">🃏</div>
+      <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
+      <div class="lab-next-title">Review ${due.total} due card${due.total === 1 ? '' : 's'}</div>
+      <div class="lab-next-sub">Start with <strong>${esc(first.quiz.title)}</strong> — spaced repetition keeps it in long-term memory.</div></div>
+      <button class="btn btn-primary" onclick="labReviewDue('${esc(first.quiz.id)}')">Review now</button>`;
+  } else if(weak.length){
+    const row = weak[0];
+    next.innerHTML = `<div class="lab-next-icon">🎯</div>
+      <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
+      <div class="lab-next-title">Practice your weakest quiz</div>
+      <div class="lab-next-sub"><strong>${esc(row.title)}</strong> averages ${row.avg}% across ${row.count} attempt${row.count === 1 ? '' : 's'}.</div></div>
+      <button class="btn btn-primary" onclick="labPractice('${esc(row.quizId)}')">Practice</button>`;
+  } else if(quizzes.length){
+    next.innerHTML = `<div class="lab-next-icon">📚</div>
+      <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
+      <div class="lab-next-title">Take a quiz</div>
+      <div class="lab-next-sub">No cards are due. Pick a quiz or make a new one to give the scheduler something to work with.</div></div>
+      <button class="btn btn-primary" onclick="nav('explore')">Explore</button>`;
+  } else {
+    next.innerHTML = `<div class="lab-next-icon">✨</div>
+      <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
+      <div class="lab-next-title">Create your first quiz</div>
+      <div class="lab-next-sub">Generate one from notes, a file, or a URL, then Study Lab will track what needs review.</div></div>
+      <button class="btn btn-primary" onclick="nav('create')">Create quiz</button>`;
+  }
+
+  const dueList = document.getElementById('lab-due-list');
+  dueList.innerHTML = due.perQuiz.length ? due.perQuiz.map(row => `
+    <div class="lab-row">
+      <div class="lab-row-icon">🃏</div>
+      <div class="lab-row-main"><div class="lab-row-name">${esc(row.quiz.title)}</div>
+        <div class="lab-row-meta">${row.due} due · ${esc(row.quiz.category || 'General')}</div></div>
+      <button class="btn btn-secondary btn-sm" onclick="labReviewDue('${esc(row.quiz.id)}')">Review</button>
+    </div>`).join('') : '<div class="lab-empty">No cards are due right now. Start a flashcard session to build your schedule.</div>';
+
+  const weakList = document.getElementById('lab-weak-list');
+  weakList.innerHTML = weak.length ? weak.slice(0, 5).map(row => `
+    <div class="lab-row">
+      <div class="lab-row-icon">🎯</div>
+      <div class="lab-row-main"><div class="lab-row-name">${esc(row.title)}</div>
+        <div class="lab-row-meta">${row.avg}% average · ${row.count} attempt${row.count === 1 ? '' : 's'}</div></div>
+      <button class="btn btn-secondary btn-sm" onclick="labPractice('${esc(row.quizId)}')">Practice</button>
+    </div>`).join('') : '<div class="lab-empty">No attempts yet. Play a quiz and your weak spots will appear here.</div>';
+
+  labTimerRender();
+}
+
+function labFindQuiz(quizId){
+  return studyLabQuizzes().find(quiz => quiz.id === quizId);
+}
+
+function labReviewDue(quizId){
+  const quiz = labFindQuiz(quizId);
+  if(!quiz){ toast('⚠️ Quiz not found — open it from Explore first', 'warn'); return; }
+  currentQuiz = normalizeQuiz(quiz);
+  startFlashcards();
+}
+
+function labPractice(quizId){
+  const quiz = labFindQuiz(quizId);
+  if(!quiz){ toast('⚠️ Quiz not found — open it from Explore first', 'warn'); return; }
+  currentQuiz = normalizeQuiz(quiz);
+  startPlay('study');
+}
+
+function labTimerRender(){
+  const m = Math.floor(labTimerState.remaining / 60);
+  const s = labTimerState.remaining % 60;
+  const display = document.getElementById('lab-timer');
+  if(display) display.textContent = m + ':' + String(s).padStart(2, '0');
+  const toggle = document.getElementById('lab-timer-toggle');
+  if(toggle) toggle.textContent = labTimerState.running ? 'Pause' : (labTimerState.remaining < labTimerState.duration ? 'Resume' : 'Start focus');
+  const note = document.getElementById('lab-timer-note');
+  if(note) note.textContent = labTimerState.running
+    ? 'Focus mode is running. Close this tab only if you mean to stop.'
+    : 'One session at a time. Finish it to log focus time.';
+}
+
+function labTimerPreset(minutes){
+  if(labTimerState.interval) clearInterval(labTimerState.interval);
+  labTimerState = { duration: minutes * 60, remaining: minutes * 60, running: false, interval: null };
+  document.querySelectorAll('.lab-presets .pill').forEach(pill => {
+    pill.classList.toggle('active', pill.textContent.trim() === String(minutes));
+  });
+  labTimerRender();
+}
+
+function labTimerToggle(){
+  if(labTimerState.running){
+    if(labTimerState.interval) clearInterval(labTimerState.interval);
+    labTimerState.running = false;
+    labTimerState.interval = null;
+    labTimerRender();
+    return;
+  }
+  labTimerState.running = true;
+  labTimerState.interval = setInterval(() => {
+    labTimerState.remaining -= 1;
+    if(labTimerState.remaining <= 0){
+      clearInterval(labTimerState.interval);
+      labTimerState.interval = null;
+      labTimerState.running = false;
+      labTimerState.remaining = 0;
+      labTimerRender();
+      const minutes = Math.round(labTimerState.duration / 60);
+      addActivity('focus', `Completed a ${minutes}-minute focus session`);
+      const sessions = (DB.get('focus_sessions') || 0) + 1;
+      DB.set('focus_sessions', sessions);
+      toast('✅ Focus session complete — take a short break');
+      const note = document.getElementById('lab-timer-note');
+      if(note) note.textContent = 'Session logged. Stand up, stretch, and come back fresh.';
+      return;
+    }
+    labTimerRender();
+  }, 1000);
+  labTimerRender();
+}
+
+function labTimerReset(){
+  if(labTimerState.interval) clearInterval(labTimerState.interval);
+  labTimerState.remaining = labTimerState.duration;
+  labTimerState.running = false;
+  labTimerState.interval = null;
+  labTimerRender();
+}
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON-CALC
+═══════════════════════════════════════════════════════ */
+let calcState = { expr: '0', angle: 'DEG', history: [] };
+
+function calcTab(name, btn){
+  document.querySelectorAll('#view-calc .calc-panel').forEach(panel => panel.classList.remove('active'));
+  document.querySelectorAll('#view-calc .calc-tabs .pill').forEach(pill => pill.classList.remove('active'));
+  const panel = document.getElementById('calc-' + name);
+  if(panel) panel.classList.add('active');
+  if(btn) btn.classList.add('active');
+  if(name === 'conv') convInit();
+}
+
+function calcHistoryLoad(){
+  try{ calcState.history = JSON.parse(localStorage.getItem('qf3_calc_history')) || []; }
+  catch{ calcState.history = []; }
+}
+
+function calcHistorySave(){
+  try{ localStorage.setItem('qf3_calc_history', JSON.stringify(calcState.history.slice(0, 20))); }catch{}
+}
+
+function calcHistoryRender(){
+  const box = document.getElementById('calc-history');
+  if(!box) return;
+  box.innerHTML = calcState.history.length
+    ? calcState.history.map(row => `<button class="calc-hist-row" onclick="calcReuse('${esc(row.expr)}')"><span class="calc-hist-expr">${esc(row.expr)}</span><span class="calc-hist-val">= ${esc(row.result)}</span></button>`).join('')
+    : '<div class="calc-hist-empty">Your calculations will appear here.</div>';
+}
+
+function calcReuse(expr){
+  calcState.expr = expr;
+  calcUpdateDisplay();
+  const display = document.getElementById('calc-expr');
+  if(display) display.focus();
+}
+
+function calcClearHistory(){
+  calcState.history = [];
+  calcHistorySave();
+  calcHistoryRender();
+}
+
+function calcToggleAngle(){
+  calcState.angle = calcState.angle === 'DEG' ? 'RAD' : 'DEG';
+  const btn = document.getElementById('calc-angle');
+  if(btn) btn.textContent = calcState.angle;
+  calcPreview();
+}
+
+function calcPress(token){
+  const exprEl = document.getElementById('calc-expr');
+  let expr = calcState.expr || '0';
+
+  if(token === 'C'){
+    calcState.expr = '0';
+    calcUpdateDisplay();
+    calcPreview();
+    return;
+  }
+  if(token === 'back'){
+    let next = expr.slice(0, -1);
+    if(!next || next === '-') next = '0';
+    calcState.expr = next;
+    calcUpdateDisplay();
+    calcPreview();
+    return;
+  }
+  if(token === '='){
+    calcEquals();
+    return;
+  }
+  if(token === '+/-'){
+    if(expr.startsWith('-(') && expr.endsWith(')')) calcState.expr = expr.slice(2, -1);
+    else if(expr !== '0') calcState.expr = '-(' + expr + ')';
+    calcUpdateDisplay();
+    calcPreview();
+    return;
+  }
+
+  const startsFresh = expr === '0' && /^[0-9.]$/.test(token);
+  calcState.expr = startsFresh ? token : expr + token;
+  calcUpdateDisplay();
+  calcPreview();
+  if(exprEl) exprEl.focus();
+}
+
+function calcUpdateDisplay(){
+  const el = document.getElementById('calc-expr');
+  if(el) el.textContent = calcState.expr || '0';
+}
+
+function calcPreview(){
+  const out = document.getElementById('calc-result');
+  if(!out) return;
+  try{
+    const value = calcEval(calcState.expr, calcState.angle);
+    out.textContent = calcFormat(value);
+    out.classList.remove('calc-error');
+  }catch{
+    out.textContent = '';
+    out.classList.add('calc-error');
+  }
+}
+
+function calcEquals(){
+  const out = document.getElementById('calc-result');
+  try{
+    const value = calcEval(calcState.expr, calcState.angle);
+    if(!Number.isFinite(value)) throw new Error('Result is not a finite number');
+    const result = calcFormat(value);
+    if(out){ out.textContent = result; out.classList.remove('calc-error'); }
+    calcState.history.unshift({ expr: calcState.expr, result });
+    calcState.history = calcState.history.slice(0, 20);
+    calcHistorySave();
+    calcHistoryRender();
+  }catch(err){
+    if(out){ out.textContent = err && err.message ? err.message : 'Invalid expression'; out.classList.add('calc-error'); }
+  }
+}
+
+function calcFormat(n){
+  if(!Number.isFinite(n)) return n > 0 ? '∞' : (n < 0 ? '-∞' : 'Error');
+  const abs = Math.abs(n);
+  if(abs !== 0 && (abs >= 1e12 || abs < 1e-9)) return n.toExponential(6);
+  return String(Math.round(n * 1e10) / 1e10);
+}
+
+function calcFactorial(n){
+  if(!Number.isInteger(n) || n < 0) throw new Error('Factorial needs a whole number ≥ 0');
+  if(n > 170) return Infinity;
+  let out = 1;
+  for(let i = 2; i <= n; i++) out *= i;
+  return out;
+}
+
+function calcEval(raw, angle){
+  const src = String(raw == null ? '' : raw)
+    .replace(/π/g, 'pi')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/−/g, '-');
+  if(!src.trim()) throw new Error('Empty expression');
+
+  const tokens = [];
+  const re = /\s*([0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?|[A-Za-z_][A-Za-z_0-9]*|[+\-*/%^!(),])/y;
+  re.lastIndex = 0;
+  while(re.lastIndex < src.length){
+    const match = re.exec(src);
+    if(!match) throw new Error('Unexpected character');
+    tokens.push(match[1]);
+  }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const eat = token => { if(tokens[pos] === token){ pos += 1; return true; } return false; };
+  const startsPrimary = token => token !== undefined && (/^[0-9.]/.test(token) || /^[A-Za-z_]/.test(token) || token === '(');
+
+  function applyFn(name, args){
+    const need = (count) => {
+      if(args.length !== count) throw new Error(name + '() needs ' + count + ' argument' + (count === 1 ? '' : 's'));
+    };
+    const a = args[0];
+    const toRad = value => angle === 'DEG' ? value * Math.PI / 180 : value;
+    const fromRad = value => angle === 'DEG' ? value * 180 / Math.PI : value;
+
+    switch(name){
+      case 'sin': need(1); return Math.sin(toRad(a));
+      case 'cos': need(1); return Math.cos(toRad(a));
+      case 'tan': need(1); return Math.tan(toRad(a));
+      case 'asin': need(1); return fromRad(Math.asin(a));
+      case 'acos': need(1); return fromRad(Math.acos(a));
+      case 'atan': need(1); return fromRad(Math.atan(a));
+      case 'sqrt': need(1); if(a < 0) throw new Error('√ needs a non-negative number'); return Math.sqrt(a);
+      case 'ln': need(1); if(a <= 0) throw new Error('ln needs a positive number'); return Math.log(a);
+      case 'log': need(1); if(a <= 0) throw new Error('log needs a positive number'); return Math.log10(a);
+      case 'abs': need(1); return Math.abs(a);
+      case 'exp': need(1); return Math.exp(a);
+      case 'round': need(1); return Math.round(a);
+      case 'floor': need(1); return Math.floor(a);
+      case 'ceil': need(1); return Math.ceil(a);
+      case 'mod': need(2); return args[0] % args[1];
+      case 'pow': need(2); return Math.pow(args[0], args[1]);
+      default: throw new Error('Unknown function: ' + name);
+    }
+  }
+
+  function parseExpr(){
+    let value = parseTerm();
+    while(peek() === '+' || peek() === '-'){
+      const op = tokens[pos++];
+      const right = parseTerm();
+      value = op === '+' ? value + right : value - right;
+    }
+    return value;
+  }
+
+  function parseTerm(){
+    let value = parseUnary();
+    while(true){
+      const token = peek();
+      if(token === '*' || token === '/' || token === '%'){
+        pos += 1;
+        const right = parseUnary();
+        if(token === '*') value *= right;
+        else if(token === '/'){
+          if(right === 0) throw new Error('Division by zero');
+          value /= right;
+        } else {
+          if(right === 0) throw new Error('Modulo by zero');
+          value %= right;
+        }
+      } else if(startsPrimary(token)){
+        value *= parseUnary();
+      } else {
+        break;
+      }
+    }
+    return value;
+  }
+
+  function parseUnary(){
+    if(eat('-')) return -parseUnary();
+    if(eat('+')) return parseUnary();
+    return parsePower();
+  }
+
+  function parsePower(){
+    const base = parsePostfix();
+    if(eat('^')) return Math.pow(base, parseUnary());
+    return base;
+  }
+
+  function parsePostfix(){
+    let value = parsePrimary();
+    while(eat('!')) value = calcFactorial(value);
+    return value;
+  }
+
+  function parsePrimary(){
+    const token = peek();
+    if(token === undefined) throw new Error('Incomplete expression');
+    if(token === '('){
+      pos += 1;
+      const value = parseExpr();
+      if(!eat(')')) throw new Error('Missing )');
+      return value;
+    }
+    if(/^[0-9.]/.test(token)){
+      pos += 1;
+      const value = Number(token);
+      if(!Number.isFinite(value)) throw new Error('Invalid number');
+      return value;
+    }
+    if(/^[A-Za-z_]/.test(token)){
+      pos += 1;
+      const name = token.toLowerCase();
+      if(name === 'pi') return Math.PI;
+      if(name === 'e') return Math.E;
+      if(peek() === '('){
+        pos += 1;
+        const args = [];
+        if(peek() !== ')'){
+          args.push(parseExpr());
+          while(eat(',')) args.push(parseExpr());
+        }
+        if(!eat(')')) throw new Error('Missing )');
+        return applyFn(name, args);
+      }
+      throw new Error('Unknown name: ' + name);
+    }
+    throw new Error('Unexpected token: ' + token);
+  }
+
+  const result = parseExpr();
+  if(pos < tokens.length) throw new Error('Unexpected token: ' + tokens[pos]);
+  return result;
+}
+
+/* ── Unit converter ── */
+const CONV_DATA = {
+  Length: { units: { 'Millimetre (mm)': 0.001, 'Centimetre (cm)': 0.01, 'Metre (m)': 1, 'Kilometre (km)': 1000, 'Inch (in)': 0.0254, 'Foot (ft)': 0.3048, 'Yard (yd)': 0.9144, 'Mile (mi)': 1609.344 } },
+  Mass: { units: { 'Milligram (mg)': 1e-6, 'Gram (g)': 0.001, 'Kilogram (kg)': 1, 'Tonne (t)': 1000, 'Ounce (oz)': 0.028349523125, 'Pound (lb)': 0.45359237, 'Stone (st)': 6.35029318 } },
+  Time: { units: { 'Millisecond (ms)': 0.001, 'Second (s)': 1, 'Minute (min)': 60, 'Hour (h)': 3600, 'Day (d)': 86400, 'Week (wk)': 604800 } },
+  Area: { units: { 'Square millimetre (mm²)': 1e-6, 'Square centimetre (cm²)': 1e-4, 'Square metre (m²)': 1, 'Hectare (ha)': 10000, 'Square kilometre (km²)': 1e6, 'Square inch (in²)': 0.00064516, 'Square foot (ft²)': 0.09290304, 'Acre': 4046.8564224 } },
+  Volume: { units: { 'Millilitre (mL)': 0.001, 'Litre (L)': 1, 'Cubic metre (m³)': 1000, 'Teaspoon (tsp)': 0.00492892159375, 'Tablespoon (tbsp)': 0.01478676478125, 'Cup (US)': 0.2365882365, 'Pint (US)': 0.473176473, 'Gallon (US)': 3.785411784 } },
+  Speed: { units: { 'Metre/second (m/s)': 1, 'Kilometre/hour (km/h)': 0.2777777778, 'Mile/hour (mph)': 0.44704, 'Knot (kn)': 0.5144444444 } },
+  Data: { units: { 'Byte (B)': 1, 'Kilobyte (KB)': 1000, 'Kibibyte (KiB)': 1024, 'Megabyte (MB)': 1e6, 'Mebibyte (MiB)': 1048576, 'Gigabyte (GB)': 1e9, 'Gibibyte (GiB)': 1073741824, 'Terabyte (TB)': 1e12 } },
+  Angle: { units: { 'Degree (°)': 1, 'Radian (rad)': 57.2957795131, 'Gradian (grad)': 0.9, 'Turn': 360 } }
+};
+
+const TEMP_UNITS = {
+  'Celsius (°C)': { toC: value => value, fromC: value => value },
+  'Fahrenheit (°F)': { toC: value => (value - 32) * 5 / 9, fromC: value => value * 9 / 5 + 32 },
+  'Kelvin (K)': { toC: value => value - 273.15, fromC: value => value + 273.15 }
+};
+
+function convInit(){
+  const cat = document.getElementById('conv-cat');
+  if(!cat) return;
+  if(!cat.dataset.ready){
+    cat.innerHTML = Object.keys(CONV_DATA).concat('Temperature').map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+    cat.dataset.ready = '1';
+    convRenderUnits();
+  }
+}
+
+function convRenderUnits(){
+  const catEl = document.getElementById('conv-cat');
+  const fromEl = document.getElementById('conv-from');
+  const toEl = document.getElementById('conv-to');
+  if(!catEl || !fromEl || !toEl) return;
+  const category = catEl.value || 'Length';
+  const units = category === 'Temperature' ? Object.keys(TEMP_UNITS) : Object.keys(CONV_DATA[category].units);
+  const options = units.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  fromEl.innerHTML = options;
+  toEl.innerHTML = options;
+  if(units.length > 1) toEl.selectedIndex = 1;
+  convConvert();
+}
+
+function convConvert(){
+  const catEl = document.getElementById('conv-cat');
+  const fromEl = document.getElementById('conv-from');
+  const toEl = document.getElementById('conv-to');
+  const valueEl = document.getElementById('conv-value');
+  const out = document.getElementById('conv-result');
+  if(!catEl || !fromEl || !toEl || !valueEl || !out) return;
+
+  const value = Number(valueEl.value);
+  if(!Number.isFinite(value)){ out.textContent = 'Enter a number to convert.'; return; }
+  const category = catEl.value;
+  const from = fromEl.value;
+  const to = toEl.value;
+  if(!from || !to) return;
+
+  let result;
+  if(category === 'Temperature'){
+    const celsius = TEMP_UNITS[from].toC(value);
+    result = TEMP_UNITS[to].fromC(celsius);
+  } else {
+    const units = CONV_DATA[category].units;
+    result = value * units[from] / units[to];
+  }
+  out.textContent = `${calcFormat(value)} ${from} = ${calcFormat(result)} ${to}`;
+}
+
+/* ── Grade tools ── */
+function calcLetter(score){
+  if(score >= 90) return 'A';
+  if(score >= 80) return 'B';
+  if(score >= 70) return 'C';
+  if(score >= 60) return 'D';
+  return 'F';
+}
+
+function calcGrades(){
+  const input = document.getElementById('grade-scores');
+  const out = document.getElementById('grade-result');
+  if(!input || !out) return;
+  const scores = String(input.value || '')
+    .split(/[\s,;]+/)
+    .map(part => Number(part))
+    .filter(value => Number.isFinite(value));
+  if(!scores.length){ out.textContent = 'Enter at least one score.'; return; }
+  if(scores.some(score => score < 0 || score > 100)){ out.textContent = 'Scores must be between 0 and 100.'; return; }
+
+  const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+  const low = Math.min(...scores);
+  const high = Math.max(...scores);
+  out.textContent = `Average: ${calcFormat(average)}% · Letter: ${calcLetter(average)} · Range: ${calcFormat(low)}–${calcFormat(high)}% (${scores.length} scores)`;
+}
+
+function calcTarget(){
+  const current = Number((document.getElementById('target-current') || {}).value);
+  const goal = Number((document.getElementById('target-goal') || {}).value);
+  const weight = Number((document.getElementById('target-weight') || {}).value);
+  const out = document.getElementById('target-result');
+  if(!out) return;
+  if(![current, goal, weight].every(Number.isFinite)){ out.textContent = 'Fill in all three fields.'; return; }
+  if(weight <= 0 || weight > 100){ out.textContent = 'Final weight must be between 1 and 100.'; return; }
+
+  const w = weight / 100;
+  const required = (goal - current * (1 - w)) / w;
+  if(required > 100){
+    out.textContent = `You need ${calcFormat(required)}% on the final — above 100%. Aim lower or ask about extra credit.`;
+  } else if(required <= 0){
+    out.textContent = `You have already secured ${calcFormat(goal)}% — you need ${calcFormat(Math.max(0, required))}% on the final.`;
+  } else {
+    out.textContent = `Required final score: ${calcFormat(required)}% for a ${calcFormat(goal)}% overall.`;
+  }
+}
+
+function initCalc(){
+  calcHistoryLoad();
+  calcUpdateDisplay();
+  calcPreview();
+  calcHistoryRender();
+  convInit();
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2169,7 +2880,8 @@ function downloadText(content, filename, mime){
 document.addEventListener("keydown", (e) => {
   if(activeView === "flashcards" && document.getElementById("fc-card-screen") && document.getElementById("fc-card-screen").style.display !== "none"){
     if(e.code === "Space"){ e.preventDefault(); flipCard(); }
-    else if(e.code === "ArrowLeft"){ e.preventDefault(); fcMark("learning"); }
-    else if(e.code === "ArrowRight"){ e.preventDefault(); fcMark("mastered"); }
+    else if(e.code === "ArrowLeft"){ e.preventDefault(); fcRate(0); }
+    else if(e.code === "ArrowRight"){ e.preventDefault(); fcRate(2); }
+    else if(["Digit1","Digit2","Digit3","Digit4"].includes(e.code)){ e.preventDefault(); fcRate(Number(e.code.slice(-1)) - 1); }
   }
 });

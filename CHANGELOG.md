@@ -176,3 +176,72 @@ git reset --hard patch-1
 Reverting this patch removes OAuth routes and buttons but does not touch the
 `oauth_accounts` table. Existing linked rows stay in SQLite and are simply
 unused until OAuth is restored.
+
+---
+
+## Patch 3 — Study tools: Flashcards SRS, Study Lab, AuTron-Calc (2026-11-10)
+
+Tag: `patch-3`
+
+### Added
+
+- **Flashcards spaced repetition** (`static/js/app.js`):
+  - Four review grades — Again, Hard, Good, Easy — with keyboard shortcuts
+    `1`–`4`, plus `←`/`→` mapped to Again/Good.
+  - Per-card scheduler stored in `localStorage` under `qf3_srs_<quizId>`.
+    Again re-queues in 10 minutes and resets reps; Hard/Graduation apply
+    ease and interval growth; Easy adds a bonus interval.
+  - Due-only sessions when cards are scheduled, with a full-review fallback.
+  - Due count and next-due label on the card and in the quiz detail view.
+  - Progress now tracks mastered cards across the session queue.
+- **Study Lab** (`/lab`, `#view-lab`):
+  - Due-card count, weak-quiz count, total attempts, and day streak.
+  - Next-best-action card: review due cards, practise the weakest quiz, take
+    a quiz, or create one.
+  - Due deck list and weakest-quiz list with one-click review/practice.
+  - Focus timer with 15/25/45-minute presets, pause/resume/reset, and session
+    logging to activity plus `focus_sessions`.
+  - Quick links to Explore, Create, and All Tools.
+- **AuTron-Calc** (`/calc`, `#view-calc`):
+  - Scientific calculator with a safe recursive-descent parser (no `eval`):
+    arithmetic, powers, parentheses, factorial, `%`, constants `π`/`e`,
+    implicit multiplication, and sin/cos/tan/asin/acos/atan/ln/log/sqrt/
+    abs/exp/round/floor/ceil/mod/pow.
+  - DEG/RAD toggle, live preview, 20-entry clickable history in
+    `localStorage`, and clear-history.
+  - Unit converter for length, mass, time, area, volume, speed, data, angle,
+    and temperature.
+  - Average/letter-grade calculator and final-exam target calculator.
+- **Tools launcher integration**: Flashcards, Study Lab, and AuTron-Calc are
+  now marked **Live** and open their real views; deep links at
+  `/tools/study-lab` and `/tools/calc` stay on the tool URL.
+
+### Changed
+
+- The quiz detail flashcard tile now shows how many cards are due.
+- Study Lab and AuTron-Calc are routable views, so `/lab` and `/calc` load
+  directly and participate in back/forward navigation.
+- Version bumped to `2.0.0-alpha.3`.
+
+### Tests
+
+- `45 passed` (unchanged — the new work is client-side; parser and scheduler
+  were additionally checked with standalone Node assertions).
+- Smoke-tested `/lab`, `/calc`, `/tools`, `/tools/study-lab`, `/tools/calc`,
+  `/flashcards`, and the static assets.
+
+### Revert
+
+```bash
+git revert patch-3
+```
+
+Or reset to Patch 2:
+
+```bash
+git reset --hard patch-2
+```
+
+Reverting removes the SRS scheduler, Study Lab, and AuTron-Calc UI. Review
+history in `localStorage` (`qf3_srs_*`, `qf3_calc_history`) is left untouched
+and simply unused until the patch is restored.

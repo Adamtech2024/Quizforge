@@ -10,8 +10,8 @@
 window.QF_TOOLS = [
   /* Learn & practise */
   { slug: "quizzes", name: "QuizForge Quizzes", icon: "⚡", category: "Learn", phase: 1, status: "live", route: "create", desc: "Create, AI-generate, share, and play quizzes in study, test, practice, or adaptive mode." },
-  { slug: "flashcards", name: "Flashcards", icon: "🃏", category: "Learn", phase: 2, status: "live", route: "flashcards", desc: "Spaced-repetition review with card flipping, audio, and print-friendly decks." },
-  { slug: "study-lab", name: "Study Lab", icon: "🧪", category: "Learn", phase: 3, status: "soon", desc: "One workspace for due cards, weak questions, notes, a focus timer, and your next best action." },
+  { slug: "flashcards", name: "Flashcards", icon: "🃏", category: "Learn", phase: 2, status: "live", route: "flashcards", desc: "Spaced-repetition review with Again/Hard/Good/Easy scheduling, card flipping, audio, and print-friendly decks." },
+  { slug: "study-lab", name: "Study Lab", icon: "🧪", category: "Learn", phase: 3, status: "live", route: "lab", desc: "One workspace for due cards, weak questions, a focus timer, and your next best action." },
   { slug: "exams", name: "Test / Examinations", icon: "📝", category: "Learn", phase: 3, status: "live", route: "exam", desc: "Timed mock papers with mark schemes, autosave, grading, and printable exam sheets." },
   { slug: "train-memory", name: "AuTron Train Memory", icon: "🧠", category: "Learn", phase: 3, status: "soon", desc: "Blurt, reverse mastery, recall ladders, and retention curves that train long-term memory." },
   { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "soon", desc: "RSVP and chunked reading with comprehension checks and WPM tracking." },
@@ -56,7 +56,7 @@ window.QF_TOOLS = [
 
   /* Utilities */
   { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "soon", desc: "Ready-made study and business templates: plans, essays, decks, and trackers." },
-  { slug: "calc", name: "AuTron-Calc", icon: "🧮", category: "Utilities", phase: 3, status: "soon", desc: "A scientific and graphing calculator with unit and grade calculators." },
+  { slug: "calc", name: "AuTron-Calc", icon: "🧮", category: "Utilities", phase: 3, status: "live", route: "calc", desc: "A scientific calculator with history, unit conversion, and grade target tools." },
   { slug: "filing-sorter", name: "AuTron Filing Sorter", icon: "🗂️", category: "Utilities", phase: 3, status: "soon", desc: "Auto-sort notes, files, and quizzes into folders and tags." },
 ];
 

@@ -379,7 +379,7 @@
     <div class="mode-card" onclick="startPlay('test')"><div class="mode-icon">⏱️</div><div class="mode-name">Test</div><div class="mode-desc">Timed exam — no hints, score revealed at the end</div></div>
     <div class="mode-card" onclick="startPlay('practice')"><div class="mode-icon">🔥</div><div class="mode-name">Practice</div><div class="mode-desc">Smart loop — wrong answers repeat until mastered</div></div>
     <div class="mode-card" onclick="startPlay('adaptive')"><div class="mode-icon">🧠</div><div class="mode-name">Adaptive</div><div class="mode-desc">Adjusts difficulty in real-time — gets harder as you improve</div></div>
-    <div class="mode-card" onclick="startFlashcards()"><div class="mode-icon">🃏</div><div class="mode-name">Flashcards</div><div class="mode-desc">Flip through cards, mark mastered or still learning</div></div>
+    <div class="mode-card" onclick="startFlashcards()"><div class="mode-icon">🃏</div><div class="mode-name">Flashcards</div><div class="mode-desc" id="d-fc-desc">Spaced repetition — rate Again, Hard, Good, or Easy</div></div>
     <div class="mode-card" onclick="startExam()"><div class="mode-icon">📄</div><div class="mode-name">Exam Paper</div><div class="mode-desc">Full mock exam with mark scheme and print option</div></div>
     <div class="mode-card" onclick="startMatch()"><div class="mode-icon">🧩</div><div class="mode-name">Match</div><div class="mode-desc">Speed match questions to answers against the clock</div></div>
   </div>
@@ -583,6 +583,175 @@
 </div>
 
 
+<!-- ══ STUDY LAB ════════════════════════════════════════ -->
+<div id="view-lab" class="view">
+  <div class="lab-layout">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🧪 Study Lab</h1>
+      <p class="view-sub">Your next best action, due reviews, weak spots, and a focus timer.</p>
+    </div>
+
+    <div class="lab-stats">
+      <div class="lab-stat"><div class="lab-stat-val" id="lab-due">0</div><div class="lab-stat-label">Cards due</div></div>
+      <div class="lab-stat"><div class="lab-stat-val" id="lab-weak">0</div><div class="lab-stat-label">Weak quizzes</div></div>
+      <div class="lab-stat"><div class="lab-stat-val" id="lab-attempts">0</div><div class="lab-stat-label">Attempts</div></div>
+      <div class="lab-stat"><div class="lab-stat-val" id="lab-streak">0</div><div class="lab-stat-label">Day streak</div></div>
+    </div>
+
+    <div class="lab-grid">
+      <div class="lab-main">
+        <div class="lab-next" id="lab-next"></div>
+
+        <div class="sec-h2" style="margin-top:28px">🃏 Due cards</div>
+        <div class="lab-list" id="lab-due-list"></div>
+
+        <div class="sec-h2" style="margin-top:28px">🎯 Needs practice</div>
+        <div class="lab-list" id="lab-weak-list"></div>
+      </div>
+
+      <aside class="lab-side">
+        <div class="lab-card">
+          <div class="lab-card-title">⏱️ Focus timer</div>
+          <div class="lab-timer" id="lab-timer">25:00</div>
+          <div class="lab-presets">
+            <button class="pill" onclick="labTimerPreset(15)">15</button>
+            <button class="pill active" id="lab-preset-25" onclick="labTimerPreset(25)">25</button>
+            <button class="pill" onclick="labTimerPreset(45)">45</button>
+          </div>
+          <div class="lab-timer-actions">
+            <button class="btn btn-primary btn-sm" id="lab-timer-toggle" onclick="labTimerToggle()">Start focus</button>
+            <button class="btn btn-ghost btn-sm" onclick="labTimerReset()">Reset</button>
+          </div>
+          <div class="lab-timer-note" id="lab-timer-note">One session at a time. Finish it to log focus time.</div>
+        </div>
+
+        <div class="lab-card">
+          <div class="lab-card-title">Quick links</div>
+          <div class="lab-quick">
+            <button class="btn btn-secondary btn-sm" onclick="nav('explore')">Explore quizzes</button>
+            <button class="btn btn-secondary btn-sm" onclick="nav('create')">Create a quiz</button>
+            <button class="btn btn-secondary btn-sm" onclick="nav('tools')">All tools</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ AUTRON-CALC ═════════════════════════════════════ -->
+<div id="view-calc" class="view">
+  <div class="calc-layout">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🧮 AuTron-Calc</h1>
+      <p class="view-sub">Scientific calculator, unit converter, and grade tools. No ads, no paywall.</p>
+    </div>
+
+    <div class="calc-tabs">
+      <button class="pill active" data-calc-tab="sci" onclick="calcTab('sci',this)">Scientific</button>
+      <button class="pill" data-calc-tab="conv" onclick="calcTab('conv',this)">Unit converter</button>
+      <button class="pill" data-calc-tab="grades" onclick="calcTab('grades',this)">Grades</button>
+    </div>
+
+    <div id="calc-sci" class="calc-panel active">
+      <div class="calc-wrap">
+        <div class="calc-display">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <button class="calc-angle" id="calc-angle" onclick="calcToggleAngle()">DEG</button>
+            <span style="font-size:10.5px;color:var(--dim);font-family:var(--mono)">AuTron-Calc</span>
+          </div>
+          <div class="calc-expr" id="calc-expr">0</div>
+          <div class="calc-result" id="calc-result">0</div>
+        </div>
+        <div class="calc-keys">
+          <button class="calc-key fn" onclick="calcPress('sin(')">sin</button>
+          <button class="calc-key fn" onclick="calcPress('cos(')">cos</button>
+          <button class="calc-key fn" onclick="calcPress('tan(')">tan</button>
+          <button class="calc-key fn" onclick="calcPress('ln(')">ln</button>
+          <button class="calc-key fn" onclick="calcPress('log(')">log</button>
+
+          <button class="calc-key fn" onclick="calcPress('sqrt(')">√</button>
+          <button class="calc-key fn" onclick="calcPress('^2')">x²</button>
+          <button class="calc-key fn" onclick="calcPress('^')">xʸ</button>
+          <button class="calc-key fn" onclick="calcPress('pi')">π</button>
+          <button class="calc-key fn" onclick="calcPress('e')">e</button>
+
+          <button class="calc-key danger" onclick="calcPress('C')">C</button>
+          <button class="calc-key" onclick="calcPress('back')">⌫</button>
+          <button class="calc-key" onclick="calcPress('(')">(</button>
+          <button class="calc-key" onclick="calcPress(')')">)</button>
+          <button class="calc-key op" onclick="calcPress('%')">%</button>
+
+          <button class="calc-key" onclick="calcPress('7')">7</button>
+          <button class="calc-key" onclick="calcPress('8')">8</button>
+          <button class="calc-key" onclick="calcPress('9')">9</button>
+          <button class="calc-key op" onclick="calcPress('/')">÷</button>
+          <button class="calc-key op" onclick="calcPress('*')">×</button>
+
+          <button class="calc-key" onclick="calcPress('4')">4</button>
+          <button class="calc-key" onclick="calcPress('5')">5</button>
+          <button class="calc-key" onclick="calcPress('6')">6</button>
+          <button class="calc-key op" onclick="calcPress('-')">−</button>
+          <button class="calc-key op" onclick="calcPress('+')">+</button>
+
+          <button class="calc-key" onclick="calcPress('1')">1</button>
+          <button class="calc-key" onclick="calcPress('2')">2</button>
+          <button class="calc-key" onclick="calcPress('3')">3</button>
+          <button class="calc-key" onclick="calcPress('+/-')">±</button>
+          <button class="calc-key fn" onclick="calcPress('!')">n!</button>
+
+          <button class="calc-key" onclick="calcPress('0')">0</button>
+          <button class="calc-key" onclick="calcPress('.')">.</button>
+          <button class="calc-key fn" onclick="calcPress('mod(')">mod</button>
+          <button class="calc-key eq" onclick="calcPress('=')">=</button>
+        </div>
+        <div class="calc-history-head">
+          <span>History</span>
+          <button class="btn btn-ghost btn-sm" onclick="calcClearHistory()">Clear</button>
+        </div>
+        <div class="calc-history" id="calc-history"></div>
+      </div>
+    </div>
+
+    <div id="calc-conv" class="calc-panel">
+      <div class="calc-card">
+        <div class="calc-card-title">Unit converter</div>
+        <div class="conv-grid">
+          <label class="conv-field"><span>Category</span><select class="input" id="conv-cat" onchange="convRenderUnits()"></select></label>
+          <label class="conv-field"><span>Value</span><input class="input" id="conv-value" type="number" value="1" step="any" oninput="convConvert()"/></label>
+          <label class="conv-field"><span>From</span><select class="input" id="conv-from" onchange="convConvert()"></select></label>
+          <label class="conv-field"><span>To</span><select class="input" id="conv-to" onchange="convConvert()"></select></label>
+        </div>
+        <div class="conv-result" id="conv-result">1 m = 100 cm</div>
+      </div>
+    </div>
+
+    <div id="calc-grades" class="calc-panel">
+      <div class="calc-card">
+        <div class="calc-card-title">Average &amp; letter grade</div>
+        <p class="calc-help">Enter scores separated by commas or spaces.</p>
+        <div style="display:flex;gap:9px;flex-wrap:wrap">
+          <input class="input" id="grade-scores" style="flex:1;min-width:220px" placeholder="85, 92, 78, 66" onkeydown="if(event.key==='Enter')calcGrades()"/>
+          <button class="btn btn-primary" onclick="calcGrades()">Calculate</button>
+        </div>
+        <div class="conv-result" id="grade-result">Average: — · Letter: —</div>
+      </div>
+      <div class="calc-card">
+        <div class="calc-card-title">Final exam target</div>
+        <p class="calc-help">What do you need on the final to hit your target grade?</p>
+        <div class="conv-grid">
+          <label class="conv-field"><span>Current %</span><input class="input" id="target-current" type="number" value="75" step="any"/></label>
+          <label class="conv-field"><span>Target %</span><input class="input" id="target-goal" type="number" value="85" step="any"/></label>
+          <label class="conv-field"><span>Final weight %</span><input class="input" id="target-weight" type="number" value="30" step="any"/></label>
+          <div class="conv-field" style="display:flex;align-items:flex-end"><button class="btn btn-primary" style="width:100%" onclick="calcTarget()">Calculate</button></div>
+        </div>
+        <div class="conv-result" id="target-result">Required final score: —</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
 <!-- ══ FLASHCARDS ══════════════════════════════════════ -->
 <div id="view-flashcards" class="view">
   <div class="play-hd">
@@ -622,13 +791,16 @@
           </div>
           <div id="fc-answer" style="font-family:var(--head);font-size:clamp(17px,3vw,23px);font-weight:700;line-height:1.3;color:#7eda96;margin-bottom:16px"></div>
           <div id="fc-explanation" style="font-size:14px;color:var(--muted);line-height:1.6;flex:1"></div>
+          <div id="fc-srs" style="margin-top:10px;font-family:var(--mono);font-size:11.5px;color:var(--dim)"></div>
           <div id="fc-all-opts" style="margin-top:14px;font-size:12.5px;color:var(--dim);white-space:pre-line;line-height:1.5"></div>
         </div>
       </div>
     </div>
-    <div style="display:flex;gap:11px;margin-top:22px">
-      <button class="fc-btn-still" onclick="fcMark('learning')" id="fc-btn-learning">❌ Still Learning (←)</button>
-      <button class="fc-btn-mastered" onclick="fcMark('mastered')" id="fc-btn-mastered">✅ Mastered (→)</button>
+    <div class="fc-rate-row">
+      <button class="fc-rate fc-rate-again" onclick="fcRate(0)" title="Again — review in 10 minutes (1)">Again<br><span>1</span></button>
+      <button class="fc-rate fc-rate-hard" onclick="fcRate(1)" title="Hard — review tomorrow (2)">Hard<br><span>2</span></button>
+      <button class="fc-rate fc-rate-good" onclick="fcRate(2)" title="Good — schedule normally (3)">Good<br><span>3</span></button>
+      <button class="fc-rate fc-rate-easy" onclick="fcRate(3)" title="Easy — longer interval (4)">Easy<br><span>4</span></button>
     </div>
     <div class="fc-progress" id="fc-progress" style="margin-top:14px">
       <span id="fc-learning-count" style="color:var(--muted)">Still Learning: 0</span>
