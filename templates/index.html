@@ -1097,6 +1097,271 @@
   </div>
 </div>
 
+<!-- ══ OLEARN ══════════════════════════════════════════ -->
+<div id="view-olearn" class="view">
+  <div class="toolpage">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎓 OLearn</h1>
+      <p class="view-sub">A personalised path through one quiz: diagnose, explain, practise, then prove mastery.</p>
+    </div>
+
+    <div class="olearn-picker">
+      <label class="arcade-picker-label" for="ol-quiz">Choose a quiz</label>
+      <select class="input" id="ol-quiz" onchange="olearnSelectChanged()"></select>
+      <button class="btn btn-primary" id="ol-start-btn" onclick="olearnStart()">Start path →</button>
+      <div class="arcade-picker-meta" id="ol-quiz-meta"></div>
+    </div>
+
+    <div id="ol-home">
+      <div class="olearn-loop">
+        <div class="olearn-step"><span class="olearn-step-n">1</span><div><strong>Diagnose</strong><p>A short check finds the gaps, not just the score.</p></div></div>
+        <div class="olearn-step"><span class="olearn-step-n">2</span><div><strong>Explain</strong><p>Every missed question gets its concept and explanation.</p></div></div>
+        <div class="olearn-step"><span class="olearn-step-n">3</span><div><strong>Practise</strong><p>Weak spots first, then fresh questions with feedback.</p></div></div>
+        <div class="olearn-step"><span class="olearn-step-n">4</span><div><strong>Prove mastery</strong><p>A final paper with no hints. Pass at 80%.</p></div></div>
+      </div>
+      <div id="ol-resume"></div>
+      <div class="sec-h2" style="margin-top:30px">Recent paths</div>
+      <div class="ol-history" id="ol-history"></div>
+    </div>
+
+    <div id="ol-session" style="display:none">
+      <div class="ol-session-head">
+        <div>
+          <div class="train-kicker" id="ol-session-kicker">OLearn path</div>
+          <div class="ol-session-title" id="ol-session-title">Quiz</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="olearnExit()">Save &amp; exit</button>
+      </div>
+      <div class="ol-steps" id="ol-steps"></div>
+      <div class="ol-panel" id="ol-body"></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ NOTE SUMMARIZATION ══════════════════════════════ -->
+<div id="view-summarize" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📄 Note Summarization</h1>
+      <p class="view-sub">Summarise text, files, and public URLs. Every quote is checked against the source.</p>
+    </div>
+
+    <div class="sum-grid">
+      <section class="sum-panel">
+        <div class="sum-panel-title">Source</div>
+        <label class="label" for="sum-text">Paste notes or a transcript</label>
+        <textarea class="textarea sum-textarea" id="sum-text" placeholder="Paste a chapter, article, lecture transcript, or your own notes…"></textarea>
+
+        <div class="sum-or"><span>or</span></div>
+
+        <label class="label" for="sum-url">Public URL</label>
+        <div class="sum-inline">
+          <input class="input" id="sum-url" placeholder="https://example.com/article or a YouTube link" autocomplete="off"/>
+          <button class="btn btn-secondary btn-sm" onclick="summarizeFetchUrl()">Fetch &amp; summarise</button>
+        </div>
+
+        <label class="label" for="sum-file" style="margin-top:14px">Or upload a file</label>
+        <div class="sum-inline">
+          <input class="input" id="sum-file" type="file" accept=".txt,.md,.pdf,.docx,.odt,.rtf,.png,.jpg,.jpeg,.webp"/>
+          <button class="btn btn-secondary btn-sm" onclick="summarizeUpload()">Extract</button>
+        </div>
+        <p class="sum-hint" id="sum-file-note">PDF, DOCX, ODT, RTF, text, and images. Max 25 MB.</p>
+
+        <div class="sum-options">
+          <label class="conv-field"><span>Length</span>
+            <select class="input" id="sum-length">
+              <option value="brief">Brief</option>
+              <option value="standard" selected>Standard</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Style</span>
+            <select class="input" id="sum-style">
+              <option>Clear and academic</option>
+              <option>Exam revision notes</option>
+              <option>Simple, plain English</option>
+              <option>Bullet-first for slides</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn btn-primary sum-go" id="sum-go" onclick="summarizeRun()">Summarise →</button>
+        <div class="sum-status" id="sum-status"></div>
+      </section>
+
+      <section class="sum-panel sum-output">
+        <div id="sum-empty" class="sum-empty">
+          <div class="sum-empty-icon">📝</div>
+          <h3>Your summary appears here</h3>
+          <p>Key points, terms, and quotes stay attached to the source. No invented citations.</p>
+        </div>
+        <div id="sum-result" style="display:none">
+          <div class="sum-result-head">
+            <div>
+              <h2 id="sum-title">Summary</h2>
+              <div class="sum-meta" id="sum-meta"></div>
+            </div>
+            <span class="badge badge-gold" id="sum-provider">AI</span>
+          </div>
+          <p class="sum-body" id="sum-body"></p>
+          <div class="sum-block">
+            <div class="sum-block-title">Key points</div>
+            <ul class="sum-points" id="sum-points"></ul>
+          </div>
+          <div class="sum-block">
+            <div class="sum-block-title">Terms</div>
+            <div class="sum-terms" id="sum-terms"></div>
+          </div>
+          <div class="sum-block">
+            <div class="sum-block-title">Grounded quotes</div>
+            <div class="sum-quotes" id="sum-quotes"></div>
+          </div>
+          <div class="sum-actions">
+            <button class="btn btn-secondary btn-sm" onclick="summarizeCopy()">Copy Markdown</button>
+            <button class="btn btn-secondary btn-sm" onclick="summarizeDownload()">Download .md</button>
+            <button class="btn btn-primary btn-sm" onclick="summarizeSave()">Save to library</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="sec-h2" style="margin-top:30px">Saved summaries</div>
+    <div class="sum-library" id="sum-library"></div>
+  </div>
+</div>
+
+
+<!-- ══ AI MINDMAP ══════════════════════════════════════ -->
+<div id="view-mindmap" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🧩 AI Mindmap</h1>
+      <p class="view-sub">Grow a topic or your notes into an expandable map. Export it as SVG or PNG.</p>
+    </div>
+
+    <div class="mm-controls">
+      <div class="mm-row">
+        <label class="conv-field" style="flex:1;min-width:220px"><span>Topic</span>
+          <input class="input" id="mm-topic" placeholder="e.g. The water cycle" autocomplete="off"/>
+        </label>
+        <label class="conv-field"><span>Depth</span>
+          <select class="input" id="mm-depth">
+            <option value="2">2 levels</option>
+            <option value="3" selected>3 levels</option>
+            <option value="4">4 levels</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" id="mm-go" onclick="mindmapGenerate()">Build map →</button>
+      </div>
+      <label class="label" for="mm-notes" style="margin-top:12px">Notes or outline (optional, improves accuracy)</label>
+      <textarea class="textarea mm-notes" id="mm-notes" placeholder="# Heading&#10;- Point one&#10;  - Detail&#10;- Point two"></textarea>
+      <div class="mm-status" id="mm-status"></div>
+    </div>
+
+    <div class="mm-panel">
+      <div class="mm-toolbar">
+        <span class="mm-toolbar-label">View</span>
+        <button class="pill" onclick="mindmapZoom(-0.1)">−</button>
+        <span class="mm-zoom" id="mm-zoom">100%</span>
+        <button class="pill" onclick="mindmapZoom(0.1)">+</button>
+        <button class="pill" onclick="mindmapFit()">Fit</button>
+        <button class="pill" onclick="mindmapExpandAll()">Expand all</button>
+        <button class="pill" onclick="mindmapCollapseAll()">Collapse all</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-secondary btn-sm" onclick="mindmapExport('svg')">Export SVG</button>
+        <button class="btn btn-secondary btn-sm" onclick="mindmapExport('png')">Export PNG</button>
+        <button class="btn btn-primary btn-sm" onclick="mindmapSave()">Save map</button>
+      </div>
+      <div class="mm-canvas-wrap" id="mm-wrap">
+        <div id="mm-canvas" class="mm-canvas">
+          <div class="mm-empty"><div class="sum-empty-icon">🧩</div><p>Add a topic or paste an outline, then build your map.</p></div>
+        </div>
+      </div>
+      <div class="mm-tip">Click any branch to collapse or expand it. Hover a node to see the full label.</div>
+    </div>
+
+    <div class="sec-h2" style="margin-top:28px">Saved maps</div>
+    <div class="sum-library" id="mm-saved"></div>
+  </div>
+</div>
+
+
+<!-- ══ GRAPH MAKER ═════════════════════════════════════ -->
+<div id="view-graph" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📈 Graph Maker</h1>
+      <p class="view-sub">Plot functions and data with a safe expression parser. Export SVG, PNG, or CSV.</p>
+    </div>
+
+    <div class="calc-tabs">
+      <button class="pill active" data-graph-tab="fn" onclick="graphTab('fn',this)">Functions</button>
+      <button class="pill" data-graph-tab="data" onclick="graphTab('data',this)">Data</button>
+    </div>
+
+    <div id="graph-fn" class="graph-panel active">
+      <div class="graph-controls">
+        <div class="graph-fn-row"><span class="graph-swatch" style="background:#f0ca55"></span><input class="input" id="graph-f1" value="sin(x)" placeholder="y = f(x)" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
+        <div class="graph-fn-row"><span class="graph-swatch" style="background:#7eda96"></span><input class="input" id="graph-f2" value="x^2/8 - 2" placeholder="optional second function" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
+        <div class="graph-fn-row"><span class="graph-swatch" style="background:#8ab4ff"></span><input class="input" id="graph-f3" value="" placeholder="optional third function" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
+        <div class="graph-range">
+          <label class="conv-field"><span>x min</span><input class="input" id="graph-xmin" type="number" value="-10" step="any"/></label>
+          <label class="conv-field"><span>x max</span><input class="input" id="graph-xmax" type="number" value="10" step="any"/></label>
+          <label class="conv-field"><span>y min (auto)</span><input class="input" id="graph-ymin" type="number" placeholder="auto" step="any"/></label>
+          <label class="conv-field"><span>y max (auto)</span><input class="input" id="graph-ymax" type="number" placeholder="auto" step="any"/></label>
+        </div>
+        <div class="graph-actions">
+          <button class="btn btn-primary" onclick="graphPlot()">Plot →</button>
+          <button class="btn btn-secondary btn-sm" onclick="graphReset()">Reset</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="graphExport('svg')">Export SVG</button>
+          <button class="btn btn-secondary btn-sm" onclick="graphExport('png')">Export PNG</button>
+        </div>
+        <p class="sum-hint">Try <code>sin(x)</code>, <code>x^2</code>, <code>sqrt(x)</code>, <code>1/x</code>, <code>abs(x)</code>, <code>ln(x)</code>. Multiplication is implicit: <code>2x</code> works.</p>
+      </div>
+      <div class="graph-canvas-wrap" id="graph-fn-wrap">
+        <div class="graph-legend" id="graph-legend"></div>
+        <div id="graph-fn-canvas" class="graph-canvas"></div>
+      </div>
+    </div>
+
+    <div id="graph-data" class="graph-panel">
+      <div class="graph-controls">
+        <label class="label" for="graph-data-input">Data (one point per line: <code>x,y</code> or <code>label,value</code>)</label>
+        <textarea class="textarea graph-data-input" id="graph-data-input">Month,Score
+Jan,62
+Feb,68
+Mar,71
+Apr,77
+May,82
+Jun,86</textarea>
+        <div class="graph-range">
+          <label class="conv-field"><span>Chart</span>
+            <select class="input" id="graph-data-type">
+              <option value="line">Line</option>
+              <option value="bar">Bar</option>
+              <option value="scatter">Scatter</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Title</span><input class="input" id="graph-data-title" placeholder="Optional title"/></label>
+        </div>
+        <div class="graph-actions">
+          <button class="btn btn-primary" onclick="graphDataPlot()">Plot data →</button>
+          <button class="btn btn-secondary btn-sm" onclick="graphDataSample()">Load sample</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="graphDataExport('svg')">Export SVG</button>
+          <button class="btn btn-secondary btn-sm" onclick="graphDataExport('png')">Export PNG</button>
+          <button class="btn btn-secondary btn-sm" onclick="graphDataExport('csv')">Export CSV</button>
+        </div>
+      </div>
+      <div class="graph-canvas-wrap" id="graph-data-wrap">
+        <div id="graph-data-canvas" class="graph-canvas"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

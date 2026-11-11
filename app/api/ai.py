@@ -19,9 +19,10 @@ from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
-from app.schemas import AIGenerateIn
+from app.schemas import AIGenerateIn, AITextIn, MindmapIn, SummarizeIn
 from app.security import sanitize_filename, validate_external_url
 from app.services import extract as extract_service
+from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, build_prompt, generate, parse_questions
 
 log = logging.getLogger("quizforge.ai")
@@ -220,6 +221,8 @@ async def import_quiz(
                 response = await client.get(url)
             if response.status_code != 200:
                 raise HTTPException(status_code=400, detail="The page could not be fetched")
+            if not validate_external_url(str(response.url)):
+                raise HTTPException(status_code=400, detail="The page redirected to a prohibited address.")
             raw = response.text[:MAX_IMPORT_BYTES]
         except HTTPException:
             raise
@@ -273,3 +276,193 @@ def ai_health():
         "gemini": bool(settings.gemini_api_key),
         "ollama": bool(settings.ollama_base_url),
     }
+
+
+@router.post("/ai/text")
+async def ai_text(request: Request, data: AITextIn):
+    """Generic text completion used by the study tools.
+
+    The browser never sees provider keys; every tool goes through this route.
+    """
+    _check_rate(request, "text", limit=80)
+    try:
+        raw, provider = await generate(
+            data.prompt,
+            [],
+            requested=data.provider,
+            system=data.system,
+            temperature=data.temperature,
+            max_tokens=data.max_tokens,
+        )
+    except AIUnavailable as exc:
+        log.warning("AI text unavailable: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="No AI provider is available right now. Add an OpenRouter key or start Ollama.",
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        log.exception("AI text request failed")
+        raise HTTPException(status_code=502, detail=f"AI request failed: {exc}")
+    return {"text": raw, "provider": provider}
+
+
+async def _youtube_transcript(page: str) -> str:
+    """Best-effort caption extraction from a YouTube watch page."""
+    match = re.search(r'"captionTracks":(\[.*?\])', page)
+    if not match:
+        return ""
+    try:
+        tracks = json.loads(match.group(1))
+    except Exception:
+        return ""
+    if not isinstance(tracks, list) or not tracks:
+        return ""
+
+    def rank(track: dict[str, Any]) -> tuple[int, int]:
+        lang = str(track.get("languageCode") or "")
+        return (0 if lang.startswith("en") else 1, 1 if track.get("kind") == "asr" else 0)
+
+    tracks = [track for track in tracks if isinstance(track, dict) and track.get("baseUrl")]
+    if not tracks:
+        return ""
+    track = sorted(tracks, key=rank)[0]
+    url = html.unescape(str(track["baseUrl"]))
+    parsed = urlparse(url)
+    caption_host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"}:
+        return ""
+    if not (
+        caption_host == "youtube.com"
+        or caption_host.endswith(".youtube.com")
+        or caption_host == "googlevideo.com"
+        or caption_host.endswith(".googlevideo.com")
+    ):
+        return ""
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            response = await client.get(url)
+        final_host = (response.url.host or "").lower()
+        if response.status_code != 200 or not (
+            final_host == "youtube.com"
+            or final_host.endswith(".youtube.com")
+            or final_host == "googlevideo.com"
+            or final_host.endswith(".googlevideo.com")
+        ):
+            return ""
+    except Exception:
+        return ""
+    rows = re.findall(r"<text[^>]*>(.*?)</text>", response.text, flags=re.DOTALL)
+    lines = []
+    for row in rows:
+        value = html.unescape(re.sub(r"<[^>]+>", "", row)).strip()
+        if value:
+            lines.append(value)
+    return " ".join(lines)
+
+
+async def _fetch_web_source(url: str) -> tuple[str, str]:
+    if not validate_external_url(url):
+        raise HTTPException(status_code=400, detail="Invalid or prohibited URL for security reasons.")
+    host = (urlparse(url).hostname or "").lower()
+    try:
+        async with httpx.AsyncClient(
+            timeout=25,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; QuizForge/2.0; +https://quizforge.tunnelmy.app)",
+                "Accept-Language": "en",
+            },
+        ) as client:
+            response = await client.get(url)
+        if response.status_code != 200:
+            raise HTTPException(status_code=400, detail="The page could not be fetched")
+        if not validate_external_url(str(response.url)):
+            raise HTTPException(status_code=400, detail="The page redirected to a prohibited address.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="The page could not be fetched")
+
+    raw = response.text[:MAX_IMPORT_BYTES * 2]
+    if "youtube.com" in host or "youtu.be" in host:
+        transcript = await _youtube_transcript(raw)
+        if not transcript:
+            raise HTTPException(
+                status_code=400,
+                detail="No captions were available for this video. Paste the transcript instead.",
+            )
+        return f"YouTube transcript ({url})", transcript
+
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", raw, flags=re.DOTALL | re.IGNORECASE)
+    title = html.unescape(re.sub(r"\s+", " ", title_match.group(1)).strip()) if title_match else host
+    return f"{title} ({url})", _html_to_text(raw)
+
+
+@router.post("/tools/summarize")
+async def summarize_source(request: Request, data: SummarizeIn):
+    """Summarise pasted text, an uploaded extract, or a public URL."""
+    _check_rate(request, "summarize", limit=40)
+    text = tool_service.clean_text(data.text)
+    source = "Pasted text"
+    if data.url.strip():
+        source, fetched = await _fetch_web_source(data.url.strip())
+        text = tool_service.clean_text((text + "\n\n" + fetched).strip())
+
+    if len(text) < 40:
+        raise HTTPException(status_code=400, detail="Add at least a paragraph, a file, or a public URL.")
+
+    length = data.length if data.length in {"brief", "standard", "detailed"} else "standard"
+    fallback = tool_service.local_summary(text, source, length)
+
+    try:
+        raw, provider = await generate(
+            tool_service.summary_prompt(text, source, length, data.style),
+            [],
+            system="You are a precise study assistant. Ground every statement in the supplied source.",
+            temperature=0.25,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_summary(raw, text, source)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Summary falling back to local extraction: %s", exc)
+    except Exception:
+        log.exception("Summary generation failed; using local extraction")
+
+    fallback["note"] = "AI was unavailable, so this is an extractive summary. Every quote is copied from the source."
+    return fallback
+
+
+@router.post("/tools/mindmap")
+async def build_mindmap(request: Request, data: MindmapIn):
+    """Expand a topic or notes into a checked, depth-limited tree."""
+    _check_rate(request, "mindmap", limit=40)
+    topic = data.topic.strip()
+    text = tool_service.clean_text(data.text)
+    if not topic and not text:
+        raise HTTPException(status_code=400, detail="Add a topic or some notes first.")
+
+    fallback = tool_service.local_mindmap(topic, text)
+    try:
+        raw, provider = await generate(
+            tool_service.mindmap_prompt(topic, text, data.depth),
+            [],
+            system="You build accurate, compact study mind maps. Return JSON only.",
+            temperature=0.35,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_mindmap(raw, topic, text)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Mind map falling back to local outline: %s", exc)
+    except Exception:
+        log.exception("Mind map generation failed; using local outline")
+
+    fallback["provider"] = "local"
+    if not fallback.get("children"):
+        fallback["note"] = "Add notes or an outline for branches, or configure an AI provider."
+    return fallback

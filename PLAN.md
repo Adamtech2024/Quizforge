@@ -477,7 +477,7 @@ entirely offline after first load.
 ### Phase 2 — Content & AI tools (8–12 days) — P1
 - [ ] **Notes** (Markdown, LaTeX/KaTeX, code, images, audio) + AI co-writer:
       summarize, expand, simplify, rewrite, translate selection.
-- [ ] **Note Summarization** (text/file/URL/YouTube, citations kept).
+- [x] **Note Summarization** (text/file/URL/YouTube, citations kept).
 - [ ] **AI Mindmap**, **Graph Maker**, **Flowchart Maker**, **Table Gen**,
       **Whiteboard**, **Presentation Gen**.
 - [ ] **Study Roadmaps** + calendar + syllabus date extraction.
@@ -486,7 +486,7 @@ entirely offline after first load.
       files, extracted text.
 - [ ] **AI Tutor** (SSE streaming, Socratic/Gentle/Challenging, attachments,
       source citations).
-- [ ] **OLearn**: diagnose → explain → practise → prove mastery loop.
+- [x] **OLearn**: diagnose → explain → practise → prove mastery loop.
 - [ ] **Visual Tutor** (whiteboard sketch + narration).
 - [ ] **Debate with/watch AI** (two AI experts, then join or judge).
 - [ ] **Time Traveler Interview** (grounded historical-figure chat).
@@ -580,17 +580,17 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | Import Quizlet | 🟡 URL scrape | + CSV/JSON/Anki/Kahoot | 1/2 |
 | Explore/public library | ✅ | + search/sort/pagination | 2/3 |
 | Play modes | ✅ study/test/practice/adaptive | real adaptive | 1 |
-| **Flashcards** | 🟡 basic | FSRS-5, Anki, print, stats | 1 |
-| **Test / Examinations** | 🟡 basic | past papers, grading, mark scheme | 1 |
-| **Study Lab** | ⬜ | unified daily workspace | 1 |
-| **Arcade** | 🟡 match game | + speed/memory/boss rounds | 1 |
-| **AuTron Train Memory** | 🟡 review-missed | blurt, reverse mastery, ladders | 1–2 |
-| **AuTron-Calc** | ⬜ | scientific/graphing/units/grades | 1 |
+| **Flashcards** | ✅ local SRS | FSRS-5, Anki, print, stats | 1 |
+| **Test / Examinations** | ✅ timed + autosave | past papers, grading, mark scheme | 1 |
+| **Study Lab** | ✅ | unified daily workspace | 1 |
+| **Arcade** | ✅ Match, Speed, Memory | + boss rounds | 1 |
+| **AuTron Train Memory** | ✅ | blurt, reverse mastery, ladders | 1–2 |
+| **AuTron-Calc** | ✅ | scientific/units/grades | 1 |
 | **AI Pomodoro** | ⬜ | adaptive focus timer | 1 |
 | **Notes** + co-writer | ⬜ | full editor + AI co-writer | 2 |
-| **Note Summarization** | ⬜ | text/file/URL/YouTube | 2 |
-| **AI Mindmap** | ⬜ | SVG/expandable | 2 |
-| **Graph Maker** | ⬜ | functions/data + export | 2 |
+| **Note Summarization** | ✅ | text/file/URL/YouTube | 2 |
+| **AI Mindmap** | ✅ | SVG/expandable | 2 |
+| **Graph Maker** | ✅ | functions/data + export | 2 |
 | **Flowchart Maker** | ⬜ | drag-drop + export | 2 |
 | **Table Gen** | ⬜ | AI tables + CSV | 2 |
 | **Whiteboard** | ⬜ | infinite canvas | 2 |
@@ -599,7 +599,7 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **AuTron Dailys** | ⬜ | mastery curriculum + heatmap | 2 |
 | **Materials library** | 🟡 uploads | folders, YouTube, web | 2 |
 | **AI Tutor** | ⬜ | streaming, Socratic, citations | 2 |
-| **OLearn** | ⬜ | diagnose → master loop | 2 |
+| **OLearn** | ✅ | diagnose → master loop | 2 |
 | **Visual Tutor** | ⬜ | canvas/SVG + narration | 2 |
 | **Debate with/watch AI** | ⬜ | two experts + judge | 2 |
 | **Time Traveler Interview** | ⬜ | grounded persona chat | 2 |

@@ -223,6 +223,10 @@ function nav(view,skipHash){
   else if(view==='tools')renderTools();
   else if(view==='lab')loadStudyLab();
   else if(view==='calc')initCalc();
+  else if(view==='olearn')loadOlearn();
+  else if(view==='summarize')loadSummarize();
+  else if(view==='mindmap')loadMindmap();
+  else if(view==='graph')loadGraph();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -2221,7 +2225,7 @@ function calcFactorial(n){
   return out;
 }
 
-function calcEval(raw, angle){
+function calcEval(raw, angle, vars){
   const src = String(raw == null ? '' : raw)
     .replace(/π/g, 'pi')
     .replace(/×/g, '*')
@@ -2344,6 +2348,7 @@ function calcEval(raw, angle){
       const name = token.toLowerCase();
       if(name === 'pi') return Math.PI;
       if(name === 'e') return Math.E;
+      if(vars && Object.prototype.hasOwnProperty.call(vars, name)) return vars[name];
       if(peek() === '('){
         pos += 1;
         const args = [];
@@ -3766,6 +3771,1456 @@ document.addEventListener("keydown", (e) => {
     else if(["Digit1","Digit2","Digit3","Digit4"].includes(e.code)){ e.preventDefault(); fcRate(Number(e.code.slice(-1)) - 1); }
   }
 });
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 5 — STUDY TOOLS
+   OLearn, Note Summarization, AI Mindmap, Graph Maker
+═══════════════════════════════════════════════════════ */
+
+async function postJSON(url, body){
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: authHeaders({'Content-Type': 'application/json'}),
+    body: JSON.stringify(body)
+  });
+  let data = {};
+  try{ data = await response.json(); }catch{}
+  if(!response.ok){
+    throw new Error((data && data.detail) || ('Request failed (' + response.status + ')'));
+  }
+  return data;
+}
+
+function downloadTextFile(filename, text, mime){
+  const blob = new Blob([text], {type: mime || 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function downloadSVGString(svg, filename){
+  downloadTextFile(filename, svg, 'image/svg+xml;charset=utf-8');
+}
+
+function downloadPNGFromSVG(svg, filename){
+  if(typeof Image === 'undefined'){
+    toast('PNG export needs a browser', 'warn');
+    return;
+  }
+  const match = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  if(!match){
+    toast('Could not read the SVG size', 'warn');
+    return;
+  }
+  const width = Math.ceil(Number(match[1]));
+  const height = Math.ceil(Number(match[2]));
+  const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    if(!ctx){ toast('Could not render PNG', 'warn'); URL.revokeObjectURL(url); return; }
+    ctx.fillStyle = '#07070a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blobOut => {
+      if(!blobOut){ toast('Could not render PNG', 'warn'); URL.revokeObjectURL(url); return; }
+      const pngUrl = URL.createObjectURL(blobOut);
+      const a = document.createElement('a');
+      a.href = pngUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(pngUrl), 1500);
+    }, 'image/png');
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => {
+    toast('Could not render PNG', 'warn');
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+function toolSelectValue(select, fallback){
+  if(!select) return fallback || '';
+  if(select.value) return select.value;
+  const options = select.options || [];
+  const index = typeof select.selectedIndex === 'number' ? select.selectedIndex : 0;
+  const option = options[index] || options[0];
+  return option ? option.value : (fallback || '');
+}
+
+function toolSelectSet(select, value){
+  if(!select) return;
+  select.value = value;
+  if(select.value === value) return;
+  const options = [...(select.options || [])];
+  const index = options.findIndex(option => option.value === value);
+  if(index >= 0) select.selectedIndex = index;
+}
+
+/* ─────────────────── OLEARN ─────────────────── */
+let olearnState = { quizId: '', quiz: null, record: null, stage: 'home', run: null };
+const OLEARN_STAGE_ORDER = ['diagnose', 'explain', 'practice', 'mastery'];
+
+function olearnPlayable(question){
+  if(!question || !question.q) return false;
+  if(question.type === 'fill') return acceptedFillAnswers(question).length > 0;
+  if(question.type === 'multiselect'){
+    return (question.options || []).length > 0 && examCorrectSet(question).length > 0;
+  }
+  const correct = Number(question.correct);
+  return (question.options || []).length >= 2 && Number.isInteger(correct) && correct >= 0 && correct < question.options.length;
+}
+
+function olearnQuizPool(){
+  return mergeQuizLists(DB.get('quizzes') || [], exploreAll || [])
+    .map(quiz => ({...quiz, questions: (quiz.questions || []).filter(olearnPlayable)}))
+    .filter(quiz => quiz.questions.length >= 4);
+}
+
+async function loadOlearn(){
+  const select = document.getElementById('ol-quiz');
+  if(!select) return;
+  if(!exploreAll.length){
+    try{
+      const response = await fetch('/api/public/quizzes');
+      if(response.ok){
+        const data = await response.json();
+        exploreAll = mergeQuizLists(exploreAll, (data.quizzes || []).map(normalizeQuiz));
+      }
+    }catch{}
+  }
+  const pool = olearnQuizPool();
+  const remembered = olearnState.quizId || localStorage.getItem('qf3_olearn_last') || '';
+  select.innerHTML = pool.length
+    ? pool.map(q => `<option value="${esc(q.id)}">${esc(q.title)} · ${q.questions.length}Q</option>`).join('')
+    : '<option value="">No quizzes with 4+ questions</option>';
+  if(remembered && pool.some(q => q.id === remembered)) toolSelectSet(select, remembered);
+  olearnState.quizId = toolSelectValue(select);
+  olearnSelectChanged();
+}
+
+function olearnSelectChanged(){
+  const select = document.getElementById('ol-quiz');
+  if(!select) return;
+  olearnState.quizId = toolSelectValue(select);
+  olearnState.quiz = olearnQuizPool().find(q => q.id === olearnState.quizId) || null;
+  const meta = document.getElementById('ol-quiz-meta');
+  if(meta) meta.textContent = olearnState.quiz
+    ? `${olearnState.quiz.questions.length} questions · ${olearnState.quiz.difficulty || 'Mixed'}`
+    : 'Create a quiz with at least four questions first.';
+  if(olearnState.quiz) localStorage.setItem('qf3_olearn_last', olearnState.quiz.id);
+  olearnState.record = olearnState.quiz ? olearnRecordLoad(olearnState.quiz.id) : null;
+  olearnState.run = null;
+  const startBtn = document.getElementById('ol-start-btn');
+  if(startBtn){
+    const stage = olearnState.record && olearnState.record.stage;
+    startBtn.textContent = stage && stage !== 'done' ? 'Resume path →' : (stage === 'done' ? 'View result →' : 'Start path →');
+  }
+  olearnRenderHome();
+}
+
+function olearnRecordKey(id){ return 'qf3_olearn_' + id; }
+
+function olearnRecordLoad(id){
+  try{ return JSON.parse(localStorage.getItem(olearnRecordKey(id)) || 'null'); }
+  catch{ return null; }
+}
+
+function olearnHistory(){
+  try{
+    const rows = JSON.parse(localStorage.getItem('qf3_olearn_history') || '[]');
+    return Array.isArray(rows) ? rows : [];
+  }catch{ return []; }
+}
+
+function olearnHistorySave(rows){
+  try{ localStorage.setItem('qf3_olearn_history', JSON.stringify(rows.slice(0, 12))); }catch{}
+}
+
+function olearnSave(){
+  const record = olearnState.record;
+  if(!record) return;
+  record.updatedAt = Date.now();
+  try{ localStorage.setItem(olearnRecordKey(record.quizId), JSON.stringify(record)); }catch{}
+  const rows = olearnHistory().filter(row => row.quizId !== record.quizId);
+  rows.unshift({
+    quizId: record.quizId,
+    title: record.title,
+    stage: record.stage,
+    pct: record.mastery ? record.mastery.pct : (record.diagnosis ? record.diagnosis.pct : null),
+    updatedAt: record.updatedAt
+  });
+  olearnHistorySave(rows);
+}
+
+function olearnStageLabel(stage){
+  return ({diagnose: 'Diagnose', explain: 'Explain', practice: 'Practise', mastery: 'Prove mastery', done: 'Mastered'})[stage] || 'OLearn';
+}
+
+function olearnRenderHome(){
+  const home = document.getElementById('ol-home');
+  const session = document.getElementById('ol-session');
+  if(home) home.style.display = 'block';
+  if(session) session.style.display = 'none';
+
+  const resume = document.getElementById('ol-resume');
+  const record = olearnState.record;
+  if(resume){
+    if(record && record.stage !== 'done'){
+      resume.innerHTML = `<div class="ol-resume-card">
+        <div>
+          <h3>Resume ${esc(record.title)}</h3>
+          <p>Next step: ${esc(olearnStageLabel(record.stage))} · updated ${new Date(record.updatedAt || Date.now()).toLocaleDateString()}</p>
+        </div>
+        <div class="ol-resume-actions">
+          <button class="btn btn-primary btn-sm" onclick="olearnStart()">Resume path →</button>
+          <button class="btn btn-ghost btn-sm" onclick="olearnStart(true)">Restart</button>
+        </div>
+      </div>`;
+    }else if(record && record.stage === 'done' && record.mastery){
+      const passed = record.mastery.passed;
+      resume.innerHTML = `<div class="ol-resume-card">
+        <div>
+          <h3>Last mastery check: ${record.mastery.pct}%</h3>
+          <p>${passed ? 'Passed at 80% or above. Your path is complete.' : 'Below the 80% pass mark. A short review will get you there.'}</p>
+        </div>
+        <div class="ol-resume-actions">
+          <button class="btn btn-secondary btn-sm" onclick="olearnViewRecord()">View result</button>
+          <button class="btn btn-primary btn-sm" onclick="olearnStart(true)">Build a new path →</button>
+        </div>
+      </div>`;
+    }else{
+      resume.innerHTML = '';
+    }
+  }
+  olearnRenderHistory();
+}
+
+function olearnRenderHistory(){
+  const box = document.getElementById('ol-history');
+  if(!box) return;
+  const rows = olearnHistory();
+  box.innerHTML = rows.length
+    ? rows.map((row, index) => `<div class="ol-hist-row">
+        <strong>${esc(row.title || 'Quiz')}</strong>
+        <span class="ol-hist-pct">${row.pct == null ? '—' : row.pct + '%'}</span>
+        <span class="ol-hist-meta">${esc(olearnStageLabel(row.stage))} · ${new Date(row.updatedAt || Date.now()).toLocaleDateString()}</span>
+        <button class="btn btn-ghost btn-sm" onclick="olearnResumeFromHistory(${index})">Open</button>
+      </div>`).join('')
+    : '<div class="sum-lib-empty">No OLearn paths yet. Pick a quiz above and start with a diagnosis.</div>';
+}
+
+function olearnResumeFromHistory(index){
+  const row = olearnHistory()[index];
+  if(!row) return;
+  const select = document.getElementById('ol-quiz');
+  if(select && [...select.options].some(option => option.value === row.quizId)){
+    toolSelectSet(select, row.quizId);
+  }
+  olearnSelectChanged();
+  olearnStart();
+}
+
+function olearnViewRecord(){
+  const record = olearnState.record;
+  if(!record) return;
+  olearnState.record = record;
+  olearnEnterStage(record.stage);
+}
+
+function olearnStart(restart){
+  const quiz = olearnState.quiz;
+  if(!quiz){
+    toast('Pick a quiz with at least four questions', 'warn');
+    return;
+  }
+  let record = olearnRecordLoad(quiz.id);
+  if(!record || restart){
+    record = {
+      quizId: quiz.id,
+      title: quiz.title,
+      stage: 'diagnose',
+      diagnosis: null,
+      practice: null,
+      mastery: null,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+  }
+  olearnState.record = record;
+  olearnState.stage = record.stage;
+  olearnState.run = null;
+  olearnSave();
+  if(record.stage === 'done' && !restart){
+    olearnEnterStage('done');
+    return;
+  }
+  olearnEnterStage(record.stage);
+}
+
+function olearnBuildRun(kind, indices){
+  return {
+    kind,
+    indices: indices.filter(index => index >= 0 && index < olearnState.quiz.questions.length),
+    index: 0,
+    correct: 0,
+    results: [],
+    picked: [],
+    fill: '',
+    locked: false
+  };
+}
+
+function olearnEnterStage(stage){
+  olearnState.stage = stage;
+  const home = document.getElementById('ol-home');
+  const session = document.getElementById('ol-session');
+  if(home) home.style.display = 'none';
+  if(session) session.style.display = 'block';
+  const title = document.getElementById('ol-session-title');
+  if(title) title.textContent = olearnState.record ? olearnState.record.title : 'OLearn path';
+  const kicker = document.getElementById('ol-session-kicker');
+  if(kicker) kicker.textContent = 'OLearn · ' + olearnStageLabel(stage);
+  olearnRenderSteps();
+
+  if(stage === 'diagnose'){
+    if(!olearnState.run || olearnState.run.kind !== 'diagnose'){
+      const quiz = olearnState.quiz;
+      const indices = shuffle(quiz.questions.map((_, index) => index)).slice(0, Math.min(5, quiz.questions.length));
+      olearnState.run = olearnBuildRun('diagnose', indices);
+    }
+    olearnRenderQuestion();
+  }else if(stage === 'explain'){
+    olearnRenderExplain();
+  }else if(stage === 'practice'){
+    const quiz = olearnState.quiz;
+    const missed = ((olearnState.record.diagnosis && olearnState.record.diagnosis.missed) || [])
+      .filter(index => index >= 0 && index < quiz.questions.length);
+    const rest = quiz.questions.map((_, index) => index).filter(index => !missed.includes(index));
+    const indices = [...missed, ...shuffle(rest)].slice(0, Math.min(6, quiz.questions.length));
+    olearnState.run = olearnBuildRun('practice', indices.length ? indices : shuffle(quiz.questions.map((_, index) => index)).slice(0, 6));
+    olearnRenderQuestion();
+  }else if(stage === 'mastery'){
+    olearnRenderMasteryReady();
+  }else if(stage === 'done'){
+    olearnRenderDone();
+  }
+}
+
+function olearnRenderSteps(){
+  const box = document.getElementById('ol-steps');
+  if(!box) return;
+  const current = OLEARN_STAGE_ORDER.indexOf(olearnState.stage);
+  const done = olearnState.stage === 'done';
+  box.innerHTML = OLEARN_STAGE_ORDER.map((stage, index) => {
+    const cls = done || index < current ? 'done' : (index === current ? 'current' : '');
+    return `<span class="ol-step-chip ${cls}">${done || index < current ? '✓ ' : ''}${olearnStageLabel(stage)}</span>`;
+  }).join('');
+}
+
+function olearnCurrentQuestion(){
+  const run = olearnState.run;
+  if(!run || !olearnState.quiz) return null;
+  return olearnState.quiz.questions[run.indices[run.index]] || null;
+}
+
+function olearnOptionCorrect(question, index){
+  if(question.type === 'multiselect') return examCorrectSet(question).includes(index);
+  if(question.type === 'fill') return false;
+  return index === Number(question.correct);
+}
+
+function olearnRenderQuestion(){
+  const run = olearnState.run;
+  const question = olearnCurrentQuestion();
+  const body = document.getElementById('ol-body');
+  if(!run || !question || !body) return;
+  const answered = run.locked;
+  const last = run.results[run.results.length - 1];
+  let inputHTML = '';
+  if(question.type === 'fill'){
+    inputHTML = `<div class="ol-fill-row">
+      <input class="input" id="ol-fill" value="${esc(run.fill)}" placeholder="Type your answer…" ${answered ? 'disabled' : ''} onkeydown="if(event.key==='Enter')olearnSubmit()"/>
+      ${answered ? '' : '<button class="btn btn-primary" onclick="olearnSubmit()">Check answer</button>'}
+    </div>`;
+  }else{
+    inputHTML = `<div class="ol-opts">${(question.options || []).map((option, index) => {
+      let cls = 'ol-opt';
+      const picked = run.picked.includes(index);
+      if(picked) cls += ' selected';
+      if(answered){
+        if(olearnOptionCorrect(question, index)) cls += ' correct';
+        else if(picked) cls += ' wrong';
+      }
+      return `<button class="${cls}" onclick="olearnPick(${index})" ${answered ? 'disabled' : ''}>${question.type === 'multiselect' ? '<span class="ol-opt-check"></span>' : ''}${esc(option)}</button>`;
+    }).join('')}</div>`;
+  }
+  const feedback = answered && last
+    ? `<div class="ol-feedback ${last.ok ? 'good' : 'bad'}">
+        <strong>${last.ok ? 'Correct' : 'Not quite'}</strong>
+        ${last.ok ? 'Keep going.' : 'Answer: ' + esc(questionAnswerText(question))}
+        ${question.explanation ? '<br>' + esc(question.explanation) : ''}
+      </div>
+      <div class="ol-actions"><button class="btn btn-primary" onclick="olearnAdvance()">Next →</button></div>`
+    : (question.type === 'fill' ? '' : `<div class="ol-actions"><button class="btn btn-primary" onclick="olearnSubmit()" ${answered ? 'disabled' : ''}>Check answer</button></div>`);
+
+  body.innerHTML = `<div class="ol-progress">
+      <span>${esc(olearnStageLabel(run.kind))} · question ${run.index + 1} of ${run.indices.length}</span>
+      <span>${run.kind === 'mastery' ? 'No hints' : 'Feedback after each answer'}</span>
+    </div>
+    <div class="ol-q">${esc(question.q)}</div>
+    ${inputHTML}
+    ${feedback}`;
+}
+
+function olearnPick(index){
+  const run = olearnState.run;
+  const question = olearnCurrentQuestion();
+  if(!run || !question || run.locked) return;
+  if(question.type === 'multiselect'){
+    run.picked = run.picked.includes(index) ? run.picked.filter(value => value !== index) : [...run.picked, index];
+  }else{
+    run.picked = [index];
+  }
+  olearnRenderQuestion();
+}
+
+function olearnSubmit(){
+  const run = olearnState.run;
+  const question = olearnCurrentQuestion();
+  if(!run || !question || run.locked) return;
+  let ok = false;
+  if(question.type === 'fill'){
+    const input = document.getElementById('ol-fill');
+    const value = input ? input.value : run.fill;
+    if(!String(value || '').trim()){ toast('Type an answer first', 'warn'); return; }
+    run.fill = value;
+    ok = answersMatch(acceptedFillAnswers(question), value);
+  }else{
+    if(!run.picked.length){ toast('Pick an answer first', 'warn'); return; }
+    if(question.type === 'multiselect'){
+      const correct = examCorrectSet(question).slice().sort((a, b) => a - b);
+      const given = run.picked.slice().sort((a, b) => a - b);
+      ok = correct.length === given.length && correct.every((value, index) => value === given[index]);
+    }else{
+      ok = Number(run.picked[0]) === Number(question.correct);
+    }
+  }
+  run.locked = true;
+  run.results.push({index: run.indices[run.index], ok});
+  if(ok) run.correct += 1;
+  if(run.kind === 'mastery'){
+    olearnAdvance();
+    return;
+  }
+  olearnRenderQuestion();
+}
+
+function olearnAdvance(){
+  const run = olearnState.run;
+  if(!run) return;
+  if(run.index + 1 >= run.indices.length){
+    olearnFinishRun();
+    return;
+  }
+  run.index += 1;
+  run.picked = [];
+  run.fill = '';
+  run.locked = false;
+  olearnRenderQuestion();
+}
+
+function olearnFinishRun(){
+  const run = olearnState.run;
+  const record = olearnState.record;
+  if(!run || !record) return;
+  const total = run.indices.length;
+  const correct = run.correct;
+  const pct = total ? Math.round(correct / total * 100) : 0;
+  if(run.kind === 'diagnose'){
+    record.diagnosis = {
+      total,
+      correct,
+      pct,
+      missed: run.results.filter(result => !result.ok).map(result => result.index)
+    };
+    record.stage = 'explain';
+    olearnState.run = null;
+    olearnSave();
+    olearnEnterStage('explain');
+  }else if(run.kind === 'practice'){
+    record.practice = {total, correct, pct};
+    record.stage = 'mastery';
+    olearnState.run = null;
+    olearnSave();
+    olearnEnterStage('mastery');
+  }else if(run.kind === 'mastery'){
+    record.mastery = {total, correct, pct, passed: pct >= 80};
+    record.stage = 'done';
+    olearnState.run = null;
+    olearnSave();
+    olearnEnterStage('done');
+  }
+}
+
+function olearnRenderExplain(){
+  const body = document.getElementById('ol-body');
+  const record = olearnState.record;
+  const quiz = olearnState.quiz;
+  if(!body || !record || !quiz) return;
+  const diagnosis = record.diagnosis || {total: 0, correct: 0, pct: 0, missed: []};
+  const missed = (diagnosis.missed || []).filter(index => index >= 0 && index < quiz.questions.length);
+  const review = missed.length
+    ? missed
+    : quiz.questions.map((_, index) => index).slice(0, 3);
+  const items = review.map(index => {
+    const question = quiz.questions[index];
+    return `<div class="ol-concept">
+      <div class="ol-concept-q">${esc(question.q)}</div>
+      <div class="ol-concept-a">Answer: ${esc(questionAnswerText(question))}</div>
+      <div class="ol-concept-x">${esc(question.explanation || 'Explain this answer in your own words before moving on.')}</div>
+    </div>`;
+  }).join('');
+  body.innerHTML = `<div class="ol-progress"><span>Diagnosis: ${diagnosis.correct}/${diagnosis.total} · ${diagnosis.pct}%</span><span>${missed.length} concept${missed.length === 1 ? '' : 's'} to review</span></div>
+    <p class="ol-note" style="text-align:left;margin-bottom:16px">${missed.length ? 'These are the questions you missed. Read the explanation, then practise them while the gap is fresh.' : 'Clean diagnosis. Here are the core concepts to keep sharp before the mastery check.'}</p>
+    <div class="ol-explain-grid">${items}</div>
+    <div class="ol-actions">
+      <button class="btn btn-primary" onclick="olearnToPractice()">Practise these →</button>
+      <button class="btn btn-secondary" onclick="olearnSkipToMastery()">I'm ready for mastery</button>
+    </div>`;
+}
+
+function olearnToPractice(){
+  const record = olearnState.record;
+  if(!record) return;
+  record.stage = 'practice';
+  olearnSave();
+  olearnEnterStage('practice');
+}
+
+function olearnSkipToMastery(){
+  const record = olearnState.record;
+  if(!record) return;
+  record.stage = 'mastery';
+  olearnSave();
+  olearnEnterStage('mastery');
+}
+
+function olearnRenderMasteryReady(){
+  const body = document.getElementById('ol-body');
+  const record = olearnState.record;
+  if(!body || !record) return;
+  const diagnosis = record.diagnosis || {pct: 0, correct: 0, total: 0};
+  const practice = record.practice || {pct: 0, correct: 0, total: 0};
+  body.innerHTML = `<div class="ol-result-hero">
+      <div class="ol-result-score">80%</div>
+      <div class="ol-result-label">pass mark</div>
+    </div>
+    <div class="ol-result-grid">
+      <div class="ol-result-stat"><span>${diagnosis.pct}%</span><label>Diagnosis</label></div>
+      <div class="ol-result-stat"><span>${practice.total ? practice.pct + '%' : '—'}</span><label>Practice</label></div>
+      <div class="ol-result-stat"><span>${(olearnState.quiz.questions || []).length}</span><label>Questions in bank</label></div>
+    </div>
+    <p class="ol-note">The mastery paper is shuffled, has no hints, and is graded at the end. Pass at 80% to close the loop.</p>
+    <div class="ol-actions" style="justify-content:center">
+      <button class="btn btn-primary" onclick="olearnStartMastery()">Start mastery check →</button>
+      <button class="btn btn-secondary" onclick="olearnToPractice()">Practise once more</button>
+    </div>`;
+}
+
+function olearnStartMastery(){
+  const quiz = olearnState.quiz;
+  if(!quiz) return;
+  const indices = shuffle(quiz.questions.map((_, index) => index)).slice(0, Math.min(10, quiz.questions.length));
+  olearnState.run = olearnBuildRun('mastery', indices);
+  olearnRenderQuestion();
+}
+
+function olearnRenderDone(){
+  const body = document.getElementById('ol-body');
+  const record = olearnState.record;
+  if(!body || !record) return;
+  const mastery = record.mastery || {pct: 0, correct: 0, total: 0, passed: false};
+  const diagnosis = record.diagnosis || {pct: 0};
+  body.innerHTML = `<div class="ol-result-hero">
+      <div class="ol-result-score" style="color:${mastery.passed ? '#7eda96' : 'var(--gold)'}">${mastery.pct}%</div>
+      <div class="ol-result-label">${mastery.passed ? 'mastery passed' : 'keep going'}</div>
+    </div>
+    <div class="ol-result-grid">
+      <div class="ol-result-stat"><span>${diagnosis.pct}%</span><label>Diagnosis</label></div>
+      <div class="ol-result-stat"><span>${mastery.correct}/${mastery.total}</span><label>Mastery</label></div>
+      <div class="ol-result-stat"><span>${mastery.passed ? 'Pass' : 'Retry'}</span><label>Status</label></div>
+    </div>
+    <p class="ol-note">${mastery.passed
+      ? 'You proved mastery on this bank. Review the quiz in a few days so the knowledge stays retrievable.'
+      : 'Below 80%. Run the practice step again, then retake the mastery check. Nothing is locked.'}</p>
+    <div class="ol-actions" style="justify-content:center">
+      <button class="btn btn-primary" onclick="olearnStart(true)">Build a new path →</button>
+      <button class="btn btn-secondary" onclick="olearnReviewQuiz()">Review quiz</button>
+      <button class="btn btn-ghost" onclick="olearnExit()">Back to OLearn</button>
+    </div>`;
+}
+
+function olearnReviewQuiz(){
+  const record = olearnState.record;
+  if(record && record.quizId) openDetail(record.quizId);
+}
+
+function olearnExit(){
+  olearnSave();
+  olearnState.stage = 'home';
+  olearnState.run = null;
+  olearnRenderHome();
+}
+
+/* ─────────────────── NOTE SUMMARIZATION ─────────────────── */
+let summarizeState = { result: null, library: [] };
+
+function loadSummarize(){
+  summarizeState.library = summarizeLibraryLoad();
+  summarizeRenderLibrary();
+}
+
+function summarizeLibraryLoad(){
+  try{
+    const rows = JSON.parse(localStorage.getItem('qf3_summaries') || '[]');
+    return Array.isArray(rows) ? rows : [];
+  }catch{ return []; }
+}
+
+function summarizeLibrarySave(){
+  try{ localStorage.setItem('qf3_summaries', JSON.stringify(summarizeState.library.slice(0, 25))); }catch{}
+}
+
+function summarizeStatus(message, isError){
+  const el = document.getElementById('sum-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+async function summarizeRun(){
+  const text = (document.getElementById('sum-text') || {}).value || '';
+  const url = (document.getElementById('sum-url') || {}).value || '';
+  const length = (document.getElementById('sum-length') || {}).value || 'standard';
+  const style = (document.getElementById('sum-style') || {}).value || 'Clear and academic';
+  if(!text.trim() && !url.trim()){
+    summarizeStatus('Paste some text or add a public URL first.', true);
+    return;
+  }
+  const button = document.getElementById('sum-go');
+  if(button) button.disabled = true;
+  summarizeStatus('Reading the source and building your summary…');
+  try{
+    const data = await postJSON('/api/tools/summarize', {text, url, length, style});
+    summarizeRender(data);
+    summarizeStatus(data.provider === 'local'
+      ? 'Local extractive summary · every quote is copied from the source.'
+      : 'Summarised with ' + data.provider + '. Quotes were checked against the source.');
+  }catch(err){
+    summarizeStatus(err.message || 'Could not summarise that source.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function summarizeFetchUrl(){
+  summarizeRun();
+}
+
+function summarizeRender(data){
+  if(!data) return;
+  summarizeState.result = data;
+  document.getElementById('sum-empty').style.display = 'none';
+  document.getElementById('sum-result').style.display = 'block';
+  document.getElementById('sum-title').textContent = data.title || 'Summary';
+  document.getElementById('sum-meta').textContent = [
+    data.word_count ? data.word_count.toLocaleString() + ' words' : '',
+    data.source || '',
+    data.provider === 'local' ? 'local extractive' : 'AI · ' + data.provider
+  ].filter(Boolean).join(' · ');
+  const provider = document.getElementById('sum-provider');
+  provider.textContent = data.provider === 'local' ? 'Local' : 'AI';
+  document.getElementById('sum-body').textContent = data.summary || '';
+  document.getElementById('sum-points').innerHTML = (data.key_points || []).length
+    ? data.key_points.map(point => `<li>${esc(point)}</li>`).join('')
+    : '<li>No key points extracted.</li>';
+  document.getElementById('sum-terms').innerHTML = (data.terms || []).length
+    ? data.terms.map(term => `<div class="sum-term"><b>${esc(term.term)}</b><span>${esc(term.definition || '')}</span></div>`).join('')
+    : '<div class="sum-term"><span>No terms extracted.</span></div>';
+  document.getElementById('sum-quotes').innerHTML = (data.quotes || []).length
+    ? data.quotes.map(quote => `<blockquote class="sum-quote">“${esc(quote.text)}”<cite>${esc(quote.source || data.source || 'Source')}</cite></blockquote>`).join('')
+    : '<div class="sum-term"><span>No grounded quotes found.</span></div>';
+}
+
+function summarizeMarkdown(){
+  const data = summarizeState.result;
+  if(!data) return '';
+  const lines = ['# ' + (data.title || 'Summary'), '', data.summary || ''];
+  if((data.key_points || []).length){
+    lines.push('', '## Key points', ...data.key_points.map(point => '- ' + point));
+  }
+  if((data.terms || []).length){
+    lines.push('', '## Terms', ...data.terms.map(term => `- **${term.term}** — ${term.definition || ''}`));
+  }
+  if((data.quotes || []).length){
+    lines.push('', '## Grounded quotes', ...data.quotes.map(quote => `> ${quote.text}\n>\n> — ${quote.source || data.source || 'Source'}`));
+  }
+  lines.push('', `Source: ${data.source || 'Pasted text'}`);
+  return lines.join('\n');
+}
+
+function summarizeCopy(){
+  const markdown = summarizeMarkdown();
+  if(!markdown){ toast('Summarise something first', 'warn'); return; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(markdown).then(() => toast('Summary copied')).catch(() => summarizeCopyFallback(markdown));
+  }else{
+    summarizeCopyFallback(markdown);
+  }
+}
+
+function summarizeCopyFallback(text){
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  try{
+    if(document.execCommand && document.execCommand('copy')) toast('Summary copied');
+    else toast('Copy failed — select the text manually', 'warn');
+  }catch{ toast('Copy failed — select the text manually', 'warn'); }
+  area.remove();
+}
+
+function summarizeDownload(){
+  if(!summarizeState.result){ toast('Summarise something first', 'warn'); return; }
+  const slug = String(summarizeState.result.title || 'summary').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'summary';
+  downloadTextFile(slug + '.md', summarizeMarkdown(), 'text/markdown;charset=utf-8');
+}
+
+function summarizeSave(){
+  const data = summarizeState.result;
+  if(!data){ toast('Summarise something first', 'warn'); return; }
+  const row = {...data, savedAt: Date.now(), id: 'sum_' + Date.now()};
+  summarizeState.library = [row, ...summarizeState.library.filter(item => item.title !== row.title || item.summary !== row.summary)].slice(0, 25);
+  summarizeLibrarySave();
+  summarizeRenderLibrary();
+  toast('Summary saved to your library');
+}
+
+function summarizeRenderLibrary(){
+  const box = document.getElementById('sum-library');
+  if(!box) return;
+  const rows = summarizeState.library;
+  box.innerHTML = rows.length
+    ? rows.map((row, index) => `<div class="sum-lib-card" onclick="summarizeOpen(${index})">
+        <div class="sum-lib-title">${esc(row.title || 'Summary')}</div>
+        <div class="sum-lib-meta">${row.provider === 'local' ? 'local' : esc(row.provider || 'AI')} · ${new Date(row.savedAt || Date.now()).toLocaleDateString()} · ${esc((row.source || 'Source').slice(0, 46))}</div>
+        <div class="sum-lib-actions">
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();summarizeOpen(${index})">Open</button>
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();summarizeDelete(${index})">Delete</button>
+        </div>
+      </div>`).join('')
+    : '<div class="sum-lib-empty">Saved summaries appear here. Nothing leaves your browser unless you send text to the AI provider.</div>';
+}
+
+function summarizeOpen(index){
+  const row = summarizeState.library[index];
+  if(!row) return;
+  summarizeRender(row);
+  const result = document.getElementById('sum-result');
+  if(result && result.scrollIntoView) result.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function summarizeDelete(index){
+  summarizeState.library.splice(index, 1);
+  summarizeLibrarySave();
+  summarizeRenderLibrary();
+  toast('Summary removed');
+}
+
+async function summarizeUpload(){
+  const input = document.getElementById('sum-file');
+  const file = input && input.files && input.files[0];
+  if(!file){ toast('Choose a file first', 'warn'); return; }
+  summarizeStatus('Extracting ' + file.name + '…');
+  const form = new FormData();
+  form.append('file', file);
+  try{
+    const response = await fetch('/api/ai/upload', {method: 'POST', body: form});
+    let data = {};
+    try{ data = await response.json(); }catch{}
+    if(!response.ok) throw new Error((data && data.detail) || 'Could not read that file');
+    if(data.is_image){
+      summarizeStatus('Images are not summarised yet. Paste the text, or use an image-aware tool.', true);
+      return;
+    }
+    if(!data.content || !String(data.content).trim()){
+      summarizeStatus('No readable text was found in that file.', true);
+      return;
+    }
+    document.getElementById('sum-text').value = data.content;
+    document.getElementById('sum-file-note').textContent = `Loaded ${data.filename || file.name} · ${String(data.content).length.toLocaleString()} characters`;
+    summarizeStatus('Text extracted. Review it, then summarise.');
+  }catch(err){
+    summarizeStatus(err.message || 'Could not read that file.', true);
+  }
+}
+/* ─────────────────── AI MINDMAP ─────────────────── */
+let mindmapState = { data: null, zoom: 1, saved: [] };
+
+function loadMindmap(){
+  mindmapState.saved = mindmapSavedLoad();
+  if(!mindmapState.data){
+    try{
+      const last = JSON.parse(localStorage.getItem('qf3_mindmap_last') || 'null');
+      if(last && last.data) mindmapState.data = last.data;
+    }catch{}
+  }
+  mindmapRenderSaved();
+  if(mindmapState.data) mindmapRender();
+}
+
+function mindmapSavedLoad(){
+  try{
+    const rows = JSON.parse(localStorage.getItem('qf3_mindmaps') || '[]');
+    return Array.isArray(rows) ? rows : [];
+  }catch{ return []; }
+}
+
+function mindmapSavedSave(){
+  try{ localStorage.setItem('qf3_mindmaps', JSON.stringify(mindmapState.saved.slice(0, 15))); }catch{}
+}
+
+function mindmapStatus(message, isError){
+  const el = document.getElementById('mm-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+async function mindmapGenerate(){
+  const topic = (document.getElementById('mm-topic') || {}).value || '';
+  const text = (document.getElementById('mm-notes') || {}).value || '';
+  const depth = Number((document.getElementById('mm-depth') || {}).value || 3);
+  if(!topic.trim() && !text.trim()){
+    mindmapStatus('Add a topic or paste an outline first.', true);
+    return;
+  }
+  const button = document.getElementById('mm-go');
+  if(button) button.disabled = true;
+  mindmapStatus('Building your map…');
+  try{
+    const data = await postJSON('/api/tools/mindmap', {topic, text, depth});
+    mindmapState.data = data;
+    mindmapState.zoom = 1;
+    try{ localStorage.setItem('qf3_mindmap_last', JSON.stringify({topic, text, depth, data})); }catch{}
+    mindmapRender();
+    mindmapStatus(data.note || (data.provider === 'local'
+      ? 'Local outline map · add an AI provider for richer expansion.'
+      : 'Expanded with ' + data.provider + '.'));
+  }catch(err){
+    mindmapStatus(err.message || 'Could not build that map.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function mindmapNodeWidth(node){
+  return Math.min(224, Math.max(96, Math.min(34, String(node.title || '').length) * 6.4 + 24));
+}
+
+function mindmapLines(title){
+  const words = String(title || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let current = '';
+  words.forEach(word => {
+    if(!current) current = word;
+    else if((current + ' ' + word).length <= 26) current += ' ' + word;
+    else { lines.push(current); current = word; }
+  });
+  if(current) lines.push(current);
+  if(lines.length > 2){
+    return [lines[0], lines[1].slice(0, 23) + '…'];
+  }
+  return lines.length ? lines : ['Untitled'];
+}
+
+function mindmapLayout(root){
+  const NODE_H = 42;
+  const GAP_Y = 10;
+  const GAP_X = 54;
+  const PAD = 20;
+  const nodes = [];
+  const links = [];
+  let cursor = 0;
+
+  function walk(node, depth, parent, path){
+    node._depth = depth;
+    node._path = path;
+    node._w = mindmapNodeWidth(node);
+    node._lines = mindmapLines(node.title);
+    const children = (node.children || []).filter(child => child && child.title);
+    const visible = node._collapsed ? [] : children;
+    if(!visible.length){
+      node._y = cursor;
+      cursor += NODE_H + GAP_Y;
+    }else{
+      visible.forEach((child, index) => walk(child, depth + 1, node, path + '.' + index));
+      node._y = (visible[0]._y + visible[visible.length - 1]._y) / 2;
+    }
+    nodes.push(node);
+    if(parent) links.push({from: parent, to: node});
+  }
+
+  walk(root, 0, null, '0');
+  const levelWidths = [];
+  nodes.forEach(node => {
+    levelWidths[node._depth] = Math.max(levelWidths[node._depth] || 0, node._w);
+  });
+  const levelX = [];
+  let x = PAD;
+  levelWidths.forEach((width, depth) => {
+    levelX[depth] = x;
+    x += width + GAP_X;
+  });
+  nodes.forEach(node => { node._x = levelX[node._depth]; });
+  return {
+    nodes,
+    links,
+    width: Math.max(320, x - GAP_X + PAD),
+    height: Math.max(240, cursor - GAP_Y + PAD * 2)
+  };
+}
+
+function mindmapSVG(layout){
+  const NODE_H = 42;
+  const links = layout.links.map(link => {
+    const from = link.from;
+    const to = link.to;
+    const x1 = from._x + from._w;
+    const y1 = from._y;
+    const x2 = to._x;
+    const y2 = to._y;
+    const mid = (x1 + x2) / 2;
+    return `<path class="mm-link" d="M${x1.toFixed(1)} ${y1.toFixed(1)} C${mid.toFixed(1)} ${y1.toFixed(1)} ${mid.toFixed(1)} ${y2.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}"/>`;
+  }).join('');
+
+  const nodes = layout.nodes.map(node => {
+    const x = node._x;
+    const y = node._y - NODE_H / 2;
+    const hidden = node._collapsed ? (node.children || []).filter(child => child && child.title).length : 0;
+    const firstY = node._y + 4 - (node._lines.length - 1) * 6.5;
+    const lines = node._lines.map((line, index) =>
+      `<tspan x="${(x + 10).toFixed(1)}" dy="${index ? 13 : 0}">${esc(line)}</tspan>`
+    ).join('');
+    return `<g class="mm-node depth-${node._depth}" tabindex="0" role="button" onclick="mindmapToggle('${node._path}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();mindmapToggle('${node._path}')}">
+      <title>${esc(node.title)}</title>
+      <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${node._w.toFixed(1)}" height="${NODE_H}" rx="7"/>
+      <text x="${(x + 10).toFixed(1)}" y="${firstY.toFixed(1)}">${lines}</text>
+      ${hidden ? `<text class="mm-badge" x="${(x + node._w - 7).toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="end">+${hidden}</text>` : ''}
+    </g>`;
+  }).join('');
+
+  const width = Math.round(layout.width * mindmapState.zoom);
+  const height = Math.round(layout.height * mindmapState.zoom);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.round(layout.width)} ${Math.round(layout.height)}" width="${width}" height="${height}">
+    <style>
+      .mm-link{fill:none;stroke:#4a4333;stroke-width:1.2}
+      .mm-node{cursor:pointer}
+      .mm-node rect{fill:#131318;stroke:#4a4333;stroke-width:1;rx:7}
+      .mm-node.depth-0 rect{fill:#2a2414;stroke:#c8a84b}
+      .mm-node.depth-1 rect{fill:#1c1a14}
+      .mm-node:hover rect{stroke:#f0ca55}
+      .mm-node text{fill:#f0ecde;font-family:'DM Sans',sans-serif;font-size:11.5px;pointer-events:none}
+      .mm-node.depth-0 text{fill:#e8cfa0;font-weight:600;font-size:12.5px}
+      .mm-node .mm-badge{fill:#c8a84b;font-family:'DM Mono',monospace;font-size:9px}
+    </style>
+    <g>${links}</g>
+    <g>${nodes}</g>
+  </svg>`;
+}
+
+function mindmapRender(){
+  const canvas = document.getElementById('mm-canvas');
+  if(!canvas) return;
+  if(!mindmapState.data){
+    canvas.innerHTML = '<div class="mm-empty"><div class="sum-empty-icon">🧩</div><p>Add a topic or paste an outline, then build your map.</p></div>';
+    return;
+  }
+  const layout = mindmapLayout(mindmapState.data);
+  canvas.innerHTML = mindmapSVG(layout);
+  const zoom = document.getElementById('mm-zoom');
+  if(zoom) zoom.textContent = Math.round(mindmapState.zoom * 100) + '%';
+}
+
+function mindmapFindNode(path, node, current){
+  node = node || mindmapState.data;
+  current = current || '0';
+  if(!node) return null;
+  if(current === path) return node;
+  const children = (node.children || []).filter(child => child && child.title);
+  for(let index = 0; index < children.length; index += 1){
+    const found = mindmapFindNode(path, children[index], current + '.' + index);
+    if(found) return found;
+  }
+  return null;
+}
+
+function mindmapToggle(path){
+  const node = mindmapFindNode(path);
+  if(!node || !(node.children || []).length) return;
+  node._collapsed = !node._collapsed;
+  mindmapRender();
+}
+
+function mindmapWalk(node, callback){
+  callback(node);
+  (node.children || []).filter(child => child && child.title).forEach(child => mindmapWalk(child, callback));
+}
+
+function mindmapExpandAll(){
+  if(!mindmapState.data) return;
+  mindmapWalk(mindmapState.data, node => { node._collapsed = false; });
+  mindmapRender();
+}
+
+function mindmapCollapseAll(){
+  if(!mindmapState.data) return;
+  mindmapWalk(mindmapState.data, node => {
+    if(node !== mindmapState.data && (node.children || []).length) node._collapsed = true;
+  });
+  mindmapRender();
+}
+
+function mindmapZoom(delta){
+  mindmapState.zoom = Math.min(2, Math.max(0.5, Math.round((mindmapState.zoom + delta) * 10) / 10));
+  mindmapRender();
+}
+
+function mindmapFit(){
+  mindmapState.zoom = 1;
+  mindmapRender();
+}
+
+function mindmapSave(){
+  if(!mindmapState.data){ toast('Build a map first', 'warn'); return; }
+  const row = {
+    id: 'mm_' + Date.now(),
+    title: mindmapState.data.title || 'Mind map',
+    data: mindmapState.data,
+    savedAt: Date.now()
+  };
+  mindmapState.saved = [row, ...mindmapState.saved.filter(item => item.title !== row.title)].slice(0, 15);
+  mindmapSavedSave();
+  mindmapRenderSaved();
+  toast('Mind map saved');
+}
+
+function mindmapRenderSaved(){
+  const box = document.getElementById('mm-saved');
+  if(!box) return;
+  box.innerHTML = mindmapState.saved.length
+    ? mindmapState.saved.map((row, index) => `<div class="sum-lib-card" onclick="mindmapOpen(${index})">
+        <div class="sum-lib-title">${esc(row.title || 'Mind map')}</div>
+        <div class="sum-lib-meta">${new Date(row.savedAt || Date.now()).toLocaleDateString()} · ${esc((row.data && row.data.children || []).length + ' branches')}</div>
+        <div class="sum-lib-actions">
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();mindmapOpen(${index})">Open</button>
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();mindmapDelete(${index})">Delete</button>
+        </div>
+      </div>`).join('')
+    : '<div class="sum-lib-empty">Saved maps appear here. Click a branch to collapse it before saving if you want a focused view.</div>';
+}
+
+function mindmapOpen(index){
+  const row = mindmapState.saved[index];
+  if(!row) return;
+  mindmapState.data = row.data;
+  mindmapState.zoom = 1;
+  mindmapRender();
+  const panel = document.getElementById('mm-wrap');
+  if(panel && panel.scrollIntoView) panel.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function mindmapDelete(index){
+  mindmapState.saved.splice(index, 1);
+  mindmapSavedSave();
+  mindmapRenderSaved();
+  toast('Map removed');
+}
+
+function mindmapExport(kind){
+  const svg = document.querySelector('#mm-canvas svg');
+  if(!svg){ toast('Build a map first', 'warn'); return; }
+  const markup = typeof XMLSerializer !== 'undefined'
+    ? new XMLSerializer().serializeToString(svg)
+    : svg.outerHTML;
+  const name = String(mindmapState.data && mindmapState.data.title || 'mindmap').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'mindmap';
+  if(kind === 'png') downloadPNGFromSVG(markup, name + '.png');
+  else downloadSVGString(markup, name + '.svg');
+}
+
+/* ─────────────────── GRAPH MAKER ─────────────────── */
+const GRAPH_COLORS = ['#f0ca55', '#7eda96', '#8ab4ff'];
+let graphState = { fnSvg: null, dataSvg: null, dataCsv: '', mode: 'fn' };
+
+function loadGraph(){
+  try{
+    const saved = JSON.parse(localStorage.getItem('qf3_graph_state') || 'null');
+    if(saved){
+      ['f1', 'f2', 'f3', 'xmin', 'xmax', 'ymin', 'ymax'].forEach(key => {
+        const el = document.getElementById('graph-' + key);
+        if(el && saved[key] != null) el.value = saved[key];
+      });
+    }
+  }catch{}
+  graphPlot();
+}
+
+function graphSaveState(){
+  const value = key => {
+    const el = document.getElementById('graph-' + key);
+    return el ? el.value : '';
+  };
+  try{
+    localStorage.setItem('qf3_graph_state', JSON.stringify({
+      f1: value('f1'), f2: value('f2'), f3: value('f3'),
+      xmin: value('xmin'), xmax: value('xmax'),
+      ymin: value('ymin'), ymax: value('ymax')
+    }));
+  }catch{}
+}
+
+function graphTab(name, button){
+  graphState.mode = name;
+  document.querySelectorAll('#view-graph .graph-panel').forEach(panel => panel.classList.remove('active'));
+  document.querySelectorAll('#view-graph .calc-tabs .pill').forEach(pill => pill.classList.remove('active'));
+  const panel = document.getElementById('graph-' + name);
+  if(panel) panel.classList.add('active');
+  if(button) button.classList.add('active');
+  if(name === 'data' && !graphState.dataSvg) graphDataPlot();
+}
+
+function graphNiceStep(span, target){
+  const rough = span / Math.max(2, target);
+  if(!Number.isFinite(rough) || rough <= 0) return 1;
+  const power = Math.pow(10, Math.floor(Math.log10(rough)));
+  const normalized = rough / power;
+  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+  return step * power;
+}
+
+function graphFmt(value){
+  if(!Number.isFinite(value)) return '';
+  if(value !== 0 && (Math.abs(value) >= 100000 || Math.abs(value) < 0.001)) return value.toExponential(1);
+  return String(Math.round(value * 1000) / 1000);
+}
+
+function graphPlot(){
+  const expressions = ['f1', 'f2', 'f3']
+    .map(key => (document.getElementById('graph-' + key) || {}).value || '')
+    .map(value => value.trim())
+    .filter(Boolean);
+  if(!expressions.length){
+    toast('Add at least one function', 'warn');
+    return;
+  }
+  let xmin = Number((document.getElementById('graph-xmin') || {}).value);
+  let xmax = Number((document.getElementById('graph-xmax') || {}).value);
+  if(!Number.isFinite(xmin) || !Number.isFinite(xmax) || xmax <= xmin){
+    toast('Enter a valid x range', 'warn');
+    return;
+  }
+  const yminRaw = String((document.getElementById('graph-ymin') || {}).value || '').trim();
+  const ymaxRaw = String((document.getElementById('graph-ymax') || {}).value || '').trim();
+  const yminInput = yminRaw === '' ? NaN : Number(yminRaw);
+  const ymaxInput = ymaxRaw === '' ? NaN : Number(ymaxRaw);
+  const samples = 640;
+  const series = expressions.map((expression, index) => {
+    const points = [];
+    let error = '';
+    for(let step = 0; step <= samples; step += 1){
+      const x = xmin + (xmax - xmin) * step / samples;
+      let y = NaN;
+      try{ y = calcEval(expression, 'RAD', {x}); }
+      catch(err){ error = err.message || 'Invalid expression'; }
+      points.push({x, y});
+    }
+    return {expression, color: GRAPH_COLORS[index], points, error};
+  });
+
+  const values = [];
+  series.forEach(item => item.points.forEach(point => {
+    if(Number.isFinite(point.y) && Math.abs(point.y) < 1e7) values.push(point.y);
+  }));
+  if(!values.length){
+    document.getElementById('graph-fn-canvas').innerHTML = '<div>No finite values in this range. Check the expression or widen the x range.</div>';
+    document.getElementById('graph-legend').innerHTML = '';
+    toast('No finite values to plot', 'warn');
+    return;
+  }
+  values.sort((a, b) => a - b);
+  let ymin = values[Math.floor(values.length * 0.01)];
+  let ymax = values[Math.floor(values.length * 0.99)];
+  if(!Number.isFinite(ymin) || !Number.isFinite(ymax)){ ymin = -10; ymax = 10; }
+  if(ymax - ymin < 1e-9){ ymin -= 1; ymax += 1; }
+  const padding = (ymax - ymin) * 0.1;
+  ymin -= padding;
+  ymax += padding;
+  if(Number.isFinite(yminInput)) ymin = yminInput;
+  if(Number.isFinite(ymaxInput)) ymax = ymaxInput;
+  if(ymax <= ymin){ toast('y max must be greater than y min', 'warn'); return; }
+
+  const svg = graphFunctionSVG(series, xmin, xmax, ymin, ymax);
+  graphState.fnSvg = svg;
+  document.getElementById('graph-fn-canvas').innerHTML = svg;
+  document.getElementById('graph-legend').innerHTML = series.map(item =>
+    `<span><i style="background:${item.color}"></i>y = ${esc(item.expression)}${item.error ? ' ⚠' : ''}</span>`
+  ).join('');
+  graphSaveState();
+}
+
+function graphFunctionSVG(series, xmin, xmax, ymin, ymax){
+  const W = 900;
+  const H = 480;
+  const L = 58;
+  const R = 24;
+  const T = 22;
+  const B = 42;
+  const plotW = W - L - R;
+  const plotH = H - T - B;
+  const sx = x => L + (x - xmin) / (xmax - xmin) * plotW;
+  const sy = y => T + (ymax - y) / (ymax - ymin) * plotH;
+
+  let grid = '';
+  const xStep = graphNiceStep(xmax - xmin, 8);
+  for(let x = Math.ceil(xmin / xStep) * xStep; x <= xmax + 1e-9; x += xStep){
+    const px = sx(x);
+    grid += `<line class="graph-grid" x1="${px.toFixed(1)}" y1="${T}" x2="${px.toFixed(1)}" y2="${T + plotH}"/>`;
+    grid += `<text class="graph-tick" x="${px.toFixed(1)}" y="${T + plotH + 15}" text-anchor="middle">${graphFmt(x)}</text>`;
+  }
+  const yStep = graphNiceStep(ymax - ymin, 7);
+  for(let y = Math.ceil(ymin / yStep) * yStep; y <= ymax + 1e-9; y += yStep){
+    const py = sy(y);
+    grid += `<line class="graph-grid" x1="${L}" y1="${py.toFixed(1)}" x2="${L + plotW}" y2="${py.toFixed(1)}"/>`;
+    grid += `<text class="graph-tick" x="${L - 8}" y="${(py + 3).toFixed(1)}" text-anchor="end">${graphFmt(y)}</text>`;
+  }
+
+  let axes = `<line class="graph-axis" x1="${L}" y1="${T + plotH}" x2="${L + plotW}" y2="${T + plotH}"/>`;
+  axes += `<line class="graph-axis" x1="${L}" y1="${T}" x2="${L}" y2="${T + plotH}"/>`;
+  if(ymin <= 0 && ymax >= 0){
+    axes += `<line class="graph-axis" x1="${L}" y1="${sy(0).toFixed(1)}" x2="${L + plotW}" y2="${sy(0).toFixed(1)}"/>`;
+  }
+  if(xmin <= 0 && xmax >= 0){
+    axes += `<line class="graph-axis" x1="${sx(0).toFixed(1)}" y1="${T}" x2="${sx(0).toFixed(1)}" y2="${T + plotH}"/>`;
+  }
+  axes += `<text class="graph-axis-label" x="${L + plotW}" y="${H - 8}" text-anchor="end">x</text>`;
+  axes += `<text class="graph-axis-label" x="12" y="${T + 10}">y</text>`;
+
+  const paths = series.map(item => {
+    let d = '';
+    let pen = false;
+    item.points.forEach(point => {
+      if(!Number.isFinite(point.y) || point.y < ymin || point.y > ymax){
+        pen = false;
+        return;
+      }
+      const px = sx(point.x);
+      const py = sy(point.y);
+      d += (pen ? 'L' : 'M') + px.toFixed(2) + ' ' + py.toFixed(2);
+      pen = true;
+    });
+    if(!d) return '';
+    return `<path d="${d}" fill="none" stroke="${item.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+    <style>
+      .graph-grid{stroke:#2a261c;stroke-width:.7;stroke-dasharray:3 4}
+      .graph-axis{stroke:#4a4333;stroke-width:1}
+      .graph-tick{fill:#7e7568;font-family:'DM Mono',monospace;font-size:9px}
+      .graph-axis-label{fill:#7e7568;font-family:'DM Mono',monospace;font-size:10px}
+    </style>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#07070a"/>
+    ${grid}
+    ${axes}
+    ${paths}
+  </svg>`;
+}
+
+function graphReset(){
+  const values = {f1: 'sin(x)', f2: 'x^2/8 - 2', f3: '', xmin: '-10', xmax: '10', ymin: '', ymax: ''};
+  Object.keys(values).forEach(key => {
+    const el = document.getElementById('graph-' + key);
+    if(el) el.value = values[key];
+  });
+  graphPlot();
+}
+
+function graphExport(kind){
+  if(!graphState.fnSvg){ toast('Plot a function first', 'warn'); return; }
+  if(kind === 'png') downloadPNGFromSVG(graphState.fnSvg, 'function-graph.png');
+  else downloadSVGString(graphState.fnSvg, 'function-graph.svg');
+}
+
+function graphParseData(raw){
+  const lines = String(raw || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const rows = [];
+  let header = null;
+  lines.forEach((line, index) => {
+    const parts = line.split(/[,\t;]/).map(part => part.trim());
+    if(parts.length < 2) return;
+    const firstNumber = Number(parts[0]);
+    const secondNumber = Number(parts[1]);
+    if(index === 0 && (!Number.isFinite(firstNumber) || !Number.isFinite(secondNumber))){
+      header = parts;
+      return;
+    }
+    if(!Number.isFinite(secondNumber)) return;
+    rows.push({
+      label: parts[0],
+      x: firstNumber,
+      value: secondNumber
+    });
+  });
+  return {rows, header};
+}
+
+function graphCSVCell(value){
+  const text = String(value == null ? '' : value);
+  return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function graphDataPlot(){
+  const raw = (document.getElementById('graph-data-input') || {}).value || '';
+  const type = (document.getElementById('graph-data-type') || {}).value || 'line';
+  const title = (document.getElementById('graph-data-title') || {}).value || '';
+  const parsed = graphParseData(raw);
+  if(parsed.rows.length < 2){
+    toast('Add at least two data rows', 'warn');
+    return;
+  }
+  const rows = parsed.rows;
+  const values = rows.map(row => row.value);
+  const numericX = rows.every(row => Number.isFinite(row.x));
+  const svg = graphDataSVG(rows, type, title, numericX);
+  graphState.dataSvg = svg;
+  graphState.dataCsv = [parsed.header || ['x', 'value'], ...rows.map(row => [row.label, row.value])]
+    .map(cells => cells.map(graphCSVCell).join(',')).join('\n');
+  document.getElementById('graph-data-canvas').innerHTML = svg;
+}
+
+function graphDataSVG(rows, type, title, numericX){
+  const W = 900;
+  const H = 470;
+  const L = 62;
+  const R = 24;
+  const T = title ? 42 : 24;
+  const B = 64;
+  const plotW = W - L - R;
+  const plotH = H - T - B;
+  const values = rows.map(row => row.value);
+  let ymin = Math.min(...values);
+  let ymax = Math.max(...values);
+  if(type === 'bar'){
+    ymin = Math.min(0, ymin);
+    ymax = Math.max(0, ymax);
+  }
+  if(ymax - ymin < 1e-9){ ymax += 1; ymin -= 1; }
+  const padding = (ymax - ymin) * 0.1;
+  if(type !== 'bar') ymin -= padding;
+  ymax += padding;
+  if(ymin > 0 && type !== 'bar') ymin = Math.max(0, ymin - padding);
+
+  const sx = index => numericX
+    ? L + (rows[index].x - Math.min(...rows.map(row => row.x))) /
+      Math.max(1e-9, Math.max(...rows.map(row => row.x)) - Math.min(...rows.map(row => row.x))) * plotW
+    : L + (index + 0.5) / rows.length * plotW;
+  const sy = value => T + (ymax - value) / (ymax - ymin) * plotH;
+
+  let grid = '';
+  const yStep = graphNiceStep(ymax - ymin, 7);
+  for(let y = Math.ceil(ymin / yStep) * yStep; y <= ymax + 1e-9; y += yStep){
+    const py = sy(y);
+    grid += `<line class="graph-grid" x1="${L}" y1="${py.toFixed(1)}" x2="${L + plotW}" y2="${py.toFixed(1)}"/>`;
+    grid += `<text class="graph-tick" x="${L - 8}" y="${(py + 3).toFixed(1)}" text-anchor="end">${graphFmt(y)}</text>`;
+  }
+  const baseline = sy(Math.max(ymin, Math.min(ymax, 0)));
+  grid += `<line class="graph-axis" x1="${L}" y1="${baseline.toFixed(1)}" x2="${L + plotW}" y2="${baseline.toFixed(1)}"/>`;
+  grid += `<line class="graph-axis" x1="${L}" y1="${T}" x2="${L}" y2="${T + plotH}"/>`;
+
+  const labelEvery = Math.max(1, Math.ceil(rows.length / 12));
+  rows.forEach((row, index) => {
+    if(index % labelEvery !== 0 && index !== rows.length - 1) return;
+    const px = sx(index);
+    const label = String(row.label || '').slice(0, 10);
+    grid += `<text class="graph-tick" x="${px.toFixed(1)}" y="${T + plotH + 16}" text-anchor="middle">${esc(label)}</text>`;
+  });
+
+  let chart = '';
+  if(type === 'bar'){
+    const band = plotW / rows.length;
+    const barWidth = Math.max(4, band * 0.6);
+    chart = rows.map((row, index) => {
+      const px = L + index * band + (band - barWidth) / 2;
+      const y = sy(row.value);
+      const top = Math.min(y, baseline);
+      const height = Math.max(1, Math.abs(baseline - y));
+      return `<rect x="${px.toFixed(1)}" y="${top.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}" rx="2" fill="#c8a84b"/>`;
+    }).join('');
+  }else{
+    const points = rows.map((row, index) => ({x: sx(index), y: sy(row.value), value: row.value}));
+    if(type === 'line'){
+      const d = points.map((point, index) => (index ? 'L' : 'M') + point.x.toFixed(2) + ' ' + point.y.toFixed(2)).join('');
+      chart += `<path d="${d}" fill="none" stroke="#f0ca55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    chart += points.map(point =>
+      `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="3.6" fill="#07070a" stroke="#f0ca55" stroke-width="1.6"><title>${graphFmt(point.value)}</title></circle>`
+    ).join('');
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+    <style>
+      .graph-grid{stroke:#2a261c;stroke-width:.7;stroke-dasharray:3 4}
+      .graph-axis{stroke:#4a4333;stroke-width:1}
+      .graph-tick{fill:#7e7568;font-family:'DM Mono',monospace;font-size:9px}
+    </style>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#07070a"/>
+    ${title ? `<text x="${W / 2}" y="24" text-anchor="middle" fill="#f0ecde" font-family="Playfair Display,serif" font-size="16">${esc(title)}</text>` : ''}
+    ${grid}
+    ${chart}
+  </svg>`;
+}
+
+function graphDataSample(){
+  const sample = 'Month,Score\nJan,62\nFeb,68\nMar,71\nApr,77\nMay,82\nJun,86';
+  const input = document.getElementById('graph-data-input');
+  if(input) input.value = sample;
+  graphDataPlot();
+}
+
+function graphDataExport(kind){
+  if(!graphState.dataSvg){ graphDataPlot(); }
+  if(!graphState.dataSvg){ toast('Plot some data first', 'warn'); return; }
+  if(kind === 'csv') downloadTextFile('data.csv', graphState.dataCsv || '', 'text/csv;charset=utf-8');
+  else if(kind === 'png') downloadPNGFromSVG(graphState.dataSvg, 'data-graph.png');
+  else downloadSVGString(graphState.dataSvg, 'data-graph.svg');
+}
 
 /* ═══════════════════════════════════════════════════════
    BOOT

@@ -60,3 +60,24 @@ class AIGenerateIn(BaseModel):
 class ImportIn(BaseModel):
     url: str | None = None
     text: str | None = None
+
+
+class AITextIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=80_000)
+    system: str = Field(default="", max_length=12_000)
+    provider: str = ""
+    temperature: float = Field(default=0.5, ge=0, le=2)
+    max_tokens: int = Field(default=4096, ge=64, le=16_384)
+
+
+class SummarizeIn(BaseModel):
+    text: str = Field(default="", max_length=80_000)
+    url: str = Field(default="", max_length=2000)
+    length: str = Field(default="standard", max_length=20)
+    style: str = Field(default="Clear and academic", max_length=80)
+
+
+class MindmapIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=80_000)
+    depth: int = Field(default=3, ge=2, le=4)

@@ -107,7 +107,14 @@ def parse_questions(raw: str) -> list[dict]:
     return []
 
 
-async def _openrouter(prompt: str, images: list[dict], model: str) -> str:
+async def _openrouter(
+    prompt: str,
+    images: list[dict],
+    model: str,
+    system: str = "",
+    temperature: float = 0.7,
+    max_tokens: int = 8192,
+) -> str:
     if not settings.openrouter_api_key or not model:
         raise AIUnavailable("OpenRouter is not configured")
     content: list[dict] = [{"type": "text", "text": prompt}]
@@ -118,6 +125,10 @@ async def _openrouter(prompt: str, images: list[dict], model: str) -> str:
                 "image_url": {"url": f"data:{image.get('mime', 'image/jpeg')};base64,{image.get('content', '')}"},
             }
         )
+    messages: list[dict] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": content if images else prompt})
     async with httpx.AsyncClient(timeout=90) as client:
         response = await client.post(
             f"{settings.openrouter_base_url}/chat/completions",
@@ -128,9 +139,9 @@ async def _openrouter(prompt: str, images: list[dict], model: str) -> str:
             },
             json={
                 "model": model,
-                "messages": [{"role": "user", "content": content if images else prompt}],
-                "temperature": 0.7,
-                "max_tokens": 8192,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
             },
         )
     if response.status_code >= 300:
@@ -139,18 +150,30 @@ async def _openrouter(prompt: str, images: list[dict], model: str) -> str:
     return data.get("choices", [{}])[0].get("message", {}).get("content", "")
 
 
-async def _gemini(prompt: str, images: list[dict]) -> str:
+async def _gemini(
+    prompt: str,
+    images: list[dict],
+    system: str = "",
+    temperature: float = 0.7,
+    max_tokens: int = 8192,
+) -> str:
     if not settings.gemini_api_key:
         raise AIUnavailable("Gemini is not configured")
     parts: list[dict] = [{"text": prompt}]
     for image in images:
         parts.append({"inline_data": {"mime_type": image.get("mime", "image/jpeg"), "data": image.get("content", "")}})
     model = settings.gemini_model
+    payload: dict[str, Any] = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {"maxOutputTokens": max_tokens, "temperature": temperature},
+    }
+    if system:
+        payload["systemInstruction"] = {"parts": [{"text": system}]}
     async with httpx.AsyncClient(timeout=90) as client:
         response = await client.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             params={"key": settings.gemini_api_key},
-            json={"contents": [{"parts": parts}], "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.7}},
+            json=payload,
         )
     if response.status_code != 200:
         raise AIUnavailable(f"Gemini error {response.status_code}: {response.text[:200]}")
@@ -158,18 +181,31 @@ async def _gemini(prompt: str, images: list[dict]) -> str:
     return data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
 
 
-async def _ollama(prompt: str) -> str:
+async def _ollama(prompt: str, system: str = "", temperature: float = 0.7) -> str:
+    full_prompt = f"{system}\n\n{prompt}" if system else prompt
     async with httpx.AsyncClient(timeout=120) as client:
         response = await client.post(
             f"{settings.ollama_base_url}/api/generate",
-            json={"model": settings.ollama_model, "prompt": prompt, "stream": False},
+            json={
+                "model": settings.ollama_model,
+                "prompt": full_prompt,
+                "stream": False,
+                "options": {"temperature": temperature},
+            },
         )
     if response.status_code != 200:
         raise AIUnavailable(f"Ollama error {response.status_code}")
     return response.json().get("response", "")
 
 
-async def generate(prompt: str, images: list[dict], requested: str = "") -> tuple[str, str]:
+async def generate(
+    prompt: str,
+    images: list[dict],
+    requested: str = "",
+    system: str = "",
+    temperature: float = 0.7,
+    max_tokens: int = 8192,
+) -> tuple[str, str]:
     requested = (requested or "").lower()
     order = list(settings.ai_provider_order)
     if requested in {"openrouter", "gemini", "ollama", "autron"}:
@@ -180,11 +216,13 @@ async def generate(prompt: str, images: list[dict], requested: str = "") -> tupl
     for provider in order:
         try:
             if provider == "openrouter":
-                raw = await _openrouter(prompt, images, settings.openrouter_model)
+                raw = await _openrouter(
+                    prompt, images, settings.openrouter_model, system, temperature, max_tokens
+                )
             elif provider == "gemini":
-                raw = await _gemini(prompt, images)
+                raw = await _gemini(prompt, images, system, temperature, max_tokens)
             elif provider == "ollama":
-                raw = await _ollama(prompt)
+                raw = await _ollama(prompt, system, temperature)
             else:
                 continue
             if raw.strip():

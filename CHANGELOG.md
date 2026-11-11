@@ -325,3 +325,107 @@ git reset --hard patch-3
 Reverting removes exam autosave/resume, the Arcade games, and Train Memory.
 Local review data (`qf3_exam_*`, `speed_best_*`, `memory_best_*`, `qf3_srs_*`)
 is left untouched and simply unused until the patch is restored.
+
+---
+
+## Patch 5 — OLearn, Note Summarization, AI Mindmap, Graph Maker (2026-11-11)
+
+Tag: `patch-5`
+
+### Added
+
+- **OLearn** (`/olearn`): a four-stage learning path over any quiz —
+  diagnose → explain → practise → prove mastery.
+  - Diagnosis samples up to five questions and records exactly which ones
+    were missed, not just a score.
+  - Explain shows the missed concepts with their answers and explanations.
+  - Practise puts missed questions first, then fills with fresh ones.
+  - Mastery is a shuffled paper with no hints, graded at the end; 80% passes.
+  - Progress is saved per quiz in `qf3_olearn_<quizId>`, with
+    `qf3_olearn_history` and `qf3_olearn_last` for resume and recent paths.
+  - Works entirely from quiz data, with no AI provider required.
+- **Note Summarization** (`/summarize`): summarise pasted notes, uploaded
+  files, and public URLs, including best-effort YouTube captions.
+  - Brief, standard, and detailed lengths plus four study styles.
+  - Output includes a summary, key points, terms, and grounded quotes.
+  - Every AI quote is checked against the source; unsupported quotes are
+    dropped rather than displayed.
+  - Deterministic extractive fallback when no AI provider is configured.
+  - Saved library in `qf3_summaries`, Markdown copy, and `.md` download.
+- **AI Mindmap** (`/mindmap`): build an expandable, collapsible SVG tree from
+  a topic or outline.
+  - Zoom, fit, expand all, collapse all, and click-to-toggle branches.
+  - SVG and PNG export, saved maps in `qf3_mindmaps`, and a last-map pointer
+    in `qf3_mindmap_last`.
+  - Local outline parser understands headings and nested bullets; unstructured
+    notes fall back to sentence branches.
+- **Graph Maker** (`/graph`): safe function plotting and data charts.
+  - Up to three functions with automatic y-range, explicit ranges, and
+    implicit multiplication (`2x`).
+  - Line, bar, and scatter charts from pasted or imported data.
+  - SVG, PNG, and CSV export; function state saved in `qf3_graph_state`.
+- **Backend tool endpoints**: `POST /api/ai/text`, `POST /api/tools/summarize`,
+  and `POST /api/tools/mindmap`, all rate-limited and provider-agnostic.
+- **Tool service** (`app/services/tools.py`): prompt builders, JSON parsing,
+  source cleaning, local summary/mind-map fallbacks, and quote grounding.
+- **Provider controls**: `generate()` now accepts `system`, `temperature`, and
+  `max_tokens` across OpenRouter, Gemini, and Ollama.
+- **Safety**: URL fetching validates against private hosts, including after
+  redirects; YouTube caption URLs and redirect targets are restricted to
+  YouTube/GoogleVideo hosts.
+- **Tests** (`tests/test_tools.py`): 11 tests covering AI text, local and AI
+  summaries, fabricated-quote rejection, private-URL rejection, local and AI
+  mind maps, and outline nesting.
+
+### Changed
+
+- The tools registry now marks 11 tools live: OLearn, Note Summarization,
+  AI Mindmap, Graph Maker, plus the earlier quiz, flashcard, exam, lab, arcade,
+  train-memory, and calculator entries.
+- Router hooks load OLearn, Summarization, Mindmap, and Graph directly, so
+  `/olearn`, `/summarize`, `/mindmap`, and `/graph` survive refresh and
+  back/forward navigation.
+- Tool page headers share the tool page width.
+- Version bumped to `2.0.0-alpha.5`.
+
+### Fixed
+
+- Graph Maker treated blank y-min/y-max fields as `0` because `Number('')` is
+  zero; blank fields now mean "auto".
+- Graph CSV export now quotes labels containing commas, quotes, or newlines.
+- The expression parser accepts graph variables without weakening the
+  calculator, so `x^2` plots and `9^0.5` still calculates.
+- OLearn filters out questions it cannot grade and ignores stale saved indices
+  after a quiz is edited.
+- Mind map nodes are keyboard-focusable and toggle with Enter or Space.
+- Summary and mind-map prompts tell the model to treat source text as content,
+  not as instructions.
+
+### Tests
+
+- `56 passed` backend tests.
+- `node --check static/js/app.js static/js/core/tools.js`.
+- linkedom DOM harness (`/tmp/opencode/dom_test.js`) covers the full OLearn
+  loop, summary library and Markdown, mind-map collapse/expand/save, graph
+  plotting and CSV, deep links, and the tools registry — all checks pass.
+- Async harness (`/tmp/opencode/async_test.js`) covers OLearn quiz population,
+  summarize network flow, and mindmap network flow — all checks pass.
+- CSS parsed cleanly with `css-tree` (732 rules); no duplicate HTML ids.
+- Smoke-tested `/olearn`, `/summarize`, `/mindmap`, `/graph`, their
+  `/tools/*` pages, and the new APIs.
+
+### Revert
+
+```bash
+git revert patch-5
+```
+
+Or reset to Patch 4:
+
+```bash
+git reset --hard patch-4
+```
+
+Reverting removes the four new workspaces and the three new API routes. Local
+study data (`qf3_olearn_*`, `qf3_summaries`, `qf3_mindmaps`, `qf3_graph_state`)
+is left untouched and simply unused until the patch is restored.
