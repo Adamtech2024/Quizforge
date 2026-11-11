@@ -19,7 +19,14 @@ from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
-from app.schemas import AIGenerateIn, AITextIn, MindmapIn, SummarizeIn
+from app.schemas import (
+    AIGenerateIn,
+    AITextIn,
+    MindmapIn,
+    PresentationIn,
+    RoadmapIn,
+    SummarizeIn,
+)
 from app.security import sanitize_filename, validate_external_url
 from app.services import extract as extract_service
 from app.services import tools as tool_service
@@ -465,4 +472,74 @@ async def build_mindmap(request: Request, data: MindmapIn):
     fallback["provider"] = "local"
     if not fallback.get("children"):
         fallback["note"] = "Add notes or an outline for branches, or configure an AI provider."
+    return fallback
+
+
+@router.post("/tools/presentation")
+async def build_presentation(request: Request, data: PresentationIn):
+    """Turn a topic or notes into a slide deck with speaker notes."""
+    _check_rate(request, "presentation", limit=30)
+    topic = data.topic.strip()
+    text = tool_service.clean_text(data.text)
+    if not topic and not text:
+        raise HTTPException(status_code=400, detail="Add a topic or some notes first.")
+
+    fallback = tool_service.local_presentation(topic, text, data.slides)
+    try:
+        raw, provider = await generate(
+            tool_service.presentation_prompt(topic, text, data.slides, data.style, data.audience),
+            [],
+            system="You build accurate, concise presentation decks. Return JSON only.",
+            temperature=0.4,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_presentation(raw, topic, text, data.slides)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Presentation falling back to local outline: %s", exc)
+    except Exception:
+        log.exception("Presentation generation failed; using local outline")
+
+    fallback["provider"] = "local"
+    fallback["note"] = "AI was unavailable, so this deck was built from your notes. Edit any slide."
+    return fallback
+
+
+@router.post("/tools/roadmap")
+async def build_roadmap(request: Request, data: RoadmapIn):
+    """Build a day-by-day study roadmap, with a local planner fallback."""
+    _check_rate(request, "roadmap", limit=30)
+    topic = data.topic.strip()
+    text = tool_service.clean_text(data.text)
+    if not topic and not text:
+        raise HTTPException(status_code=400, detail="Add a topic or some notes first.")
+
+    fallback = tool_service.local_roadmap(
+        topic, text, data.deadline, data.days, data.hours_per_day, data.level
+    )
+    try:
+        raw, provider = await generate(
+            tool_service.roadmap_prompt(
+                topic, text, data.deadline, data.days, data.hours_per_day, data.level
+            ),
+            [],
+            system="You build realistic, accurate study roadmaps. Return JSON only.",
+            temperature=0.35,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_roadmap(
+            raw, topic, text, data.deadline, data.days, data.hours_per_day, data.level
+        )
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Roadmap falling back to local planner: %s", exc)
+    except Exception:
+        log.exception("Roadmap generation failed; using local planner")
+
+    fallback["provider"] = "local"
+    fallback["note"] = "AI was unavailable, so this plan was built locally. Edit any day."
     return fallback

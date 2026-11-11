@@ -466,7 +466,8 @@ P0/P1 audit items are closed.
       ladders, retention curve.
 - [ ] **Real adaptive engine**: per-question difficulty + ability estimate.
 - [ ] **TTS + speech answers** (Web Speech API).
-- [ ] **AI Pomodoro** + plain study timer.
+- [x] **AI Pomodoro** (adaptive focus timer + energy/difficulty + coach) and a
+      plain study timer.
 - [ ] **AuTron-Calc**: scientific/graphing calculator, unit + grade helpers.
 - [ ] **Streaks, XP, badges, daily goal** (healthy, freeze-friendly).
 - [ ] **Analytics**: per-question accuracy, time, mastery heatmap, retention.
@@ -481,8 +482,10 @@ entirely offline after first load.
 - [x] **Note Summarization** (text/file/URL/YouTube, citations kept).
 - [x] **AI Mindmap**, **Graph Maker**, **Flowchart Maker**, **Table Gen**,
       **Whiteboard**.
-- [ ] **Presentation Gen**.
-- [ ] **Study Roadmaps** + calendar + syllabus date extraction.
+- [x] **Presentation Gen** (deck from notes/topic, speaker notes, present/
+      HTML export).
+- [x] **Study Roadmaps** (day-by-day plan from topics/deadline, adapts to
+      quiz mastery). Calendar + syllabus date extraction still to build.
 - [ ] **AuTron Dailys**: daily mastery curriculum, knowledge points, heatmap.
 - [ ] **Materials library**: folders, YouTube links/transcripts, web links,
       files, extracted text.
@@ -500,7 +503,8 @@ entirely offline after first load.
 - [ ] **Podcast** (two-host TTS, saved episodes, export audio).
 - [ ] **OTranslator** (text/doc translation + oral-exam mode with TTS, speech,
       report).
-- [ ] **Speed Reader** (RSVP/chunked reading + comprehension checks + WPM).
+- [x] **Speed Reader** (RSVP/chunked reading + comprehension checks + WPM
+      tracking).
 - [ ] **Template Hub** (study + business templates).
 - [ ] **AuTron Filing Sorter** (auto-sort notes/files/quizzes into folders/tags).
 - [ ] **AuTron Academy Architect** (course: syllabus, lessons, quizzes, decks,
@@ -588,7 +592,7 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Arcade** | ✅ Match, Speed, Memory | + boss rounds | 1 |
 | **AuTron Train Memory** | ✅ | blurt, reverse mastery, ladders | 1–2 |
 | **AuTron-Calc** | ✅ | scientific/units/grades | 1 |
-| **AI Pomodoro** | ⬜ | adaptive focus timer | 1 |
+| **AI Pomodoro** | ✅ | adaptive focus timer + coach | 1 |
 | **Notes** + co-writer | ✅ | editor + AI co-writer + share links | 2 |
 | **Note Summarization** | ✅ | text/file/URL/YouTube | 2 |
 | **AI Mindmap** | ✅ | SVG/expandable | 2 |
@@ -596,8 +600,8 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Flowchart Maker** | ✅ | drag nodes + connect + export | 2 |
 | **Table Gen** | ✅ | AI/manual tables + CSV import/export | 2 |
 | **Whiteboard** | ✅ | big canvas + shapes + PNG export | 2 |
-| **Presentation Gen** | ⬜ | deck + speaker notes | 2 |
-| **Study Roadmaps** | ⬜ | builder + syllabus extraction | 2 |
+| **Presentation Gen** | ✅ | deck + notes + HTML/MD export | 2 |
+| **Study Roadmaps** | 🟡 | builder + mastery-adaptive; calendar next | 2 |
 | **AuTron Dailys** | ⬜ | mastery curriculum + heatmap | 2 |
 | **Materials library** | 🟡 uploads | folders, YouTube, web | 2 |
 | **AI Tutor** | ⬜ | streaming, Socratic, citations | 2 |
@@ -611,7 +615,7 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Lecture** | ⬜ | browser/Whisper + highlights | 2 |
 | **Podcast** | ⬜ | two-host TTS | 2 |
 | **OTranslator** | ⬜ | text/doc + oral exam | 2 |
-| **Speed Reader** | ⬜ | RSVP + comprehension | 2 |
+| **Speed Reader** | ✅ | RSVP/chunked + comprehension | 2 |
 | **Template Hub** | ⬜ | study + business templates | 2 |
 | **AuTron Filing Sorter** | ⬜ | auto folders/tags | 2 |
 | **AuTron Academy Architect** | ⬜ | full course generation | 2–3 |

@@ -14,9 +14,9 @@ window.QF_TOOLS = [
   { slug: "study-lab", name: "Study Lab", icon: "🧪", category: "Learn", phase: 3, status: "live", route: "lab", desc: "One workspace for due cards, weak questions, a focus timer, and your next best action." },
   { slug: "exams", name: "Test / Examinations", icon: "📝", category: "Learn", phase: 3, status: "live", route: "exam", desc: "Timed mock papers with mark schemes, autosave, grading, and printable exam sheets." },
   { slug: "train-memory", name: "AuTron Train Memory", icon: "🧠", category: "Learn", phase: 3, status: "live", route: "train", desc: "Blurt, reverse mastery, and recall-ladder drills with a live retention curve." },
-  { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "soon", desc: "RSVP and chunked reading with comprehension checks and WPM tracking." },
-  { slug: "pomodoro", name: "AI Pomodoro", icon: "🍅", category: "Learn", phase: 3, status: "soon", desc: "A focus timer that adapts session length to task difficulty and your fatigue." },
-  { slug: "roadmaps", name: "Study Roadmaps", icon: "🗺️", category: "Learn", phase: 3, status: "soon", desc: "A day-by-day plan from your topics, files, and deadline that reacts to mastery." },
+  { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "live", route: "speed-read", desc: "RSVP and chunked reading with a comprehension check, WPM tracking, and saved texts." },
+  { slug: "pomodoro", name: "AI Pomodoro", icon: "🍅", category: "Learn", phase: 3, status: "live", route: "pomodoro", desc: "A focus timer that adapts each block to task difficulty and your energy, with a focus coach and session log." },
+  { slug: "roadmaps", name: "Study Roadmaps", icon: "🗺️", category: "Learn", phase: 3, status: "live", route: "roadmaps", desc: "A day-by-day plan from your topics and deadline that adapts to your quiz mastery." },
   { slug: "dailys", name: "AuTron Dailys", icon: "📅", category: "Learn", phase: 3, status: "soon", desc: "A daily mastery curriculum with knowledge points, streaks, due reviews, and a heatmap." },
   { slug: "arcade", name: "Arcade", icon: "🕹️", category: "Learn", phase: 3, status: "live", route: "arcade", desc: "Learning games: Match, 60-second Speed Quiz, Memory, and personal bests." },
 
@@ -42,7 +42,7 @@ window.QF_TOOLS = [
   { slug: "flowchart", name: "Flowchart Maker", icon: "🔀", category: "Visual", phase: 3, status: "live", route: "flowchart", desc: "Drag nodes, connect steps, tidy the layout, and export SVG or PNG." },
   { slug: "whiteboard", name: "Whiteboard", icon: "🖼️", category: "Visual", phase: 3, status: "live", route: "whiteboard", desc: "A big scrollable canvas with pen, shapes, text, images, undo/redo, and PNG export." },
   { slug: "table-gen", name: "Table Gen", icon: "📊", category: "Visual", phase: 3, status: "live", route: "table", desc: "AI-built comparison and study tables with manual editing, CSV import, and CSV/Markdown/PNG export." },
-  { slug: "presentation", name: "Presentation Gen", icon: "📽️", category: "Visual", phase: 3, status: "soon", desc: "Slide decks from notes or a topic, with speaker notes and export." },
+  { slug: "presentation", name: "Presentation Gen", icon: "📽️", category: "Visual", phase: 3, status: "live", route: "presentation", desc: "Slide decks from notes or a topic, with speaker notes, present mode, and HTML/Markdown export." },
   { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "soon", desc: "Build surveys, polls, and questionnaires; collect and analyse responses." },
 
   /* Social, teaching, groups */

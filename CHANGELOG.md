@@ -533,3 +533,100 @@ KaTeX assets. Local data (`qf3_notes*`, `qf3_flowchart*`, `qf3_tables`,
 `qf3_whiteboards`) is left untouched and simply unused until the patch is
 restored. Shared note rows remain in the database and become unreachable from
 the app if the API is removed.
+
+---
+
+## Patch 7 — Presentation Gen, Study Roadmaps, AI Pomodoro, Speed Reader (2026-11-11)
+
+Tag: `patch-7`
+
+### Added
+
+- **Presentation Gen** (`/presentation`): build a slide deck from a topic or
+  your notes, then edit, present, and export it.
+  - Title, bullet, and speaker-note editing with add, duplicate, reorder, and
+    delete.
+  - A live 16:9 stage preview and a full-screen present mode with arrow-key,
+    space, Home/End, and Escape controls.
+  - AI generation through `POST /api/tools/presentation`, with a deterministic
+    local deck builder when no provider is available.
+  - Standalone HTML export (self-contained, print-friendly) and Markdown
+    export; saved decks in `qf3_presentations` and
+    `qf3_presentation_current`.
+- **Study Roadmaps** (`/roadmaps`): a day-by-day plan from your topics and
+  deadline.
+  - AI generation through `POST /api/tools/roadmap` with a local planner that
+    mixes new content, active recall, spaced review, and a final mock test.
+  - "React to my mastery" reads saved quiz attempts and rewrites review days
+    around quizzes under 70%, so the plan follows your weak spots.
+  - Per-task checkboxes, progress bar, remaining-hours estimate, Markdown
+    export, and a saved-plan library in `qf3_roadmaps` /
+    `qf3_roadmap_current`.
+- **AI Pomodoro** (`/pomodoro`): a focus timer that adapts to task difficulty
+  and energy.
+  - Suggested focus length starts at 25 minutes and moves between 10 and 45
+    based on difficulty and a 0–100% energy slider; breaks scale with the
+    block and lengthen every fourth session.
+  - Animated ring, phase switch, pause/resume/skip/reset, and a session log in
+    `qf3_pomodoro_log` with settings in `qf3_pomodoro_settings`.
+  - A focus coach that asks `/api/ai/text` for a short next-step plan, with a
+    local coaching fallback.
+- **Speed Reader** (`/speed-read`): RSVP and chunked reading with proof of
+  comprehension.
+  - One-to-five-word chunks at a configurable 120–1000 WPM, live progress,
+    step controls, and space/arrow keyboard shortcuts.
+  - Comprehension checks built locally as cloze questions with three options
+    each; grading feeds a comprehension percentage into your stats.
+  - WPM and comprehension history in `qf3_speed_stats`, saved texts in
+    `qf3_speed_texts`, settings in `qf3_speed_settings`, `.txt` import, and a
+    "use my latest note" shortcut.
+- **Backend tool endpoints**: `POST /api/tools/presentation` and
+  `POST /api/tools/roadmap`, both rate-limited with strict JSON parsing and
+  local fallbacks.
+- **Tool service**: presentation and roadmap prompt builders, parsers, and
+  local planners in `app/services/tools.py`.
+
+### Changed
+
+- The tools registry marks Presentation Gen, Study Roadmaps, AI Pomodoro, and
+  Speed Reader live, bringing the live count to 19 of 41 tools.
+- Router hooks load all four workspaces directly, so refresh and back/forward
+  survive on their routes.
+- Keyboard shortcuts only fire when focus is not inside an input, textarea, or
+  select.
+- Version bumped to `2.0.0-alpha.7`.
+
+### Fixed
+
+- The presentation stage shows the edited slide title on the title slide
+  instead of the deck title, so inline edits are visible immediately.
+- Speed Reader rebuilds its chunks from the textarea whenever the text or
+  settings change, preventing stale chunks.
+
+### Tests
+
+- `71 passed` backend tests, including 11 presentation and roadmap tests.
+- linkedom DOM harness covers presentation editing, present mode, exports, and
+  saved decks; roadmap building, marking, mastery adaptation, and export;
+  Pomodoro suggestion math, ticking, logging, and reset; and Speed Reader
+  chunking, stats, cloze checks, and saved texts — all checks pass.
+- Async harness covers AI deck generation, AI roadmap generation, and the
+  Pomodoro coach — all checks pass.
+- Smoke-tested `/presentation`, `/roadmaps`, `/pomodoro`, `/speed-read`, their
+  `/tools/*` pages, and the two new APIs; empty input returns 400.
+
+### Revert
+
+```bash
+git revert patch-7
+```
+
+Or reset to Patch 6:
+
+```bash
+git reset --hard patch-6
+```
+
+Reverting removes the four workspaces and the two API routes. Local data
+(`qf3_presentation*`, `qf3_roadmap*`, `qf3_pomodoro*`, `qf3_speed*`) is left
+untouched and simply unused until the patch is restored.

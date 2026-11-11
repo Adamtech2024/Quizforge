@@ -86,3 +86,20 @@ class MindmapIn(BaseModel):
 class ShareNoteIn(BaseModel):
     title: str = Field(default="", max_length=160)
     content: str = Field(min_length=1, max_length=200_000)
+
+
+class PresentationIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=60_000)
+    slides: int = Field(default=8, ge=3, le=20)
+    style: str = Field(default="clean and academic", max_length=60)
+    audience: str = Field(default="students", max_length=80)
+
+
+class RoadmapIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=60_000)
+    deadline: str = Field(default="", max_length=20)
+    days: int = Field(default=14, ge=3, le=60)
+    hours_per_day: float = Field(default=2.0, ge=0.25, le=12)
+    level: str = Field(default="standard", max_length=20)

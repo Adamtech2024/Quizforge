@@ -231,6 +231,10 @@ function nav(view,skipHash){
   else if(view==='flowchart')flowLoad();
   else if(view==='table')tableLoad();
   else if(view==='whiteboard')wbLoad();
+  else if(view==='presentation')presLoad();
+  else if(view==='roadmaps')rmLoad();
+  else if(view==='pomodoro')pomLoad();
+  else if(view==='speed-read')readerLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -7407,6 +7411,1376 @@ function wbImageChosen(input){
   try{ input.value = ''; }catch{}
 }
 
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 7 — PRESENTATION, ROADMAPS, POMODORO, SPEED READER
+═══════════════════════════════════════════════════════ */
+
+function slugifyTitle(value, fallback){
+  const slug = String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return slug || fallback || 'file';
+}
+
+function storeJSON(key, value){
+  try{ localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch{ return false; }
+}
+
+function readJSON(key, fallback){
+  try{
+    const raw = JSON.parse(localStorage.getItem(key) || 'null');
+    return raw == null ? fallback : raw;
+  }catch{ return fallback; }
+}
+
+/* ─────────────────── PRESENTATION GEN ─────────────────── */
+let presState = {title: 'Untitled deck', subtitle: '', slides: [], index: 0, saved: [], provider: '', presenting: false};
+
+function presBlankSlide(){
+  return {title: 'New slide', bullets: ['First point'], notes: ''};
+}
+
+function presBlankDeck(){
+  return {
+    title: 'Untitled deck',
+    subtitle: '',
+    slides: [
+      {title: 'Untitled deck', bullets: ['Add a topic or your notes'], notes: 'Welcome to the deck.'},
+      presBlankSlide()
+    ],
+    index: 0,
+    provider: ''
+  };
+}
+
+function presNormalizeSlide(slide){
+  const bullets = Array.isArray(slide && slide.bullets) ? slide.bullets : [];
+  return {
+    title: String((slide && slide.title) || 'Slide').slice(0, 160),
+    bullets: bullets.map(value => String(value == null ? '' : value)).filter(value => value.length).slice(0, 8),
+    notes: String((slide && slide.notes) || '')
+  };
+}
+
+function presLoad(){
+  const current = readJSON('qf3_presentation_current', null);
+  if(current && Array.isArray(current.slides) && current.slides.length){
+    presState.title = String(current.title || 'Untitled deck');
+    presState.subtitle = String(current.subtitle || '');
+    presState.slides = current.slides.map(presNormalizeSlide);
+    presState.index = Math.min(Math.max(0, Number(current.index) || 0), presState.slides.length - 1);
+    presState.provider = String(current.provider || '');
+  }else{
+    const blank = presBlankDeck();
+    presState.title = blank.title;
+    presState.subtitle = blank.subtitle;
+    presState.slides = blank.slides.map(presNormalizeSlide);
+    presState.index = 0;
+    presState.provider = '';
+  }
+  presState.saved = presLoadSaved();
+  presState.presenting = false;
+  const present = document.getElementById('pres-present');
+  if(present) present.classList.remove('active');
+  presSaveCurrent();
+  presRender();
+  presRenderSaved();
+  presStatus('Deck loaded. Edit slides or build one from your notes.');
+}
+
+function presLoadSaved(){
+  const rows = readJSON('qf3_presentations', []);
+  return Array.isArray(rows) ? rows.filter(row => row && Array.isArray(row.slides)) : [];
+}
+
+function presSaveSaved(){
+  storeJSON('qf3_presentations', presState.saved.slice(0, 12));
+}
+
+function presSaveCurrent(){
+  storeJSON('qf3_presentation_current', {
+    title: presState.title,
+    subtitle: presState.subtitle,
+    slides: presState.slides,
+    index: presState.index,
+    provider: presState.provider,
+    updatedAt: Date.now()
+  });
+}
+
+function presStatus(message, isError){
+  const el = document.getElementById('pres-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function presCurrent(){
+  return presState.slides[presState.index] || null;
+}
+
+function presRender(){
+  presRenderStage();
+  presRenderEditor();
+  presRenderCounter();
+  if(presState.presenting) presRenderPresent();
+}
+
+function presRenderCounter(){
+  const text = `${presState.index + 1} / ${presState.slides.length}`;
+  const counter = document.getElementById('pres-counter');
+  if(counter) counter.textContent = text;
+  const presentCounter = document.getElementById('pres-present-counter');
+  if(presentCounter) presentCounter.textContent = text;
+}
+
+function presRenderStage(){
+  const stage = document.getElementById('pres-stage');
+  if(!stage) return;
+  const slide = presCurrent();
+  if(!slide){
+    stage.innerHTML = '<div class="pres-stage-subtitle">No slides yet.</div>';
+    return;
+  }
+  const bullets = slide.bullets.map(bullet => `<li>${esc(bullet)}</li>`).join('');
+  const isTitle = presState.index === 0;
+  const heading = slide.title || presState.title;
+  const sub = isTitle ? (presState.subtitle || (presState.title !== heading ? presState.title : '')) : '';
+  stage.innerHTML = `
+    <div class="pres-stage-slide-title">${esc(heading)}</div>
+    ${sub ? `<div class="pres-stage-subtitle">${esc(sub)}</div>` : ''}
+    ${bullets ? `<ul class="pres-stage-bullets">${bullets}</ul>` : ''}
+    <div class="pres-stage-footer">${esc(presState.title)} · ${presState.index + 1}/${presState.slides.length}</div>`;
+}
+
+function presRenderEditor(){
+  const slide = presCurrent();
+  const title = document.getElementById('pres-slide-title');
+  const bullets = document.getElementById('pres-slide-bullets');
+  const notes = document.getElementById('pres-slide-notes');
+  const label = document.getElementById('pres-edit-index');
+  if(label) label.textContent = slide ? String(presState.index + 1) : '';
+  if(title) title.value = slide ? slide.title : '';
+  if(bullets) bullets.value = slide ? slide.bullets.join('\n') : '';
+  if(notes) notes.value = slide ? slide.notes : '';
+}
+
+function presStep(delta){
+  if(!presState.slides.length) return;
+  const next = Math.max(0, Math.min(presState.slides.length - 1, presState.index + delta));
+  if(next === presState.index) return;
+  presState.index = next;
+  presSaveCurrent();
+  presRender();
+}
+
+function presSelect(index){
+  presState.index = Math.max(0, Math.min(presState.slides.length - 1, Number(index) || 0));
+  presSaveCurrent();
+  presRender();
+}
+
+function presEditField(field, value){
+  const slide = presCurrent();
+  if(!slide) return;
+  if(field === 'bullets'){
+    slide.bullets = String(value || '').split('\n').map(line => line.trim()).filter(line => line.length).slice(0, 8);
+  }else{
+    slide[field] = String(value || '');
+  }
+  presSaveCurrent();
+  presRenderStage();
+  if(presState.presenting) presRenderPresent();
+}
+
+function presAddSlide(){
+  presState.slides.push(presBlankSlide());
+  presState.index = presState.slides.length - 1;
+  presSaveCurrent();
+  presRender();
+}
+
+function presDuplicate(){
+  const slide = presCurrent();
+  if(!slide) return;
+  presState.slides.splice(presState.index + 1, 0, {
+    title: slide.title + ' copy',
+    bullets: slide.bullets.slice(),
+    notes: slide.notes
+  });
+  presState.index += 1;
+  presSaveCurrent();
+  presRender();
+}
+
+function presDelete(){
+  if(presState.slides.length <= 1){ presStatus('A deck needs at least one slide.', true); return; }
+  presState.slides.splice(presState.index, 1);
+  presState.index = Math.max(0, presState.index - 1);
+  presSaveCurrent();
+  presRender();
+}
+
+function presMove(direction){
+  const target = presState.index + direction;
+  if(target < 0 || target >= presState.slides.length) return;
+  const [slide] = presState.slides.splice(presState.index, 1);
+  presState.slides.splice(target, 0, slide);
+  presState.index = target;
+  presSaveCurrent();
+  presRender();
+}
+
+function presLocalDeck(topic, text, count){
+  const title = String(topic || '').trim() || 'Presentation';
+  const lines = String(text || '').split('\n').map(line => line.replace(/^\s*#{1,4}\s*/, '').replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(line => line.length >= 3);
+  const sentences = String(text || '').split(/(?<=[.!?])\s+/).map(value => value.trim()).filter(value => value.length > 30);
+  const bullets = lines.length ? lines : sentences;
+  const slides = [{title, bullets: bullets.slice(0, 2), notes: 'Opening slide.'}];
+  const per = Math.max(2, Math.ceil(bullets.length / Math.max(1, count - 1))) || 3;
+  for(let index = 2; index < bullets.length && slides.length < count; index += per){
+    slides.push({
+      title: 'Key idea ' + slides.length,
+      bullets: bullets.slice(index, index + per).slice(0, 5),
+      notes: bullets[index] || ''
+    });
+  }
+  return {title, subtitle: '', slides, provider: 'local'};
+}
+
+async function presGenerate(){
+  const topic = ((document.getElementById('pres-topic') || {}).value || '').trim();
+  const text = ((document.getElementById('pres-source') || {}).value || '').trim();
+  const count = Number((document.getElementById('pres-count') || {}).value || 8);
+  const style = (document.getElementById('pres-style') || {}).value || 'clean and academic';
+  const audience = (document.getElementById('pres-audience') || {}).value || 'students';
+  if(!topic && !text){ presStatus('Add a topic or some notes first.', true); return; }
+  const button = document.getElementById('pres-generate');
+  if(button) button.disabled = true;
+  presStatus('Building your deck...');
+  try{
+    const data = await postJSON('/api/tools/presentation', {topic, text, slides: count, style, audience});
+    if(!data || !Array.isArray(data.slides) || !data.slides.length) throw new Error('The AI returned an empty deck.');
+    presState.title = String(data.title || topic || 'Untitled deck');
+    presState.subtitle = String(data.subtitle || '');
+    presState.slides = data.slides.map(presNormalizeSlide);
+    presState.index = 0;
+    presState.provider = String(data.provider || '');
+    presSaveCurrent();
+    presRender();
+    presStatus(`Ready with ${presState.slides.length} slides · ${presState.provider || 'ai'}` + (data.note ? ' · ' + data.note : ''));
+    toast('Deck built');
+  }catch(err){
+    const local = presLocalDeck(topic, text, count);
+    presState.title = local.title;
+    presState.subtitle = local.subtitle;
+    presState.slides = local.slides.map(presNormalizeSlide);
+    presState.index = 0;
+    presState.provider = 'local';
+    presSaveCurrent();
+    presRender();
+    presStatus('AI unavailable — built a starter deck from your notes. Edit any slide.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function presExportMarkdown(){
+  const lines = [`# ${presState.title}`, ''];
+  if(presState.subtitle) lines.push(`_${presState.subtitle}_`, '');
+  presState.slides.forEach((slide, index) => {
+    lines.push(`## ${index + 1}. ${slide.title}`, '');
+    slide.bullets.forEach(bullet => lines.push(`- ${bullet}`));
+    if(slide.notes) lines.push('', `> Notes: ${slide.notes}`);
+    lines.push('', '---', '');
+  });
+  downloadTextFile(slugifyTitle(presState.title, 'deck') + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+}
+
+function presExportHTML(){
+  const slides = presState.slides.map((slide, index) => `
+    <section class="slide">
+      <h2>${esc(slide.title)}</h2>
+      <ul>${slide.bullets.map(bullet => `<li>${esc(bullet)}</li>`).join('')}</ul>
+      ${slide.notes ? `<aside class="notes"><b>Speaker notes:</b> ${esc(slide.notes)}</aside>` : ''}
+      <div class="num">${index + 1} / ${presState.slides.length}</div>
+    </section>`).join('\n');
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(presState.title)}</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;background:#07070a;color:#f0ecde;font-family:system-ui,'DM Sans',sans-serif}
+  header{padding:38px 6vw 10px}
+  h1{font-family:Georgia,'Playfair Display',serif;font-size:clamp(30px,5vw,52px);margin:0 0 8px}
+  .sub{color:#a9a294;margin:0 0 22px}
+  .slide{border:1px solid #2a261c;border-radius:14px;background:#131318;padding:30px;margin:0 6vw 22px}
+  .slide h2{font-family:Georgia,'Playfair Display',serif;font-size:clamp(20px,2.6vw,32px);margin:0 0 16px}
+  ul{display:grid;gap:10px;padding-left:20px;line-height:1.5}
+  .notes{margin-top:20px;padding-top:14px;border-top:1px solid #2a261c;color:#a9a294;font-size:13px}
+  .num{text-align:right;font-family:ui-monospace,monospace;font-size:11px;color:#7e7568;margin-top:12px}
+  @media print{.slide{break-inside:avoid;background:#fff;color:#111;border-color:#ccc}.notes{color:#555}}
+</style></head>
+<body>
+<header><h1>${esc(presState.title)}</h1>${presState.subtitle ? `<p class="sub">${esc(presState.subtitle)}</p>` : ''}</header>
+${slides}
+</body></html>`;
+  downloadTextFile(slugifyTitle(presState.title, 'deck') + '.html', html, 'text/html;charset=utf-8');
+  toast('Deck exported as HTML');
+}
+
+function presRenderPresent(){
+  const slide = presCurrent();
+  if(!slide) return;
+  const title = document.getElementById('pres-present-title');
+  const bullets = document.getElementById('pres-present-bullets');
+  const notes = document.getElementById('pres-present-notes');
+  const isTitle = presState.index === 0;
+  if(title) title.textContent = isTitle ? (presState.title || slide.title) : slide.title;
+  if(bullets) bullets.innerHTML = slide.bullets.map(bullet => `<li>${esc(bullet)}</li>`).join('');
+  if(notes) notes.textContent = slide.notes ? 'Notes: ' + slide.notes : '';
+}
+
+function presPresent(){
+  if(!presState.slides.length) return;
+  presState.presenting = true;
+  const overlay = document.getElementById('pres-present');
+  if(overlay) overlay.classList.add('active');
+  presRenderPresent();
+  presRenderCounter();
+}
+
+function presExitPresent(){
+  presState.presenting = false;
+  const overlay = document.getElementById('pres-present');
+  if(overlay) overlay.classList.remove('active');
+}
+
+function presSaveSnapshot(){
+  const row = {
+    id: 'pres_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    title: presState.title,
+    subtitle: presState.subtitle,
+    slides: JSON.parse(JSON.stringify(presState.slides)),
+    provider: presState.provider,
+    updatedAt: Date.now()
+  };
+  presState.saved = [row, ...presState.saved.filter(deck => deck.title !== row.title)].slice(0, 12);
+  presSaveSaved();
+  presSaveCurrent();
+  presRenderSaved();
+  toast('Deck saved');
+}
+
+function presRenderSaved(){
+  const box = document.getElementById('pres-saved');
+  if(!box) return;
+  box.innerHTML = presState.saved.length
+    ? presState.saved.map((deck, index) => `<div class="pres-saved-row">
+        <button onclick="presOpenSaved(${index})">${esc(deck.title || 'Deck')}</button>
+        <button class="btn btn-ghost btn-sm" onclick="presDeleteSaved(${index})">✕</button>
+      </div>`).join('')
+    : '<div class="pres-saved-empty">Saved decks appear here.</div>';
+}
+
+function presOpenSaved(index){
+  const deck = presState.saved[index];
+  if(!deck) return;
+  presState.title = deck.title || 'Untitled deck';
+  presState.subtitle = deck.subtitle || '';
+  presState.slides = (deck.slides || []).map(presNormalizeSlide);
+  presState.index = 0;
+  presState.provider = deck.provider || '';
+  presSaveCurrent();
+  presRender();
+  presStatus('Opened “' + presState.title + '”.');
+}
+
+function presDeleteSaved(index){
+  presState.saved.splice(index, 1);
+  presSaveSaved();
+  presRenderSaved();
+  toast('Saved deck removed');
+}
+
+function presNew(){
+  if(presState.slides.length > 1 && typeof window.confirm === 'function' && !window.confirm('Start a new deck? The current deck is autosaved.')) return;
+  const blank = presBlankDeck();
+  presState.title = blank.title;
+  presState.subtitle = blank.subtitle;
+  presState.slides = blank.slides.map(presNormalizeSlide);
+  presState.index = 0;
+  presState.provider = '';
+  presSaveCurrent();
+  presRender();
+  presStatus('New deck.');
+}
+
+/* ─────────────────── STUDY ROADMAPS ─────────────────── */
+let rmState = {title: 'Untitled roadmap', level: 'standard', days: [], saved: [], provider: ''};
+
+function rmBlankDay(label){
+  return {date: '', label: label || 'Day', focus: [], tasks: [], minutes: 120, done: false};
+}
+
+function rmNormalizeDay(day){
+  const focus = Array.isArray(day && day.focus) ? day.focus : [];
+  const tasks = Array.isArray(day && day.tasks) ? day.tasks : [];
+  return {
+    date: String((day && day.date) || '').slice(0, 10),
+    label: String((day && day.label) || (day && day.date) || 'Day'),
+    focus: focus.map(value => String(value == null ? '' : value)).filter(value => value.length).slice(0, 6),
+    tasks: tasks.map(value => String(value == null ? '' : value)).filter(value => value.length).slice(0, 10),
+    minutes: Math.max(15, Math.min(720, Number(day && day.minutes) || 120)),
+    done: !!(day && day.done)
+  };
+}
+
+function rmLoad(){
+  const current = readJSON('qf3_roadmap_current', null);
+  if(current && Array.isArray(current.days) && current.days.length){
+    rmState.title = String(current.title || 'Untitled roadmap');
+    rmState.level = String(current.level || 'standard');
+    rmState.days = current.days.map(rmNormalizeDay);
+    rmState.provider = String(current.provider || '');
+  }else{
+    rmState.title = 'Untitled roadmap';
+    rmState.level = 'standard';
+    rmState.days = [];
+    rmState.provider = '';
+  }
+  rmState.saved = rmLoadSaved();
+  rmRender();
+  rmRenderSaved();
+}
+
+function rmLoadSaved(){
+  const rows = readJSON('qf3_roadmaps', []);
+  return Array.isArray(rows) ? rows.filter(row => row && Array.isArray(row.days)) : [];
+}
+
+function rmSaveSaved(){
+  storeJSON('qf3_roadmaps', rmState.saved.slice(0, 12));
+}
+
+function rmSaveCurrent(){
+  storeJSON('qf3_roadmap_current', {
+    title: rmState.title,
+    level: rmState.level,
+    days: rmState.days,
+    provider: rmState.provider,
+    updatedAt: Date.now()
+  });
+}
+
+function rmStatus(message, isError){
+  const el = document.getElementById('rm-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function rmProgress(){
+  if(!rmState.days.length) return 0;
+  const done = rmState.days.filter(day => day.done).length;
+  return Math.round(done / rmState.days.length * 100);
+}
+
+function rmRender(){
+  const box = document.getElementById('rm-days');
+  const fill = document.getElementById('rm-progress-fill');
+  const stats = document.getElementById('rm-stats');
+  const progress = rmProgress();
+  if(fill) fill.style.width = progress + '%';
+  const totalMinutes = rmState.days.reduce((sum, day) => sum + (day.done ? 0 : day.minutes), 0);
+  if(stats){
+    stats.innerHTML = rmState.days.length
+      ? `<span><b>${rmState.days.length}</b> days</span>
+         <span><b>${progress}%</b> done</span>
+         <span><b>${Math.round(totalMinutes / 60 * 10) / 10}h</b> left</span>
+         <span>${esc(rmState.title)}</span>`
+      : '<span>No plan yet. Build one from your topics.</span>';
+  }
+  if(!box) return;
+  if(!rmState.days.length){
+    box.innerHTML = '<div class="rm-empty">Add a topic, a deadline, and your notes, then build the plan.</div>';
+    return;
+  }
+  box.innerHTML = rmState.days.map((day, dayIndex) => {
+    const tasks = day.tasks.map((task, taskIndex) => `
+      <label>
+        <input type="checkbox" ${day.done ? 'checked' : ''} onchange="rmToggleTask(${dayIndex},${taskIndex},this.checked)"/>
+        <span>${esc(task)}</span>
+      </label>`).join('');
+    return `<article class="rm-day ${day.done ? 'done' : ''}">
+      <div class="rm-day-head">
+        <span class="rm-day-date">${esc(day.date || 'day ' + (dayIndex + 1))}</span>
+        <span class="rm-day-label">${esc(day.label)}</span>
+        <span class="rm-day-minutes">${day.minutes} min</span>
+      </div>
+      <div class="rm-day-focus">${esc((day.focus.length ? day.focus : [day.label || 'Study']).join(' · '))}</div>
+      <ul class="rm-day-tasks">${tasks}</ul>
+    </article>`;
+  }).join('');
+}
+
+function rmToggleTask(dayIndex, taskIndex, checked){
+  const day = rmState.days[dayIndex];
+  if(!day) return;
+  day.__tasks = day.__tasks || {};
+  day.__tasks[taskIndex] = checked;
+  const allChecked = day.tasks.every((_, index) => day.__tasks[index]);
+  const anyChecked = day.tasks.some((_, index) => day.__tasks[index]);
+  day.done = allChecked ? true : (anyChecked ? day.done : false);
+  if(checked) day.done = allChecked;
+  if(!checked) day.done = false;
+  rmSaveCurrent();
+  rmRender();
+  if(day.done) toast('Day complete — nice work');
+}
+
+function rmMarkDay(dayIndex, done){
+  const day = rmState.days[dayIndex];
+  if(!day) return;
+  day.done = !!done;
+  if(done) day.__tasks = day.tasks.reduce((acc, _, index) => { acc[index] = true; return acc; }, {});
+  rmSaveCurrent();
+  rmRender();
+}
+
+function rmMasterySummary(){
+  const attempts = readJSON('qf3_attempts', []);
+  const aware = Array.isArray(attempts) ? attempts : [];
+  const weak = [];
+  const seen = new Set();
+  aware.slice().reverse().forEach(attempt => {
+    const title = String((attempt && (attempt.quizTitle || attempt.quizId)) || '').trim();
+    const percentage = Number(attempt && attempt.percentage);
+    if(!title || !Number.isFinite(percentage) || percentage >= 70) return;
+    const key = title.toLowerCase();
+    if(seen.has(key)) return;
+    seen.add(key);
+    weak.push({title, percentage});
+  });
+  return {weak: weak.slice(0, 5), total: aware.length};
+}
+
+function rmApplyMastery(){
+  const {weak, total} = rmMasterySummary();
+  if(!total){ rmStatus('No quiz attempts yet — take a quiz and this plan will adapt.', true); return; }
+  if(!weak.length){ rmStatus('Every recent quiz is at 70% or above. Strong work — keep the reviews ticking.'); return; }
+  if(!rmState.days.length){ rmStatus('Build a plan first, then I can adapt it to your weak topics.', true); return; }
+
+  const reviewIndexes = rmState.days.map((day, index) => index).filter(index => index < rmState.days.length - 1);
+  const weakTopics = weak.map(item => item.title);
+  const reviewDays = reviewIndexes.filter(index => (rmState.days[index].focus || []).join(' ').toLowerCase().includes('recall'));
+  const targets = reviewDays.length ? reviewDays : reviewIndexes.slice(-2);
+  targets.forEach((dayIndex, position) => {
+    const topic = weakTopics[position % weakTopics.length];
+    const day = rmState.days[dayIndex];
+    if(!day.focus.includes(topic)) day.focus.push(topic);
+    const task = `Review mistakes from “${topic}” (${weak[position % weak.length].percentage}%).`;
+    if(!day.tasks.includes(task)) day.tasks.push(task);
+    day.done = false;
+  });
+  rmSaveCurrent();
+  rmRender();
+  rmStatus(`Adapted ${targets.length} review day${targets.length === 1 ? '' : 's'} to your weakest quizzes.`);
+  toast('Roadmap updated from your mastery');
+}
+
+async function rmGenerate(){
+  const topic = ((document.getElementById('rm-topic') || {}).value || '').trim();
+  const text = ((document.getElementById('rm-source') || {}).value || '').trim();
+  const days = Number((document.getElementById('rm-days-count') || {}).value || 14);
+  const hours = Number((document.getElementById('rm-hours') || {}).value || 2);
+  const deadline = ((document.getElementById('rm-deadline') || {}).value || '').trim();
+  const level = (document.getElementById('rm-level') || {}).value || 'standard';
+  if(!topic && !text){ rmStatus('Add a topic or some notes first.', true); return; }
+  const button = document.getElementById('rm-generate');
+  if(button) button.disabled = true;
+  rmStatus('Building your roadmap...');
+  try{
+    const data = await postJSON('/api/tools/roadmap', {
+      topic, text, deadline, days, hours_per_day: hours, level
+    });
+    if(!data || !Array.isArray(data.days) || !data.days.length) throw new Error('The AI returned an empty plan.');
+    rmState.title = String(data.title || topic || 'Study roadmap');
+    rmState.level = String(data.level || level);
+    rmState.days = data.days.map(rmNormalizeDay);
+    rmState.provider = String(data.provider || '');
+    rmSaveCurrent();
+    rmRender();
+    rmStatus(`Plan ready: ${rmState.days.length} days · ${rmState.provider || 'ai'}` + (data.note ? ' · ' + data.note : ''));
+    toast('Roadmap built');
+  }catch(err){
+    rmLocalGenerate(topic, text, days, hours, deadline, level);
+    rmStatus('AI unavailable — built a local plan. Tick days off as you go.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function rmLocalGenerate(topic, text, days, hours, deadline, level){
+  const lines = String(text || '').split('\n').map(line => line.replace(/^\s*#{1,4}\s*/, '').replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(line => line.length >= 3);
+  const sentences = String(text || '').split(/(?<=[.!?])\s+/).map(value => value.trim()).filter(value => value.length > 30);
+  const topics = [topic].concat(lines.length ? lines : sentences).filter(value => String(value || '').trim());
+  const unique = [];
+  topics.forEach(value => { if(!unique.some(existing => existing.toLowerCase() === value.toLowerCase())) unique.push(value); });
+  const totalDays = Math.max(3, Math.min(60, Math.round(days || 14)));
+  const contentDays = Math.max(1, totalDays - Math.max(1, Math.round(totalDays / 4)) - 1);
+  const minutes = Math.max(15, Math.min(720, Math.round((hours || 2) * 60)));
+  const perDay = Math.max(1, Math.min(3, Math.ceil((unique.length || 1) / contentDays)));
+  const today = new Date();
+  const plan = [];
+  let cursor = 0;
+  for(let index = 0; index < totalDays; index += 1){
+    const current = new Date(today.getTime() + index * 86400000);
+    const iso = current.toISOString().slice(0, 10);
+    const label = current.toLocaleDateString(undefined, {weekday: 'short', day: '2-digit', month: 'short'});
+    const isFinal = index === totalDays - 1;
+    const isReview = !isFinal && index >= contentDays;
+    let focus;
+    let tasks;
+    if(isFinal){
+      focus = ['Full mock test', 'Review every mistake'];
+      tasks = ['Take a timed mock paper without notes.', 'Mark it and list every lost mark.', 'Revisit the two weakest topics for 20 minutes.', 'Write a one-page summary from memory.'];
+    }else if(isReview){
+      focus = ['Active recall', 'Weak spots'];
+      tasks = ['Blurt everything you remember from the week.', 'Review flashcards and past mistakes.', 'Redo the questions you got wrong.', 'Teach one topic aloud in two minutes.'];
+    }else{
+      focus = [];
+      for(let step = 0; step < perDay; step += 1){
+        focus.push(unique[cursor % unique.length] || topic || 'Study');
+        cursor += 1;
+      }
+      tasks = [`Read and make notes on ${focus[0]}.`, `Practise 8-10 questions on ${focus[0]}.`, 'Summarise the section from memory.', 'Flag anything still unclear for tomorrow.'];
+    }
+    plan.push({date: iso, label, focus, tasks, minutes, done: false});
+  }
+  rmState.title = (topic || 'Study') + ' roadmap';
+  rmState.level = level;
+  rmState.days = plan;
+  rmState.provider = 'local';
+  rmSaveCurrent();
+  rmRender();
+}
+
+function rmExportMarkdown(){
+  const lines = [`# ${rmState.title}`, '', `${rmState.days.length} days · ${rmProgress()}% complete`, ''];
+  rmState.days.forEach((day, index) => {
+    lines.push(`## ${index + 1}. ${day.label || day.date} — ${day.minutes} min${day.done ? ' ✅' : ''}`, '');
+    if(day.focus.length) lines.push(`**Focus:** ${day.focus.join(', ')}`, '');
+    day.tasks.forEach(task => lines.push(`- [${day.done ? 'x' : ' '}] ${task}`));
+    lines.push('');
+  });
+  downloadTextFile(slugifyTitle(rmState.title, 'roadmap') + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+}
+
+function rmSaveSnapshot(){
+  const row = {
+    id: 'rm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    title: rmState.title,
+    level: rmState.level,
+    days: JSON.parse(JSON.stringify(rmState.days)),
+    provider: rmState.provider,
+    updatedAt: Date.now()
+  };
+  rmState.saved = [row, ...rmState.saved.filter(plan => plan.title !== row.title)].slice(0, 12);
+  rmSaveSaved();
+  rmSaveCurrent();
+  rmRenderSaved();
+  toast('Roadmap saved');
+}
+
+function rmRenderSaved(){
+  const box = document.getElementById('rm-saved');
+  if(!box) return;
+  box.innerHTML = rmState.saved.length
+    ? rmState.saved.map((plan, index) => `<div class="rm-saved-row">
+        <button onclick="rmOpenSaved(${index})">${esc(plan.title || 'Roadmap')}</button>
+        <button class="btn btn-ghost btn-sm" onclick="rmDeleteSaved(${index})">✕</button>
+      </div>`).join('')
+    : '<div class="rm-saved-empty">Saved plans appear here.</div>';
+}
+
+function rmOpenSaved(index){
+  const plan = rmState.saved[index];
+  if(!plan) return;
+  rmState.title = plan.title || 'Untitled roadmap';
+  rmState.level = plan.level || 'standard';
+  rmState.days = (plan.days || []).map(rmNormalizeDay);
+  rmState.provider = plan.provider || '';
+  rmSaveCurrent();
+  rmRender();
+  rmStatus('Opened “' + rmState.title + '”.');
+}
+
+function rmDeleteSaved(index){
+  rmState.saved.splice(index, 1);
+  rmSaveSaved();
+  rmRenderSaved();
+  toast('Saved plan removed');
+}
+
+function rmNew(){
+  if(rmState.days.length && typeof window.confirm === 'function' && !window.confirm('Clear the current plan? Saved plans are kept.')) return;
+  rmState.title = 'Untitled roadmap';
+  rmState.days = [];
+  rmState.level = 'standard';
+  rmState.provider = '';
+  rmSaveCurrent();
+  rmRender();
+  rmStatus('Cleared. Build a new plan on the right.');
+}
+
+/* ─────────────────── AI POMODORO ─────────────────── */
+const POM_FOCUS_BASE = 25;
+const POM_RING = 2 * Math.PI * 98;
+let pomState = {
+  phase: 'focus', running: false, remaining: POM_FOCUS_BASE * 60, duration: POM_FOCUS_BASE * 60,
+  task: '', difficulty: 'medium', energy: 70, timer: null, focusCount: 0, log: []
+};
+
+function pomStore(){
+  storeJSON('qf3_pomodoro_settings', {
+    task: pomState.task, difficulty: pomState.difficulty, energy: pomState.energy
+  });
+  storeJSON('qf3_pomodoro_log', pomState.log.slice(0, 60));
+}
+
+function pomLoad(){
+  const settings = readJSON('qf3_pomodoro_settings', {}) || {};
+  pomState.task = String(settings.task || '');
+  pomState.difficulty = ['easy', 'medium', 'hard'].includes(settings.difficulty) ? settings.difficulty : 'medium';
+  pomState.energy = Math.max(0, Math.min(100, Number(settings.energy)));
+  if(!Number.isFinite(pomState.energy)) pomState.energy = 70;
+  const log = readJSON('qf3_pomodoro_log', []);
+  pomState.log = Array.isArray(log) ? log.filter(row => row && row.minutes) : [];
+  pomState.phase = 'focus';
+  pomState.running = false;
+  if(pomState.timer) clearInterval(pomState.timer);
+  pomState.timer = null;
+  const task = document.getElementById('pom-task');
+  const difficulty = document.getElementById('pom-difficulty');
+  const energy = document.getElementById('pom-energy');
+  if(task) task.value = pomState.task;
+  if(difficulty) difficulty.value = pomState.difficulty;
+  if(energy) energy.value = String(pomState.energy);
+  const energyVal = document.getElementById('pom-energy-val');
+  if(energyVal) energyVal.textContent = String(pomState.energy);
+  pomApplySettings(true);
+}
+
+function pomSuggestedMinutes(difficulty, energy){
+  let minutes = POM_FOCUS_BASE;
+  if(difficulty === 'easy') minutes += 7;
+  else if(difficulty === 'hard') minutes -= 5;
+  if(energy < 40) minutes -= 8;
+  else if(energy < 60) minutes -= 3;
+  else if(energy >= 85) minutes += 5;
+  return Math.max(10, Math.min(45, minutes));
+}
+
+function pomBreakMinutes(focusMinutes, focusCount){
+  if(focusCount > 0 && focusCount % 4 === 0) return 15;
+  return Math.max(3, Math.min(10, Math.round(focusMinutes / 4)));
+}
+
+function pomApplySettings(silent){
+  const suggested = pomSuggestedMinutes(pomState.difficulty, pomState.energy);
+  if(!pomState.running){
+    pomState.phase = 'focus';
+    pomState.duration = suggested * 60;
+    pomState.remaining = pomState.duration;
+  }
+  const label = document.getElementById('pom-suggest');
+  if(label){
+    label.textContent = `Suggested focus block: ${suggested} minutes at ${Math.round(pomState.energy)}% energy. ` +
+      (pomState.phase === 'break' ? 'A break is running.' : 'Start when you are ready.');
+  }
+  if(!silent) pomStore();
+  pomRender();
+}
+
+function pomEnergyInput(value){
+  pomState.energy = Math.max(0, Math.min(100, Number(value) || 0));
+  const energyVal = document.getElementById('pom-energy-val');
+  if(energyVal) energyVal.textContent = String(pomState.energy);
+  if(!pomState.running){
+    const suggested = pomSuggestedMinutes(pomState.difficulty, pomState.energy);
+    pomState.duration = suggested * 60;
+    pomState.remaining = pomState.duration;
+  }
+  pomStore();
+  pomApplySettings(true);
+}
+
+function pomRender(){
+  const time = document.getElementById('pom-time');
+  const phase = document.getElementById('pom-phase');
+  const taskLine = document.getElementById('pom-task-line');
+  const button = document.getElementById('pom-start');
+  const ring = document.getElementById('pom-ring-fg');
+  const minutes = Math.floor(pomState.remaining / 60);
+  const seconds = Math.max(0, Math.floor(pomState.remaining % 60));
+  if(time) time.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  if(phase) phase.textContent = pomState.phase === 'break' ? 'Break' : 'Focus';
+  if(taskLine) taskLine.textContent = pomState.task || 'No task yet';
+  if(button) button.textContent = pomState.running ? 'Pause' : (pomState.remaining < pomState.duration ? 'Resume' : (pomState.phase === 'break' ? 'Start break' : 'Start focus'));
+  if(ring){
+    const ratio = pomState.duration ? Math.max(0, Math.min(1, pomState.remaining / pomState.duration)) : 1;
+    ring.style.strokeDashoffset = String(POM_RING * ratio);
+    ring.classList.toggle('break', pomState.phase === 'break');
+  }
+  pomRenderStats();
+}
+
+function pomRenderStats(){
+  const stats = document.getElementById('pom-stats');
+  const today = new Date().toDateString();
+  const todays = pomState.log.filter(row => new Date(row.at).toDateString() === today);
+  const minutes = todays.reduce((sum, row) => sum + row.minutes, 0);
+  if(stats){
+    stats.innerHTML = `<span><b>${todays.length}</b> sessions today</span>
+      <span><b>${minutes}</b> minutes</span>
+      <span><b>${pomState.log.length}</b> all-time</span>`;
+  }
+  const box = document.getElementById('pom-log');
+  if(!box) return;
+  const recent = pomState.log.slice(0, 12);
+  box.innerHTML = recent.length
+    ? recent.map(row => `<div class="pom-log-row"><span>${esc(row.task || 'Focus session')}</span><span class="pom-log-min">${row.minutes}m</span></div>`).join('')
+    : '<div class="pom-log-empty">No sessions yet. Start your first focus block.</div>';
+}
+
+function pomToggle(){
+  if(pomState.running){
+    pomPause();
+  }else{
+    pomStart();
+  }
+}
+
+function pomStart(){
+  pomState.running = true;
+  if(pomState.timer) clearInterval(pomState.timer);
+  pomState.timer = setInterval(pomTick, 1000);
+  pomRender();
+}
+
+function pomPause(){
+  pomState.running = false;
+  if(pomState.timer) clearInterval(pomState.timer);
+  pomState.timer = null;
+  pomRender();
+  pomStore();
+}
+
+function pomTick(){
+  if(!pomState.running) return;
+  pomState.remaining = Math.max(0, pomState.remaining - 1);
+  if(pomState.remaining <= 0){
+    pomFinish();
+    return;
+  }
+  pomRender();
+}
+
+function pomFinish(){
+  const finishedPhase = pomState.phase;
+  const minutes = Math.max(1, Math.round(pomState.duration / 60));
+  if(finishedPhase === 'focus'){
+    pomState.focusCount += 1;
+    pomState.log.unshift({
+      task: pomState.task || 'Focus session',
+      minutes,
+      at: Date.now(),
+      difficulty: pomState.difficulty,
+      energy: pomState.energy
+    });
+    pomState.log = pomState.log.slice(0, 60);
+    const breakMinutes = pomBreakMinutes(minutes, pomState.focusCount);
+    pomState.phase = 'break';
+    pomState.duration = breakMinutes * 60;
+    pomState.remaining = pomState.duration;
+    pomStore();
+    toast(`Focus done — take a ${breakMinutes}-minute break`);
+  }else{
+    const next = pomSuggestedMinutes(pomState.difficulty, pomState.energy);
+    pomState.phase = 'focus';
+    pomState.duration = next * 60;
+    pomState.remaining = pomState.duration;
+    toast('Break over — back to focus');
+  }
+  pomState.running = false;
+  if(pomState.timer) clearInterval(pomState.timer);
+  pomState.timer = null;
+  pomRender();
+  pomStore();
+}
+
+function pomSkip(){
+  pomFinish();
+}
+
+function pomReset(){
+  pomPause();
+  pomState.phase = 'focus';
+  const suggested = pomSuggestedMinutes(pomState.difficulty, pomState.energy);
+  pomState.duration = suggested * 60;
+  pomState.remaining = pomState.duration;
+  pomRender();
+  pomStore();
+}
+
+function pomSaveSettings(){
+  const task = document.getElementById('pom-task');
+  const difficulty = document.getElementById('pom-difficulty');
+  if(task) pomState.task = task.value.trim();
+  if(difficulty) pomState.difficulty = difficulty.value;
+  pomStore();
+  pomRender();
+}
+
+async function pomCoach(){
+  const text = document.getElementById('pom-coach-text');
+  const today = new Date().toDateString();
+  const todays = pomState.log.filter(row => new Date(row.at).toDateString() === today);
+  const minutes = todays.reduce((sum, row) => sum + row.minutes, 0);
+  const summary = `Task: ${pomState.task || 'general study'}. Difficulty: ${pomState.difficulty}. Energy: ${pomState.energy}%. ` +
+    `Today: ${todays.length} focus sessions, ${minutes} minutes.`;
+  if(text) text.textContent = 'Thinking...';
+  try{
+    const data = await postJSON('/api/ai/text', {
+      prompt: `Give me a short, practical focus plan for the next hour.\n\nCONTEXT: ${summary}\n\nReturn 3 short bullets: what to do first, when to break, and how to keep momentum. No preamble.`,
+      system: 'You are a calm study coach. Be concrete and brief. Do not invent facts.',
+      temperature: 0.5,
+      max_tokens: 500
+    });
+    if(text) text.textContent = String(data.text || '').trim() || 'Keep the next block short and specific.';
+  }catch(err){
+    const tip = minutes === 0
+      ? 'Start with one 10-minute block on the smallest next action. Momentum beats planning.'
+      : minutes < 50
+        ? 'You have done some focus work. Take a 5-minute break away from the screen, then do one more block.'
+        : 'Strong session. Switch to active recall — close your notes and write what you remember.';
+    if(text) text.textContent = tip;
+  }
+}
+
+/* ─────────────────── SPEED READER ─────────────────── */
+const READER_STOPWORDS = new Set(['the','a','an','and','or','but','of','to','in','on','at','for','with','is','are','was','were','be','been','being','it','its','this','that','these','those','as','by','from','into','than','then','so','such','can','could','should','would','may','might','will','not','no','if','when','while','which','who','whom','what','how','why','there','their','they','them','he','she','his','her','him','we','our','you','your','i','my','me']);
+let readerState = {
+  words: [], chunks: [], index: 0, playing: false, timer: null,
+  wpm: 300, chunk: 1, startedAt: 0, elapsedMs: 0, finished: false,
+  questions: [], answers: {}, graded: false, saved: [],
+  stats: {sessions: 0, bestWpm: 0, lastWpm: 0, lastComprehension: 0, wordsRead: 0}
+};
+
+function readerLoad(){
+  const settings = readJSON('qf3_speed_settings', {}) || {};
+  readerState.wpm = Math.max(120, Math.min(1000, Number(settings.wpm) || 300));
+  readerState.chunk = Math.max(1, Math.min(5, Number(settings.chunk) || 1));
+  const stats = readJSON('qf3_speed_stats', null);
+  if(stats && typeof stats === 'object'){
+    readerState.stats = {
+      sessions: Number(stats.sessions) || 0,
+      bestWpm: Number(stats.bestWpm) || 0,
+      lastWpm: Number(stats.lastWpm) || 0,
+      lastComprehension: Number(stats.lastComprehension) || 0,
+      wordsRead: Number(stats.wordsRead) || 0
+    };
+  }
+  readerState.saved = readerLoadSaved();
+  readerState.words = [];
+  readerState.chunks = [];
+  readerState.index = 0;
+  readerState.playing = false;
+  readerState.questions = [];
+  readerState.answers = {};
+  readerState.graded = false;
+  if(readerState.timer) clearInterval(readerState.timer);
+  readerState.timer = null;
+  const wpm = document.getElementById('sr-wpm');
+  const chunk = document.getElementById('sr-chunk-size');
+  if(wpm) wpm.value = String(readerState.wpm);
+  if(chunk) chunk.value = String(readerState.chunk);
+  readerRender();
+  readerRenderCheck();
+  readerRenderSaved();
+  readerRenderStats();
+}
+
+function readerLoadSaved(){
+  const rows = readJSON('qf3_speed_texts', []);
+  return Array.isArray(rows) ? rows.filter(row => row && row.text) : [];
+}
+
+function readerSaveSaved(){
+  storeJSON('qf3_speed_texts', readerState.saved.slice(0, 12));
+}
+
+function readerSaveStats(){
+  storeJSON('qf3_speed_stats', readerState.stats);
+}
+
+function readerSaveSettings(){
+  const wpm = document.getElementById('sr-wpm');
+  const chunk = document.getElementById('sr-chunk-size');
+  if(wpm) readerState.wpm = Math.max(120, Math.min(1000, Number(wpm.value) || 300));
+  if(chunk) readerState.chunk = Math.max(1, Math.min(5, Number(chunk.value) || 1));
+  storeJSON('qf3_speed_settings', {wpm: readerState.wpm, chunk: readerState.chunk});
+  readerBuildChunks();
+  readerRender();
+}
+
+function readerTokenize(text){
+  return String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(word => word.length);
+}
+
+function readerBuildChunks(){
+  const size = Math.max(1, readerState.chunk);
+  const chunks = [];
+  for(let index = 0; index < readerState.words.length; index += size){
+    chunks.push(readerState.words.slice(index, index + size).join(' '));
+  }
+  readerState.chunks = chunks;
+}
+
+function readerInterval(){
+  const perMinute = Math.max(120, readerState.wpm);
+  return Math.max(40, Math.round(60000 * readerState.chunk / perMinute));
+}
+
+function readerTextChanged(){
+  const input = document.getElementById('sr-text');
+  readerState.words = readerTokenize(input ? input.value : '');
+  readerBuildChunks();
+  readerState.index = 0;
+  readerState.playing = false;
+  readerState.finished = false;
+  readerState.questions = [];
+  readerState.answers = {};
+  readerState.graded = false;
+  if(readerState.timer) clearInterval(readerState.timer);
+  readerState.timer = null;
+  readerRender();
+  readerRenderCheck();
+}
+
+function readerRender(){
+  const chunkEl = document.getElementById('sr-chunk');
+  const counter = document.getElementById('sr-counter');
+  const fill = document.getElementById('sr-progress-fill');
+  const play = document.getElementById('sr-play');
+  const total = readerState.chunks.length;
+  if(chunkEl){
+    if(!total){
+      chunkEl.textContent = 'Paste some text to begin';
+      chunkEl.classList.remove('focus-word');
+    }else if(readerState.index >= total){
+      chunkEl.textContent = 'Finished';
+      chunkEl.classList.remove('focus-word');
+    }else{
+      chunkEl.textContent = readerState.chunks[readerState.index];
+      chunkEl.classList.add('focus-word');
+    }
+  }
+  if(counter) counter.textContent = `${Math.min(readerState.index + (total ? 1 : 0), total)} / ${total}`;
+  if(fill) fill.style.width = (total ? Math.round(readerState.index / total * 100) : 0) + '%';
+  if(play) play.textContent = readerState.playing ? 'Pause' : (readerState.index > 0 && readerState.index < total ? 'Resume' : 'Start reading');
+}
+
+function readerRenderStats(){
+  const box = document.getElementById('sr-stats');
+  if(!box) return;
+  const stats = readerState.stats;
+  box.innerHTML = `<span><b>${stats.sessions}</b> sessions</span>
+    <span>best <b>${stats.bestWpm || '—'}</b> wpm</span>
+    <span>last <b>${stats.lastWpm || '—'}</b> wpm</span>
+    <span>comprehension <b>${stats.lastComprehension ? stats.lastComprehension + '%' : '—'}</b></span>`;
+}
+
+function readerRenderSaved(){
+  const box = document.getElementById('sr-saved');
+  if(!box) return;
+  box.innerHTML = readerState.saved.length
+    ? readerState.saved.map((item, index) => `<div class="sr-saved-row">
+        <button onclick="readerOpenSaved(${index})">${esc(item.title || 'Text')}</button>
+        <button class="btn btn-ghost btn-sm" onclick="readerDeleteSaved(${index})">✕</button>
+      </div>`).join('')
+    : '<div class="sr-saved-empty">Saved texts appear here.</div>';
+}
+
+function readerToggle(){
+  if(!readerState.chunks.length){
+    const input = document.getElementById('sr-text');
+    readerState.words = readerTokenize(input ? input.value : '');
+    readerBuildChunks();
+    if(!readerState.chunks.length){ readerStatus('Paste some text first.', true); return; }
+  }
+  if(readerState.playing){
+    readerPause();
+    return;
+  }
+  if(readerState.index >= readerState.chunks.length) readerState.index = 0;
+  readerState.playing = true;
+  readerState.finished = false;
+  readerState.startedAt = Date.now();
+  readerState.elapsedMs = 0;
+  if(readerState.timer) clearInterval(readerState.timer);
+  readerState.timer = setInterval(readerTick, readerInterval());
+  readerStatus(`Reading at ${readerState.wpm} wpm.`);
+  readerRender();
+}
+
+function readerPause(){
+  readerState.playing = false;
+  if(readerState.startedAt){
+    readerState.elapsedMs += Date.now() - readerState.startedAt;
+    readerState.startedAt = 0;
+  }
+  if(readerState.timer) clearInterval(readerState.timer);
+  readerState.timer = null;
+  readerRender();
+}
+
+function readerTick(){
+  if(!readerState.playing) return;
+  readerState.index += 1;
+  if(readerState.index >= readerState.chunks.length){
+    readerState.index = readerState.chunks.length;
+    readerFinish();
+    return;
+  }
+  readerRender();
+}
+
+function readerFinish(){
+  readerPause();
+  readerState.finished = true;
+  const total = readerState.chunks.length;
+  const wordsRead = Math.min(readerState.words.length, total * readerState.chunk);
+  const minutes = Math.max(0.05, readerState.elapsedMs / 60000);
+  const actual = Math.round(wordsRead / minutes) || readerState.wpm;
+  readerState.stats.sessions += 1;
+  readerState.stats.wordsRead += wordsRead;
+  readerState.stats.lastWpm = actual;
+  readerState.stats.bestWpm = Math.max(readerState.stats.bestWpm, actual);
+  readerSaveStats();
+  readerRender();
+  readerRenderStats();
+  readerStatus(`Finished ${wordsRead} words at about ${actual} wpm. Run the comprehension check.`);
+}
+
+function readerStep(delta){
+  const total = readerState.chunks.length;
+  if(!total) return;
+  readerPause();
+  readerState.index = Math.max(0, Math.min(total, readerState.index + delta));
+  readerRender();
+}
+
+function readerRestart(){
+  readerPause();
+  readerState.index = 0;
+  readerState.finished = false;
+  readerRender();
+  readerStatus('Back to the start.');
+}
+
+function readerStatus(message, isError){
+  const el = document.getElementById('sr-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function readerLoadSample(){
+  const input = document.getElementById('sr-text');
+  if(input){
+    input.value = 'Photosynthesis is the process plants use to convert light energy into chemical energy. ' +
+      'Chlorophyll in the chloroplast absorbs red and blue light most strongly, which is why leaves look green. ' +
+      'The light-dependent reactions split water molecules and release oxygen as a by-product. ' +
+      'The Calvin cycle then fixes carbon dioxide into glucose using the energy captured earlier. ' +
+      'Almost every food chain on Earth depends on this single set of reactions.';
+  }
+  readerTextChanged();
+}
+
+function readerOpenFile(input){
+  const file = input && input.files && input.files[0];
+  if(!file) return;
+  if(typeof file.text !== 'function'){ readerStatus('Could not read that file in this browser.', true); return; }
+  file.text().then(text => {
+    const box = document.getElementById('sr-text');
+    if(box) box.value = text.slice(0, 200000);
+    readerTextChanged();
+    readerStatus(`Loaded ${file.name}.`);
+  }).catch(err => readerStatus(err.message || 'Could not read that file.', true));
+  try{ input.value = ''; }catch{}
+}
+
+function readerUseCurrentNote(){
+  const notes = readJSON('qf3_notes', []);
+  const last = localStorage.getItem('qf3_notes_last') || '';
+  const note = Array.isArray(notes) ? (notes.find(row => row && row.id === last) || notes[0]) : null;
+  if(!note || !String(note.content || '').trim()){ readerStatus('No saved note found. Write one in Notes first.', true); return; }
+  const box = document.getElementById('sr-text');
+  if(box) box.value = String(note.content);
+  readerTextChanged();
+  readerStatus('Loaded your latest note.');
+}
+
+function readerSaveText(){
+  const input = document.getElementById('sr-text');
+  const text = input ? input.value.trim() : '';
+  if(!text){ readerStatus('Nothing to save yet.', true); return; }
+  const title = (text.split(/\s+/).slice(0, 6).join(' ') || 'Text').slice(0, 60);
+  const row = {id: 'sr_' + Date.now().toString(36), title, text, updatedAt: Date.now()};
+  readerState.saved = [row, ...readerState.saved.filter(item => item.title !== title)].slice(0, 12);
+  readerSaveSaved();
+  readerRenderSaved();
+  toast('Text saved');
+}
+
+function readerOpenSaved(index){
+  const item = readerState.saved[index];
+  if(!item) return;
+  const box = document.getElementById('sr-text');
+  if(box) box.value = item.text;
+  readerTextChanged();
+  readerStatus('Opened “' + item.title + '”.');
+}
+
+function readerDeleteSaved(index){
+  readerState.saved.splice(index, 1);
+  readerSaveSaved();
+  readerRenderSaved();
+  toast('Saved text removed');
+}
+
+function readerContentWords(text){
+  return Array.from(new Set(
+    String(text || '').toLowerCase().match(/[a-z][a-z'-]{4,}/g) || []
+  )).filter(word => !READER_STOPWORDS.has(word));
+}
+
+function readerBuildCheck(){
+  const input = document.getElementById('sr-text');
+  const text = input ? input.value : '';
+  const sentences = String(text || '').split(/(?<=[.!?])\s+/).map(value => value.trim());
+  const pool = readerContentWords(text);
+  const questions = [];
+  sentences.forEach(sentence => {
+    if(questions.length >= 3) return;
+    const words = sentence.match(/[A-Za-z][A-Za-z'-]{4,}/g) || [];
+    const answer = words
+      .filter(word => !READER_STOPWORDS.has(word.toLowerCase()))
+      .sort((a, b) => b.length - a.length)[0];
+    if(!answer) return;
+    const lower = answer.toLowerCase();
+    const distractors = pool.filter(word => word !== lower && Math.abs(word.length - lower.length) <= 4).slice(0, 2);
+    while(distractors.length < 2 && pool.length > distractors.length + 1){
+      const candidate = pool[distractors.length + 1];
+      if(candidate && candidate !== lower && !distractors.includes(candidate)) distractors.push(candidate);
+      else break;
+    }
+    if(distractors.length < 2) return;
+    const options = [lower, ...distractors].slice(0, 3);
+    for(let index = options.length - 1; index > 0; index -= 1){
+      const swap = (answer.length + index) % (index + 1);
+      [options[index], options[swap]] = [options[swap], options[index]];
+    }
+    questions.push({
+      prompt: sentence.replace(new RegExp('\\b' + answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'), '_____'),
+      options,
+      answer: lower
+    });
+  });
+  readerState.questions = questions;
+  readerState.answers = {};
+  readerState.graded = false;
+  readerRenderCheck();
+  if(!questions.length) readerStatus('Add a longer paragraph so the check can build questions.', true);
+}
+
+function readerRenderCheck(){
+  const box = document.getElementById('sr-check-body');
+  if(!box) return;
+  if(!readerState.questions.length){
+    box.innerHTML = 'Read some text, then run the check to prove what stuck.';
+    return;
+  }
+  box.innerHTML = readerState.questions.map((question, questionIndex) => `
+    <div class="sr-q">
+      <div>${questionIndex + 1}. ${esc(question.prompt)}</div>
+      <div class="sr-q-options">
+        ${question.options.map((option, optionIndex) => `
+          <label>
+            <input type="radio" name="sr-q-${questionIndex}" value="${esc(option)}"
+              ${readerState.answers[questionIndex] === option ? 'checked' : ''}
+              onchange="readerSetAnswer(${questionIndex},'${esc(option)}')"/>
+            <span>${esc(option)}</span>
+          </label>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+function readerSetAnswer(questionIndex, value){
+  readerState.answers[questionIndex] = value;
+}
+
+function readerGradeCheck(){
+  if(!readerState.questions.length){ readerStatus('Build the check first.', true); return; }
+  let correct = 0;
+  readerState.questions.forEach((question, index) => {
+    if(readerState.answers[index] === question.answer) correct += 1;
+  });
+  const percent = Math.round(correct / readerState.questions.length * 100);
+  readerState.graded = true;
+  readerState.stats.lastComprehension = percent;
+  readerSaveStats();
+  readerRenderStats();
+  const box = document.getElementById('sr-check-body');
+  if(box){
+    box.innerHTML = readerState.questions.map((question, index) => {
+      const chosen = readerState.answers[index];
+      const ok = chosen === question.answer;
+      return `<div class="sr-q">
+        <div>${index + 1}. ${esc(question.prompt)} — <b style="color:${ok ? '#7eda96' : '#ff9999'}">${ok ? 'correct' : 'answer: ' + esc(question.answer)}</b></div>
+      </div>`;
+    }).join('') + `<div class="sr-q"><b>${percent}% comprehension</b> (${correct}/${readerState.questions.length})</div>`;
+  }
+  readerStatus(`Comprehension: ${percent}%. Saved to your stats.`);
+}
+
+
+/* ─────────────────── KEYBOARD SHORTCUTS ─────────────────── */
+if(typeof document !== 'undefined' && document.addEventListener){
+  document.addEventListener('keydown', function(event){
+    const tag = (event.target && event.target.tagName) ? String(event.target.tagName).toLowerCase() : '';
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if(presState.presenting){
+      if(event.key === 'Escape') presExitPresent();
+      else if(event.key === 'ArrowRight' || event.key === ' ') presStep(1);
+      else if(event.key === 'ArrowLeft') presStep(-1);
+      else if(event.key === 'Home') presSelect(0);
+      else if(event.key === 'End') presSelect(presState.slides.length - 1);
+      else return;
+      if(event.preventDefault) event.preventDefault();
+      return;
+    }
+    if(typing) return;
+    if(activeView === 'speed-read' && (event.key === ' ' || event.key === 'ArrowRight' || event.key === 'ArrowLeft')){
+      if(event.key === ' ') readerToggle();
+      else readerStep(event.key === 'ArrowRight' ? 1 : -1);
+      if(event.preventDefault) event.preventDefault();
+    }
+  });
+}
 
 /* ═══════════════════════════════════════════════════════
    BOOT
