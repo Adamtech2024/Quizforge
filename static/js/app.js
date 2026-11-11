@@ -44,10 +44,15 @@ function normalizeQuestion(raw){
   const rawType=(raw.type||'').toLowerCase();
   const isTF=rawType==='tf'||((raw.options||[]).length===2&&['true','false'].includes(String((raw.options||[])[0]||'').toLowerCase()));
   const type=isTF?'tf':(['mcq','fill','multiselect'].includes(rawType)?rawType:'mcq');
+  const rawCorrect=raw.correct;
+  let correct;
+  if(type==='multiselect') correct=String(rawCorrect||'0');
+  else if(type==='fill'&&typeof rawCorrect==='string'&&rawCorrect.trim()&&!/^\d+$/.test(rawCorrect.trim())) correct=rawCorrect.trim();
+  else correct=Number.isInteger(rawCorrect)?rawCorrect:(parseInt(rawCorrect||0,10)||0);
   return {
     q:String(raw.q||raw.question||raw.text||'').trim(),
     options:Array.isArray(raw.options)?raw.options.map(v=>String(v||'')):[],
-    correct:type==='multiselect'?String(raw.correct||'0'):(Number.isInteger(raw.correct)?raw.correct:parseInt(raw.correct||0,10)||0),
+    correct:correct,
     explanation:String(raw.explanation||''),
     type:type,
     image:String(raw.image||'')
@@ -218,6 +223,11 @@ function nav(view,skipHash){
   else if(view==='tools')renderTools();
   else if(view==='lab')loadStudyLab();
   else if(view==='calc')initCalc();
+  else if(view==='exam')initExam();
+  else if(view==='arcade')loadArcade();
+  else if(view==='speed')initSpeed();
+  else if(view==='memory')initMemory();
+  else if(view==='train')loadTrain();
   else if(view==='settings')loadSettings();
   else if(view==='create'&&!editingId)resetCreate();
   else if(view==='admin')loadAdminPanel();
@@ -902,9 +912,11 @@ function answerFill(){
   playState.answered=true;
   const q=playState.questions[playState.current];
   const input=document.getElementById('fill-input').value.trim();
-  const correct=q.options&&q.options.some(opt=>opt.trim().toLowerCase()===input.toLowerCase());
+  const accepted=acceptedFillAnswers(q);
+  const correct=answersMatch(accepted, input);
   const optsEl=document.getElementById('opts-list');
-  optsEl.innerHTML='<div style="padding:14px;border-radius:var(--rs);background:'+(correct?'rgba(76,175,80,.12)':'rgba(244,67,54,.12)')+';text-align:center;font-size:15px;font-weight:600">'+(correct?'✅ Correct!':'❌ Incorrect')+'<br><span style="font-weight:400;font-size:13.5px;color:var(--muted)">Correct answer: '+esc(q.options?.[0]||'')+'</span></div>';
+  const canonical=(q.options&&q.options[0])||(typeof q.correct==='string'?q.correct:'');
+  optsEl.innerHTML='<div style="padding:14px;border-radius:var(--rs);background:'+(correct?'rgba(76,175,80,.12)':'rgba(244,67,54,.12)')+';text-align:center;font-size:15px;font-weight:600">'+(correct?'✅ Correct!':'❌ Incorrect')+'<br><span style="font-weight:400;font-size:13.5px;color:var(--muted)">Correct answer: '+esc(canonical)+'</span></div>';
   if(correct){playState.score++;playState.streak++;if(playState.mode==='practice')playState.mastered.add(playState.current)}
   else{playState.streak=0;if(playState.mode==='practice')playState.wrong.push(playState.current)}
   if(playState.mode==='adaptive'){
@@ -1629,55 +1641,6 @@ async function bootstrapSession(){
 /* ═══════════════════════════════════════════════════════
    INIT
 ═══════════════════════════════════════════════════════ */
-(function(){
-  const theme=DB.get('theme')||'dark';
-  if(theme==='light')document.documentElement.setAttribute('data-theme','light');
-  updateNav();enhanceCreateControls();addQ();
-  selectProvider('openrouter');
-  loadOAuthProviders();
-  selDD('diff','Mixed');
-  selCount(10);
-  const oauthError=new URLSearchParams(location.search).get('oauth_error');
-  if(oauthError){
-    toast('⚠️ '+oauthError,'warn');
-    const clean=new URL(location.href);clean.searchParams.delete('oauth_error');
-    history.replaceState({},'',clean.pathname+(clean.search||''));
-  }
-  // Path routing
-  var pth = location.pathname.replace(/\/+$/,'') || '/';
-  if(pth==='/login'){ openModal('modal-login'); }
-  if(pth.startsWith('/quiz/')){ /* handled after data loads */ }
-  else if(pth==='/'||pth==='/login'){ animateStats(); }
-  else if(pth==='/tools'){ nav('tools', true); }
-  else if(pth.startsWith('/tools/')){ openTool(decodeURIComponent(pth.slice(7)), true); }
-  else {
-    var viewName = pth.slice(1);
-    if(document.getElementById('view-'+viewName)) nav(viewName, true);
-    else animateStats();
-  }
-  window.addEventListener('popstate', function(){
-    var p2 = location.pathname.replace(/\/+$/,'') || '/';
-    if(p2.startsWith('/quiz/')){ loadExploreAndOpenSharedQuiz(); return; }
-    if(p2==='/tools'){ nav('tools', true); return; }
-    if(p2.startsWith('/tools/')){ openTool(decodeURIComponent(p2.slice(7)), true); return; }
-    var v2 = p2==='/'?'home':p2.slice(1);
-    if(document.getElementById('view-'+v2)) nav(v2, true);
-  });
-  if(currentUser&&currentUser.username){
-    fetch('/api/users/'+encodeURIComponent(currentUser.username)).then(r=>r.ok?r.json():null).then(data=>{
-      if(data&&data.storage){
-        currentUser = {...currentUser, isAdmin: data.user&&data.user.isAdmin};
-        mergeCloudData(data.storage);
-        updateNav();
-        if(activeView==='dashboard')loadDashboard();
-      }
-    }).catch(()=>{});
-  }
-  loadExploreAndOpenSharedQuiz();
-  bootstrapSession();
-  const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
-  if(resetToken)showResetForm();
-})();
 
 /* ═══════════════════════════════════════════════════════
    TEXT-TO-SPEECH (Browser Web Speech API)
@@ -1826,7 +1789,7 @@ function renderFlashcard(){
   document.getElementById("fc-type").textContent = (card.type || "mcq").toUpperCase();
 
   const correctIdx = typeof card.correct === "number" ? card.correct : (parseInt(card.correct, 10) || 0);
-  const correctAns = (card.options || [])[correctIdx] || ((card.options || [])[0] || "");
+  const correctAns = questionAnswerText(card);
   document.getElementById("fc-answer").textContent = correctAns;
   document.getElementById("fc-explanation").textContent = card.explanation || "No additional explanation provided.";
 
@@ -2202,7 +2165,7 @@ function calcPress(token){
     return;
   }
 
-  const startsFresh = expr === '0' && /^[0-9.]$/.test(token);
+  const startsFresh = expr === '0' && (/^[0-9.]$/.test(token) || /^[A-Za-z]/.test(token) || token === '(');
   calcState.expr = startsFresh ? token : expr + token;
   calcUpdateDisplay();
   calcPreview();
@@ -2524,42 +2487,169 @@ function initCalc(){
 }
 
 /* ═══════════════════════════════════════════════════════
+   ANSWER NORMALIZATION (fill-in-the-blank)
+═══════════════════════════════════════════════════════ */
+function normalizeAnswerText(value){
+  return String(value == null ? '' : value)
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.,;:!?]+|[\s.,;:!?]+$/g, '')
+    .trim();
+}
+
+function answerIsNumeric(value){
+  return value !== '' && /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(String(value).trim());
+}
+
+function answersMatch(accepted, value){
+  const answer = normalizeAnswerText(value);
+  if(!answer) return false;
+  const list = Array.isArray(accepted) ? accepted : [accepted];
+  return list.some(candidate => {
+    const normalized = normalizeAnswerText(candidate);
+    if(!normalized) return false;
+    if(normalized === answer) return true;
+    if(answerIsNumeric(normalized) && answerIsNumeric(answer)){
+      return Math.abs(Number(normalized) - Number(answer)) < 1e-9;
+    }
+    return false;
+  });
+}
+
+function acceptedFillAnswers(q){
+  const raw = [];
+  if(Array.isArray(q.options)) raw.push(...q.options);
+  if(Array.isArray(q.correct)) raw.push(...q.correct);
+  else if(typeof q.correct === 'string') raw.push(q.correct);
+  else if(typeof q.correct === 'number' && q.options && q.options[q.correct] != null) raw.push(q.options[q.correct]);
+  return raw
+    .flatMap(value => String(value == null ? '' : value).split(/[|;]/))
+    .map(value => value.trim())
+    .filter(Boolean);
+}
+
+function questionAnswerText(q){
+  if(!q) return '';
+  if(q.type === 'fill') return (q.options || [])[0] || (typeof q.correct === 'string' ? q.correct : '');
+  if(q.type === 'multiselect') return examCorrectSet(q).map(idx => (q.options || [])[idx]).filter(Boolean).join('; ');
+  const idx = typeof q.correct === 'number' ? q.correct : (parseInt(q.correct, 10) || 0);
+  return (q.options || [])[idx] || (q.options || [])[0] || (typeof q.correct === 'string' ? q.correct : '');
+}
+
+/* ═══════════════════════════════════════════════════════
    ACADEMIC EXAM PAPER MODE
 ═══════════════════════════════════════════════════════ */
-let examState = { questions: [], answers: {}, timer: null, elapsed: 0, submitted: false };
+const EXAM_DRAFT_PREFIX = 'qf3_exam_';
+let examState = { quizId: '', questions: [], answers: {}, timer: null, allowed: 0, remaining: 0, submitted: false, candidate: { name: '', number: '' }, lastSave: 0 };
 
-function startExam(){
+function examDraftKey(quizId){ return EXAM_DRAFT_PREFIX + quizId; }
+
+function examDraftLoad(quizId){
+  try{ return JSON.parse(localStorage.getItem(examDraftKey(quizId))) || null; }
+  catch{ return null; }
+}
+
+function examDraftSave(quiet){
+  if(!currentQuiz || !examState.quizId || examState.submitted) return;
+  try{
+    const payload = {
+      quiz: { id: currentQuiz.id, title: currentQuiz.title, category: currentQuiz.category, questions: examState.questions },
+      answers: examState.answers,
+      allowed: examState.allowed,
+      remaining: examState.remaining,
+      candidate: examState.candidate,
+      savedAt: Date.now()
+    };
+    localStorage.setItem(examDraftKey(examState.quizId), JSON.stringify(payload));
+    localStorage.setItem('qf3_exam_last', examState.quizId);
+    examState.lastSave = Date.now();
+    if(!quiet) examSaveLabel('Autosaved');
+  }catch{}
+}
+
+function examDraftClear(quizId){
+  try{
+    localStorage.removeItem(examDraftKey(quizId));
+    if(localStorage.getItem('qf3_exam_last') === quizId) localStorage.removeItem('qf3_exam_last');
+  }catch{}
+}
+
+function examSaveLabel(prefix){
+  const el = document.getElementById('exam-save-state');
+  if(!el) return;
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  el.textContent = prefix + ' · ' + time;
+}
+
+function examAllowedSeconds(count){ return Math.max(5, Math.ceil(count * 1.5)) * 60; }
+
+function startExam(resume){
   if(!currentQuiz || !(currentQuiz.questions || []).length){ toast("⚠️ No questions in this quiz", "warn"); return; }
-  examState = { questions: [...currentQuiz.questions], answers: {}, timer: null, elapsed: 0, submitted: false };
+  const draft = resume ? examDraftLoad(currentQuiz.id) : null;
+  const restoredQuestions = draft && draft.quiz && Array.isArray(draft.quiz.questions) && draft.quiz.questions.length
+    ? draft.quiz.questions.map(normalizeQuestion)
+    : null;
+  const questions = restoredQuestions || (currentQuiz.questions || []).map(normalizeQuestion);
+  const allowed = draft && Number(draft.allowed) > 0 ? Number(draft.allowed) : examAllowedSeconds(questions.length);
+  const remaining = draft && Number.isFinite(Number(draft.remaining))
+    ? Math.max(0, Math.min(allowed, Number(draft.remaining)))
+    : allowed;
+
+  examState = {
+    quizId: currentQuiz.id,
+    questions,
+    answers: draft && draft.answers && typeof draft.answers === 'object' ? draft.answers : {},
+    timer: null,
+    allowed,
+    remaining,
+    submitted: false,
+    candidate: draft && draft.candidate
+      ? { name: String(draft.candidate.name || ''), number: String(draft.candidate.number || '') }
+      : { name: '', number: '' },
+    lastSave: 0
+  };
+
   document.getElementById("exam-title").textContent = currentQuiz.title;
   document.getElementById("exam-paper-subject").textContent = (currentQuiz.category || "General") + " — " + currentQuiz.title;
-  document.getElementById("exam-total-marks").textContent = examState.questions.length + " Marks";
-  
-  const mins = Math.max(5, Math.ceil(examState.questions.length * 1.5));
-  document.getElementById("exam-time-display").textContent = mins + " Minutes";
-  
+  document.getElementById("exam-total-marks").textContent = questions.length + (questions.length === 1 ? " Mark" : " Marks");
+  document.getElementById("exam-time-display").textContent = Math.round(allowed / 60) + " Minutes";
+
+  const nameEl = document.getElementById("exam-candidate-name");
+  const numberEl = document.getElementById("exam-candidate-number");
+  if(nameEl) nameEl.value = examState.candidate.name;
+  if(numberEl) numberEl.value = examState.candidate.number;
+
   const container = document.getElementById("exam-questions");
   container.innerHTML = "";
-  examState.questions.forEach((q, i) => {
+  questions.forEach((q, i) => {
     const qDiv = document.createElement("div");
     qDiv.className = "exam-q";
     qDiv.id = "exam-q-" + i;
-    
+
     let optionsHTML = "";
     if(q.type === "fill"){
       optionsHTML = `<input class="exam-fill-input" placeholder="Type your answer here..." oninput="examAnswer(${i}, this.value)" />`;
+    } else if(q.type === "multiselect"){
+      const picked = new Set(Array.isArray(examState.answers[i]) ? examState.answers[i].map(Number) : []);
+      optionsHTML = '<div class="exam-mcq-opts exam-multi-opts">' + (q.options || []).map((opt, j) =>
+        `<div class="exam-mcq-opt${picked.has(j) ? ' selected' : ''}" onclick="examToggleMulti(${i}, ${j}, this)">
+          <div class="exam-checkbox exam-checkbox-square">${String.fromCharCode(65 + j)}</div>
+          <span>${esc(opt)}</span>
+        </div>`
+      ).join("") + "</div>";
     } else {
-      optionsHTML = "<div class=\"exam-mcq-opts\">" + (q.options || []).map((opt, j) => 
-        `<div class="exam-mcq-opt" onclick="examSelectOpt(${i}, ${j}, this)">
+      const picked = examState.answers[i];
+      optionsHTML = '<div class="exam-mcq-opts">' + (q.options || []).map((opt, j) =>
+        `<div class="exam-mcq-opt${picked === j ? ' selected' : ''}" onclick="examSelectOpt(${i}, ${j}, this)">
           <div class="exam-checkbox">${String.fromCharCode(65 + j)}</div>
           <span>${esc(opt)}</span>
         </div>`
       ).join("") + "</div>";
     }
-    
-    const correctIdx = typeof q.correct === "number" ? q.correct : (parseInt(q.correct, 10) || 0);
-    const correctText = (q.options || [])[correctIdx] || (q.options || [])[0] || "";
-    
+
+    const correctText = questionAnswerText(q);
+
     const markSchemeHTML = `
       <div class="mark-scheme" id="ms-${i}">
         <div class="mark-scheme-label">Mark Scheme & Model Answer</div>
@@ -2567,12 +2657,12 @@ function startExam(){
         <div style="font-size:13px;color:var(--muted);line-height:1.5">${esc(q.explanation || "No explanation provided.")}</div>
       </div>
     `;
-    
+
     qDiv.innerHTML = `
       <div class="exam-q-header">
         <div style="display:flex;align-items:center;gap:10px">
           <span style="font-weight:700;font-size:14px">QUESTION ${i + 1}</span>
-          <button class="audio-btn" onclick="speakText('${(q.q || "").replace(/['\"]/g, " ")}')">🔊</button>
+          <button class="audio-btn" onclick="speakExamQuestion(${i})" title="Read question aloud">🔊</button>
         </div>
         <span class="exam-marks">[1 Mark]</span>
       </div>
@@ -2581,24 +2671,47 @@ function startExam(){
       ${markSchemeHTML}
     `;
     container.appendChild(qDiv);
+
+    if(q.type === "fill"){
+      const input = qDiv.querySelector(".exam-fill-input");
+      if(input) input.value = String(examState.answers[i] || "");
+    }
   });
-  
-  const timerEl = document.getElementById("exam-timer");
-  timerEl.style.display = "block";
-  examState.elapsed = 0;
-  if(examState.timer) clearInterval(examState.timer);
-  examState.timer = setInterval(() => {
-    examState.elapsed++;
-    const m = Math.floor(examState.elapsed / 60);
-    const s = examState.elapsed % 60;
-    timerEl.textContent = m + ":" + String(s).padStart(2, "0");
-  }, 1000);
-  
+
   document.getElementById("exam-paper-screen").style.display = "block";
   document.getElementById("exam-results-screen").style.display = "none";
-  examState.submitted = false;
   document.querySelectorAll(".mark-scheme").forEach(el => el.classList.remove("visible"));
+  examSaveLabel(draft ? "Draft restored" : "Autosave on");
+  examRenderTimer();
+  examStartTimer();
   nav("exam");
+}
+
+function examStartTimer(){
+  if(examState.timer) clearInterval(examState.timer);
+  if(examState.submitted) return;
+  if(examState.remaining <= 0){ submitExam(true); return; }
+  examState.timer = setInterval(() => {
+    examState.remaining = Math.max(0, examState.remaining - 1);
+    examRenderTimer();
+    if(examState.remaining % 5 === 0) examDraftSave(true);
+    if(examState.remaining <= 0){
+      clearInterval(examState.timer);
+      examState.timer = null;
+      toast("⏰ Time is up — your paper was submitted", "warn");
+      submitExam(true);
+    }
+  }, 1000);
+}
+
+function examRenderTimer(){
+  const el = document.getElementById("exam-timer");
+  if(!el) return;
+  const m = Math.floor(examState.remaining / 60);
+  const s = examState.remaining % 60;
+  el.style.display = "block";
+  el.textContent = m + ":" + String(s).padStart(2, "0");
+  el.classList.toggle("exam-timer-warning", examState.remaining <= 60 && !examState.submitted);
 }
 
 function examSelectOpt(qIdx, optIdx, el){
@@ -2607,65 +2720,109 @@ function examSelectOpt(qIdx, optIdx, el){
   parent.querySelectorAll(".exam-mcq-opt").forEach(o => o.classList.remove("selected"));
   el.classList.add("selected");
   examState.answers[qIdx] = optIdx;
+  examDraftSave();
+}
+
+function examToggleMulti(qIdx, optIdx, el){
+  if(examState.submitted) return;
+  const picked = new Set(Array.isArray(examState.answers[qIdx]) ? examState.answers[qIdx].map(Number) : []);
+  if(picked.has(optIdx)) picked.delete(optIdx);
+  else picked.add(optIdx);
+  el.classList.toggle("selected", picked.has(optIdx));
+  examState.answers[qIdx] = [...picked].sort((a, b) => a - b);
+  examDraftSave();
 }
 
 function examAnswer(qIdx, val){
   examState.answers[qIdx] = val;
+  examDraftSave();
+}
+
+function examCandidate(field, value){
+  if(!examState.candidate) examState.candidate = { name: '', number: '' };
+  examState.candidate[field] = value;
+  examDraftSave();
+}
+
+function examCorrectSet(q){
+  return String(q.correct == null ? '' : q.correct)
+    .split(',')
+    .map(part => parseInt(part, 10))
+    .filter(value => !Number.isNaN(value))
+    .sort((a, b) => a - b);
+}
+
+function speakExamQuestion(index){
+  const q = examState.questions[index];
+  if(!q) return;
+  speakText([q.q].concat(q.options || []).join(". "));
 }
 
 function toggleMarkScheme(){
   document.querySelectorAll(".mark-scheme").forEach(el => el.classList.toggle("visible"));
 }
 
-function submitExam(){
+function submitExam(auto){
   if(examState.submitted) return;
   examState.submitted = true;
-  if(examState.timer) clearInterval(examState.timer);
-  
+  if(examState.timer){ clearInterval(examState.timer); examState.timer = null; }
+
   let correct = 0;
   examState.questions.forEach((q, i) => {
     const ans = examState.answers[i];
     const qEl = document.getElementById("exam-q-" + i);
+    let isCorrect = false;
+
     if(q.type === "fill"){
-      const userAns = String(ans || "").trim().toLowerCase();
-      const canonical = String((q.options || [])[0] || "").trim().toLowerCase();
-      if(userAns && userAns === canonical){
-        correct++;
-        if(qEl) qEl.style.borderColor = "rgba(100,200,120,.5)";
-      } else {
-        if(qEl) qEl.style.borderColor = "rgba(255,100,100,.4)";
-      }
+      isCorrect = answersMatch(acceptedFillAnswers(q), ans);
+    } else if(q.type === "multiselect"){
+      const picked = Array.isArray(ans) ? [...ans].map(Number).sort((a, b) => a - b) : [];
+      const expected = examCorrectSet(q);
+      isCorrect = picked.length === expected.length && picked.every((value, index) => value === expected[index]);
     } else {
       const correctIdx = typeof q.correct === "number" ? q.correct : (parseInt(q.correct, 10) || 0);
-      if(ans === correctIdx){
-        correct++;
-        if(qEl) qEl.style.borderColor = "rgba(100,200,120,.5)";
-      } else {
-        if(qEl) qEl.style.borderColor = "rgba(255,100,100,.4)";
-      }
+      isCorrect = Number(ans) === correctIdx;
+    }
+
+    if(isCorrect){
+      correct++;
+      if(qEl) qEl.style.borderColor = "rgba(100,200,120,.5)";
+    } else if(qEl){
+      qEl.style.borderColor = "rgba(255,100,100,.4)";
     }
   });
-  
+
   const total = examState.questions.length || 1;
   const pct = Math.round((correct / total) * 100);
-  
-  // Make mark schemes visible
+
   document.querySelectorAll(".mark-scheme").forEach(el => el.classList.add("visible"));
-  
+
   document.getElementById("exam-paper-screen").style.display = "none";
   document.getElementById("exam-results-screen").style.display = "block";
   document.getElementById("exam-res-pct").textContent = pct + "%";
   document.getElementById("exam-rc-correct").textContent = correct;
   document.getElementById("exam-rc-wrong").textContent = total - correct;
   document.getElementById("exam-rc-marks").textContent = correct + " / " + total;
-  
+
   const titles = pct >= 90 ? "Outstanding Distinction!" : pct >= 70 ? "Merit — Well Done!" : pct >= 50 ? "Pass" : "Revise & Retake";
   document.getElementById("exam-res-title").textContent = titles;
-  
+  document.getElementById("exam-res-sub").textContent = auto ? "Time expired — submitted automatically" : "Here is your result";
+
   const circ = document.getElementById("exam-res-circle");
   if(circ){ setTimeout(() => { circ.style.strokeDashoffset = 427.26 * (1 - pct / 100); }, 100); }
-  
-  const attempt = { quizId: currentQuiz.id, quizTitle: currentQuiz.title, score: correct, total, percentage: pct, mode: "exam", date: Date.now(), elapsed: examState.elapsed };
+
+  examDraftClear(examState.quizId);
+  const attempt = {
+    quizId: currentQuiz.id,
+    quizTitle: currentQuiz.title,
+    score: correct,
+    total,
+    percentage: pct,
+    mode: "exam",
+    date: Date.now(),
+    elapsed: examState.allowed - examState.remaining,
+    candidate: examState.candidate.name || ""
+  };
   const a = DB.get("attempts") || [];
   a.push(attempt);
   DB.set("attempts", a.slice(-100));
@@ -2678,34 +2835,57 @@ function reviewExamAnswers(){
   window.scrollTo(0, 0);
 }
 
+function examRestoreDraft(){
+  let last = '';
+  try{ last = localStorage.getItem('qf3_exam_last') || ''; }catch{}
+  if(!last){ toast("Open a quiz to sit an exam", "warn"); nav("explore"); return; }
+  const draft = examDraftLoad(last);
+  if(!draft || !draft.quiz || !Array.isArray(draft.quiz.questions) || !draft.quiz.questions.length){
+    try{ localStorage.removeItem('qf3_exam_last'); }catch{}
+    toast("Open a quiz to sit an exam", "warn");
+    nav("explore");
+    return;
+  }
+  currentQuiz = normalizeQuiz(draft.quiz);
+  toast("📄 Resumed your saved exam paper", "info");
+  startExam(true);
+}
+
+function initExam(){
+  if(examState.timer) return;
+  if(examState.submitted) return;
+  if(examState.questions.length){ examStartTimer(); return; }
+  if(!currentQuiz){ examRestoreDraft(); return; }
+  startExam(true);
+}
+
 function exitExam(){
-  if(examState.timer) clearInterval(examState.timer);
+  if(examState.timer){ clearInterval(examState.timer); examState.timer = null; }
+  if(!examState.submitted) examDraftSave(true);
   if(window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel();
-  nav("detail");
+  examState = { quizId: '', questions: [], answers: {}, timer: null, allowed: 0, remaining: 0, submitted: false, candidate: { name: '', number: '' }, lastSave: 0 };
+  nav(currentQuiz ? "detail" : "explore");
 }
 
 /* ═══════════════════════════════════════════════════════
    MATCH SPEED GAME
 ═══════════════════════════════════════════════════════ */
-let matchState = { pairs: [], tiles: [], selected: null, timer: null, elapsed: 0, pairsLeft: 0, penalty: 0 };
+let matchState = { pairs: [], tiles: [], selected: null, timer: null, elapsed: 0, pairsLeft: 0, penalty: 0, origin: 'detail' };
 
-function startMatch(){
+function startMatch(origin){
   if(!currentQuiz || !(currentQuiz.questions || []).length){ toast("⚠️ No questions in this quiz", "warn"); return; }
-  const qs = shuffle([...currentQuiz.questions]).slice(0, 6);
-  const pairs = qs.map((q, i) => {
-    const correctIdx = typeof q.correct === "number" ? q.correct : (parseInt(q.correct, 10) || 0);
-    return {
-      id: i,
-      question: q.q,
-      answer: (q.options || [])[correctIdx] || (q.options || [])[0] || ""
-    };
-  });
+  const qs = shuffle([...currentQuiz.questions].filter(q => questionAnswerText(q))).slice(0, 6);
+  const pairs = qs.map((q, i) => ({
+    id: i,
+    question: q.q,
+    answer: questionAnswerText(q)
+  }));
   
   const qTiles = pairs.map(p => ({ pairId: p.id, text: p.question, isQuestion: true }));
   const aTiles = pairs.map(p => ({ pairId: p.id, text: p.answer, isQuestion: false }));
   const tiles = shuffle([...qTiles, ...aTiles]);
   
-  matchState = { pairs, tiles, selected: null, timer: null, elapsed: 0, pairsLeft: pairs.length, penalty: 0 };
+  matchState = { pairs, tiles, selected: null, timer: null, elapsed: 0, pairsLeft: pairs.length, penalty: 0, origin: (origin === 'arcade' || origin === true) ? 'arcade' : 'detail' };
   
   document.getElementById("match-title").textContent = currentQuiz.title;
   document.getElementById("match-pairs-left").textContent = matchState.pairsLeft + " pairs remaining";
@@ -2796,7 +2976,708 @@ function showMatchComplete(totalTime){
 
 function exitMatch(){
   if(matchState.timer) clearInterval(matchState.timer);
-  nav("detail");
+  nav(matchState.origin === 'arcade' ? 'arcade' : 'detail');
+}
+
+/* ═══════════════════════════════════════════════════════
+   ARCADE HUB
+═══════════════════════════════════════════════════════ */
+function arcadePool(){ return studyLabQuizzes(); }
+
+function arcadeRestoreQuiz(){
+  if(currentQuiz && (currentQuiz.questions || []).length) return currentQuiz;
+  let saved = '';
+  try{ saved = localStorage.getItem('qf3_arcade_quiz') || ''; }catch{}
+  const pool = arcadePool();
+  const quiz = pool.find(item => item.id === saved) || pool[0];
+  if(quiz) currentQuiz = normalizeQuiz(quiz);
+  return currentQuiz;
+}
+
+function arcadePick(id){
+  const quiz = arcadePool().find(item => item.id === id);
+  if(!quiz) return;
+  currentQuiz = normalizeQuiz(quiz);
+  try{ localStorage.setItem('qf3_arcade_quiz', id); }catch{}
+  const meta = document.getElementById('arcade-quiz-meta');
+  if(meta) meta.textContent = (currentQuiz.questions || []).length + ' questions · ' + (currentQuiz.category || 'General');
+  arcadeRenderCards();
+}
+
+function arcadeRenderCards(){
+  const grid = document.getElementById('arcade-grid');
+  if(!grid) return;
+  if(!currentQuiz){ grid.innerHTML = ''; return; }
+  const id = currentQuiz.id;
+  const matchBest = DB.get('match_best_' + id);
+  const speedBest = Number(DB.get('speed_best_' + id)) || 0;
+  const memoryBest = DB.get('memory_best_' + id);
+  const memoryText = memoryBest && typeof memoryBest === 'object'
+    ? `${memoryBest.moves} moves · ${(Number(memoryBest.time || 0) / 1000).toFixed(1)}s`
+    : 'No record yet';
+
+  const cards = [
+    { key: 'match', icon: '🧩', name: 'Match', desc: 'Pair each question with its answer against the clock.', best: matchBest ? (matchBest / 1000).toFixed(1) + 's best' : 'No record yet' },
+    { key: 'speed', icon: '⚡', name: 'Speed Quiz', desc: 'Answer as many as you can in 60 seconds. Combos multiply points.', best: speedBest ? speedBest + ' pts best' : 'No record yet' },
+    { key: 'memory', icon: '🧠', name: 'Memory', desc: 'Flip face-down tiles and remember where each pair lives.', best: memoryText }
+  ];
+
+  grid.innerHTML = cards.map(card => `
+    <button class="arcade-card" onclick="arcadeLaunch('${card.key}')">
+      <span class="arcade-card-icon">${card.icon}</span>
+      <span class="arcade-card-name">${card.name}</span>
+      <span class="arcade-card-desc">${card.desc}</span>
+      <span class="arcade-card-best">🏅 ${esc(card.best)}</span>
+      <span class="arcade-card-play">Play →</span>
+    </button>`).join('');
+}
+
+function loadArcade(){
+  const select = document.getElementById('arcade-quiz');
+  const grid = document.getElementById('arcade-grid');
+  const empty = document.getElementById('arcade-empty');
+  const meta = document.getElementById('arcade-quiz-meta');
+  if(!select || !grid) return;
+
+  const pool = arcadePool();
+  if(!pool.length){
+    select.innerHTML = '<option value="">No quizzes yet</option>';
+    select.disabled = true;
+    grid.innerHTML = '';
+    if(empty) empty.style.display = 'block';
+    if(meta) meta.textContent = 'Create a quiz first, then come back to play.';
+    return;
+  }
+
+  select.disabled = false;
+  select.innerHTML = pool.map(quiz => `<option value="${esc(quiz.id)}">${esc(quiz.title)} (${(quiz.questions || []).length} Q)</option>`).join('');
+  let saved = '';
+  try{ saved = localStorage.getItem('qf3_arcade_quiz') || ''; }catch{}
+  const preferred = currentQuiz && pool.some(quiz => quiz.id === currentQuiz.id) ? currentQuiz.id : saved;
+  const chosen = pool.some(quiz => quiz.id === preferred) ? preferred : pool[0].id;
+  select.value = chosen;
+  arcadePick(chosen);
+  if(empty) empty.style.display = 'none';
+}
+
+function arcadeLaunch(game){
+  if(!currentQuiz){ toast('⚠️ Pick a quiz first', 'warn'); return; }
+  if(game === 'match') startMatch('arcade');
+  else if(game === 'speed') startSpeedQuiz();
+  else if(game === 'memory') startMemoryGame();
+}
+
+/* ═══════════════════════════════════════════════════════
+   SPEED QUIZ
+═══════════════════════════════════════════════════════ */
+const SPEED_SECONDS = 60;
+let speedState = { questions: [], current: 0, score: 0, combo: 0, bestCombo: 0, correct: 0, wrong: 0, timer: null, remaining: SPEED_SECONDS, locked: false, finished: false };
+
+function startSpeedQuiz(){
+  if(!currentQuiz){ toast('⚠️ Pick a quiz first', 'warn'); return; }
+  const questions = shuffle((currentQuiz.questions || []).filter(q => (q.options || []).length >= 2 && (q.type === 'mcq' || q.type === 'tf'))).slice(0, 30);
+  if(!questions.length){ toast('⚠️ Speed Quiz needs multiple-choice questions', 'warn'); return; }
+
+  speedState = { questions, current: 0, score: 0, combo: 0, bestCombo: 0, correct: 0, wrong: 0, timer: null, remaining: SPEED_SECONDS, locked: false, finished: false };
+  document.getElementById('speed-title').textContent = currentQuiz.title;
+  document.getElementById('speed-game-screen').style.display = 'block';
+  document.getElementById('speed-complete-screen').style.display = 'none';
+  speedRenderHud();
+  speedRenderQuestion();
+  speedStartTimer();
+  nav('speed');
+}
+
+function speedStartTimer(){
+  if(speedState.timer) clearInterval(speedState.timer);
+  speedState.timer = setInterval(() => {
+    if(speedState.finished) return;
+    speedState.remaining = Math.max(0, speedState.remaining - 0.1);
+    speedRenderHud();
+    if(speedState.remaining <= 0) speedFinish();
+  }, 100);
+}
+
+function speedRenderHud(){
+  const score = document.getElementById('speed-score');
+  const combo = document.getElementById('speed-combo');
+  const timer = document.getElementById('speed-timer');
+  const bar = document.getElementById('speed-bar');
+  if(score) score.textContent = speedState.score;
+  if(combo) combo.textContent = 'x' + speedState.combo;
+  if(timer) timer.textContent = speedState.remaining.toFixed(1) + 's';
+  if(bar) bar.style.width = Math.max(0, speedState.remaining / SPEED_SECONDS * 100) + '%';
+}
+
+function speedRenderQuestion(){
+  if(speedState.finished) return;
+  const q = speedState.questions[speedState.current];
+  if(!q){ speedFinish(); return; }
+  speedState.locked = false;
+  document.getElementById('speed-q').textContent = q.q;
+  document.getElementById('speed-progress').textContent = (speedState.current + 1) + ' / ' + speedState.questions.length;
+  document.getElementById('speed-streak').textContent = speedState.combo > 1 ? '🔥 ' + speedState.combo + ' streak' : '';
+  const box = document.getElementById('speed-opts');
+  box.innerHTML = (q.options || []).map((opt, j) =>
+    `<button class="speed-opt" onclick="speedAnswer(${j})">${esc(opt)}</button>`
+  ).join('');
+  const feedback = document.getElementById('speed-feedback');
+  feedback.textContent = '';
+  feedback.className = 'speed-feedback';
+}
+
+function speedAnswer(idx){
+  if(speedState.locked || speedState.finished) return;
+  speedState.locked = true;
+  const q = speedState.questions[speedState.current];
+  const correctIdx = typeof q.correct === 'number' ? q.correct : (parseInt(q.correct, 10) || 0);
+  const buttons = document.querySelectorAll('#speed-opts .speed-opt');
+  buttons.forEach((btn, j) => {
+    btn.disabled = true;
+    if(j === correctIdx) btn.classList.add('correct');
+  });
+
+  const feedback = document.getElementById('speed-feedback');
+  let correct = false;
+  if(idx === correctIdx){
+    correct = true;
+    speedState.correct++;
+    speedState.combo++;
+    speedState.bestCombo = Math.max(speedState.bestCombo, speedState.combo);
+    const points = 10 + Math.max(0, speedState.combo - 1) * 2;
+    speedState.score += points;
+    feedback.textContent = '+' + points + (speedState.combo > 1 ? ' · 🔥 ' + speedState.combo + ' combo' : ' · Correct');
+    feedback.className = 'speed-feedback good';
+  } else {
+    speedState.wrong++;
+    speedState.combo = 0;
+    speedState.score = Math.max(0, speedState.score - 5);
+    if(buttons[idx]) buttons[idx].classList.add('wrong');
+    feedback.textContent = '−5 · Answer: ' + ((q.options || [])[correctIdx] || '');
+    feedback.className = 'speed-feedback bad';
+  }
+  speedRenderHud();
+
+  setTimeout(() => {
+    if(speedState.finished || speedState.remaining <= 0) return;
+    speedState.current++;
+    if(speedState.current >= speedState.questions.length) speedState.current = 0;
+    speedRenderQuestion();
+  }, correct ? 400 : 850);
+}
+
+function speedFinish(){
+  if(speedState.finished) return;
+  speedState.finished = true;
+  speedState.remaining = 0;
+  if(speedState.timer){ clearInterval(speedState.timer); speedState.timer = null; }
+  speedRenderHud();
+
+  const answered = speedState.correct + speedState.wrong;
+  const accuracy = answered ? Math.round(speedState.correct / answered * 100) : 0;
+  document.getElementById('speed-game-screen').style.display = 'none';
+  document.getElementById('speed-complete-screen').style.display = 'block';
+  document.getElementById('speed-final-score').textContent = speedState.score;
+  document.getElementById('speed-final-acc').textContent = accuracy + '%';
+  document.getElementById('speed-final-combo').textContent = 'x' + speedState.bestCombo;
+
+  const key = 'speed_best_' + (currentQuiz ? currentQuiz.id : '');
+  const prev = Number(DB.get(key)) || 0;
+  let msg = '';
+  if(speedState.score > prev){
+    DB.set(key, speedState.score);
+    msg = prev ? '🎉 New personal best!' : 'First record set!';
+  } else {
+    msg = 'Personal best: ' + prev + ' pts';
+  }
+  document.getElementById('speed-best-msg').textContent = msg;
+  addActivity('speed', `Scored ${speedState.score} in Speed Quiz on <strong>"${currentQuiz.title}"</strong>`);
+}
+
+function exitSpeed(){
+  if(speedState.timer) clearInterval(speedState.timer);
+  speedState.timer = null;
+  speedState.finished = true;
+  nav('arcade');
+}
+
+function initSpeed(){
+  if(speedState.timer) return;
+  if(!speedState.questions.length){
+    if(arcadeRestoreQuiz()) startSpeedQuiz();
+    else nav('arcade');
+    return;
+  }
+  if(!speedState.finished) speedStartTimer();
+}
+
+/* ═══════════════════════════════════════════════════════
+   MEMORY GAME
+═══════════════════════════════════════════════════════ */
+let memoryState = { pairs: [], tiles: [], first: null, second: null, locked: false, moves: 0, pairsLeft: 0, timer: null, elapsed: 0, finished: false };
+
+function startMemoryGame(){
+  if(!currentQuiz){ toast('⚠️ Pick a quiz first', 'warn'); return; }
+  const questions = shuffle((currentQuiz.questions || []).filter(q => questionAnswerText(q))).slice(0, 6);
+  if(questions.length < 2){ toast('⚠️ Memory needs at least 2 questions with answers', 'warn'); return; }
+
+  const pairs = questions.map((q, i) => ({
+    id: i,
+    question: q.q,
+    answer: questionAnswerText(q)
+  }));
+  const tiles = shuffle([
+    ...pairs.map(pair => ({ pairId: pair.id, text: pair.question, kind: 'q' })),
+    ...pairs.map(pair => ({ pairId: pair.id, text: pair.answer, kind: 'a' }))
+  ]);
+
+  memoryState = { pairs, tiles, first: null, second: null, locked: false, moves: 0, pairsLeft: pairs.length, timer: null, elapsed: 0, finished: false };
+  document.getElementById('memory-title').textContent = currentQuiz.title;
+  document.getElementById('memory-game-screen').style.display = 'block';
+  document.getElementById('memory-complete-screen').style.display = 'none';
+  memoryRender();
+  memoryStartTimer();
+  nav('memory');
+}
+
+function memoryStartTimer(){
+  if(memoryState.timer) clearInterval(memoryState.timer);
+  const el = document.getElementById('memory-timer');
+  if(el) el.textContent = '0.0s';
+  memoryState.timer = setInterval(() => {
+    if(memoryState.finished) return;
+    memoryState.elapsed += 100;
+    if(el) el.textContent = (memoryState.elapsed / 1000).toFixed(1) + 's';
+  }, 100);
+}
+
+function memoryRender(){
+  const grid = document.getElementById('memory-grid');
+  if(!grid) return;
+  grid.innerHTML = memoryState.tiles.map((tile, i) => `
+    <button class="memory-tile" data-idx="${i}" onclick="memoryFlip(${i})">
+      <span class="memory-tile-mark">?</span>
+      <span class="memory-tile-text">${esc(tile.text)}</span>
+    </button>`).join('');
+  const left = document.getElementById('memory-pairs-left');
+  if(left) left.textContent = memoryState.pairsLeft + ' pairs left';
+  const moves = document.getElementById('memory-moves');
+  if(moves) moves.textContent = memoryState.moves;
+}
+
+function memoryFlip(idx){
+  const state = memoryState;
+  if(state.locked || state.finished) return;
+  const el = document.querySelector(`#memory-grid .memory-tile[data-idx="${idx}"]`);
+  if(!el || el.classList.contains('flipped') || el.classList.contains('matched')) return;
+
+  el.classList.add('flipped');
+  if(state.first === null){ state.first = { idx, el }; return; }
+
+  state.second = { idx, el };
+  state.moves++;
+  const moves = document.getElementById('memory-moves');
+  if(moves) moves.textContent = state.moves;
+
+  const firstTile = state.tiles[state.first.idx];
+  const secondTile = state.tiles[idx];
+  if(firstTile.pairId === secondTile.pairId && firstTile.kind !== secondTile.kind){
+    state.first.el.classList.add('matched');
+    el.classList.add('matched');
+    state.pairsLeft--;
+    const left = document.getElementById('memory-pairs-left');
+    if(left) left.textContent = state.pairsLeft + ' pairs left';
+    state.first = null;
+    state.second = null;
+    if(state.pairsLeft === 0) setTimeout(memoryFinish, 450);
+  } else {
+    state.locked = true;
+    const first = state.first;
+    setTimeout(() => {
+      first.el.classList.remove('flipped');
+      el.classList.remove('flipped');
+      state.first = null;
+      state.second = null;
+      state.locked = false;
+    }, 750);
+  }
+}
+
+function memoryFinish(){
+  if(memoryState.finished) return;
+  memoryState.finished = true;
+  if(memoryState.timer){ clearInterval(memoryState.timer); memoryState.timer = null; }
+
+  document.getElementById('memory-game-screen').style.display = 'none';
+  document.getElementById('memory-complete-screen').style.display = 'block';
+  document.getElementById('memory-final-time').textContent = (memoryState.elapsed / 1000).toFixed(1) + 's';
+  document.getElementById('memory-final-moves').textContent = memoryState.moves;
+  document.getElementById('memory-final-pairs').textContent = memoryState.pairs.length;
+
+  const key = 'memory_best_' + (currentQuiz ? currentQuiz.id : '');
+  const prev = DB.get(key);
+  const better = !prev || memoryState.moves < prev.moves || (memoryState.moves === prev.moves && memoryState.elapsed < prev.time);
+  if(better){
+    DB.set(key, { moves: memoryState.moves, time: memoryState.elapsed });
+    document.getElementById('memory-best-msg').textContent = prev ? '🎉 New personal best!' : 'First record set!';
+  } else {
+    document.getElementById('memory-best-msg').textContent = 'Best: ' + prev.moves + ' moves · ' + (Number(prev.time || 0) / 1000).toFixed(1) + 's';
+  }
+  addActivity('memory', `Cleared the Memory game on <strong>"${currentQuiz.title}"</strong> in ${memoryState.moves} moves`);
+}
+
+function exitMemory(){
+  if(memoryState.timer) clearInterval(memoryState.timer);
+  memoryState.timer = null;
+  memoryState.finished = true;
+  nav('arcade');
+}
+
+function initMemory(){
+  if(memoryState.timer) return;
+  if(!memoryState.tiles.length){
+    if(arcadeRestoreQuiz()) startMemoryGame();
+    else nav('arcade');
+    return;
+  }
+  if(!memoryState.finished) memoryStartTimer();
+}
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON TRAIN MEMORY
+═══════════════════════════════════════════════════════ */
+let trainState = { mode: '', questions: [], index: 0, score: 0, correct: 0, wrong: 0, answered: false, hints: 0, finished: false, reverseOptions: [] };
+
+function trainRenderMeta(){
+  const meta = document.getElementById('train-quiz-meta');
+  if(!meta) return;
+  meta.textContent = currentQuiz
+    ? (currentQuiz.questions || []).length + ' questions · ' + (currentQuiz.category || 'General')
+    : 'Pick a quiz to begin.';
+}
+
+function loadTrain(){
+  const select = document.getElementById('train-quiz');
+  if(!select) return;
+  const pool = arcadePool();
+  if(!pool.length){
+    select.innerHTML = '<option value="">No quizzes yet</option>';
+    select.disabled = true;
+    trainRenderMeta();
+    trainRenderRetention();
+    return;
+  }
+  select.disabled = false;
+  select.innerHTML = pool.map(quiz => `<option value="${esc(quiz.id)}">${esc(quiz.title)} (${(quiz.questions || []).length} Q)</option>`).join('');
+  let saved = '';
+  try{ saved = localStorage.getItem('qf3_train_quiz') || ''; }catch{}
+  const preferred = currentQuiz && pool.some(quiz => quiz.id === currentQuiz.id) ? currentQuiz.id : saved;
+  const chosen = pool.some(quiz => quiz.id === preferred) ? preferred : pool[0].id;
+  select.value = chosen;
+  if(!trainState.questions.length || trainState.finished){
+    currentQuiz = normalizeQuiz(pool.find(quiz => quiz.id === chosen) || pool[0]);
+  }
+  trainRenderMeta();
+  trainRenderRetention();
+}
+
+function trainPick(id){
+  const quiz = arcadePool().find(item => item.id === id);
+  if(!quiz) return;
+  currentQuiz = normalizeQuiz(quiz);
+  try{ localStorage.setItem('qf3_train_quiz', id); }catch{}
+  trainReset();
+  trainRenderMeta();
+  trainRenderRetention();
+}
+
+function trainReset(){
+  trainState = { mode: '', questions: [], index: 0, score: 0, correct: 0, wrong: 0, answered: false, hints: 0, finished: false, reverseOptions: [] };
+  const idle = document.getElementById('train-idle');
+  const session = document.getElementById('train-session');
+  const complete = document.getElementById('train-complete');
+  if(idle) idle.style.display = 'block';
+  if(session) session.style.display = 'none';
+  if(complete) complete.style.display = 'none';
+}
+
+function trainCorrectText(q){
+  return questionAnswerText(q);
+}
+
+function trainStart(mode){
+  if(!currentQuiz){ toast('⚠️ Pick a quiz first', 'warn'); return; }
+  const pool = (currentQuiz.questions || []).map((q, i) => ({ ...q, _srsIndex: i }));
+  if(!pool.length){ toast('⚠️ This quiz has no questions', 'warn'); return; }
+  if(mode === 'reverse' && pool.length < 2){ toast('⚠️ Reverse Mastery needs at least 2 questions', 'warn'); return; }
+
+  const questions = shuffle(pool).slice(0, 10);
+  trainState = { mode, questions, index: 0, score: 0, correct: 0, wrong: 0, answered: false, hints: 0, finished: false, reverseOptions: [] };
+  const idle = document.getElementById('train-idle');
+  const session = document.getElementById('train-session');
+  const complete = document.getElementById('train-complete');
+  if(idle) idle.style.display = 'none';
+  if(session) session.style.display = 'block';
+  if(complete) complete.style.display = 'none';
+  trainRenderHud();
+  trainRender();
+  nav('train');
+}
+
+function trainRenderHud(){
+  const progress = document.getElementById('train-progress');
+  const score = document.getElementById('train-score');
+  if(progress) progress.textContent = trainState.questions.length ? `Question ${Math.min(trainState.index + 1, trainState.questions.length)} of ${trainState.questions.length}` : '';
+  if(score) score.textContent = trainState.score + ' pts';
+}
+
+function trainRender(){
+  const stage = document.getElementById('train-stage');
+  if(!stage) return;
+  const q = trainState.questions[trainState.index];
+  if(!q){ trainFinish(); return; }
+  trainState.answered = false;
+  trainState.hints = 0;
+  trainRenderHud();
+  if(trainState.mode === 'blurt') trainRenderBlurt(stage, q);
+  else if(trainState.mode === 'reverse') trainRenderReverse(stage, q);
+  else trainRenderLadder(stage, q);
+}
+
+function trainRenderBlurt(stage, q){
+  stage.innerHTML = `
+    <div class="train-kicker">💭 Blurt · Question ${trainState.index + 1}</div>
+    <div class="train-q">${esc(q.q)}</div>
+    <textarea class="input train-textarea" id="train-blurt-input" placeholder="Write everything you remember about this question…"></textarea>
+    <div class="train-actions"><button class="btn btn-primary" onclick="trainBlurtReveal()">Reveal answer</button></div>
+    <div id="train-reveal" class="train-reveal" style="display:none"></div>`;
+}
+
+function trainBlurtReveal(){
+  const q = trainState.questions[trainState.index];
+  const reveal = document.getElementById('train-reveal');
+  if(!q || !reveal) return;
+  reveal.innerHTML = `
+    <div class="train-answer-label">Model answer</div>
+    <div class="train-answer">${esc(trainCorrectText(q))}</div>
+    ${q.explanation ? `<div class="train-explain">${esc(q.explanation)}</div>` : ''}
+    <div class="train-actions">
+      <button class="btn btn-secondary" onclick="trainGrade(true)">✅ I got it</button>
+      <button class="btn btn-ghost" onclick="trainGrade(false)">❌ I missed it</button>
+    </div>`;
+  reveal.style.display = 'block';
+}
+
+function trainGrade(gotIt){
+  if(trainState.answered) return;
+  trainState.answered = true;
+  const q = trainState.questions[trainState.index];
+  srsRate(currentQuiz.id, srsKey(q, q._srsIndex == null ? trainState.index : q._srsIndex), gotIt ? 2 : 0);
+  if(gotIt){
+    trainState.correct++;
+    trainState.score += 10;
+  } else {
+    trainState.wrong++;
+  }
+  trainNext();
+}
+
+function trainRenderReverse(stage, q){
+  const answer = trainCorrectText(q);
+  const distractors = shuffle(trainState.questions.filter(item => item.q !== q.q).map(item => item.q)).slice(0, 3);
+  const options = shuffle([q.q, ...distractors]);
+  trainState.reverseOptions = options;
+  stage.innerHTML = `
+    <div class="train-kicker">🔄 Reverse Mastery · Which question does this answer?</div>
+    <div class="train-answer train-answer-hero">${esc(answer)}</div>
+    <div class="train-options">
+      ${options.map((opt, i) => `<button class="train-option" onclick="trainReverseAnswer(${i}, this)">${esc(opt)}</button>`).join('')}
+    </div>
+    <div id="train-reveal" class="train-reveal" style="display:none"></div>`;
+}
+
+function trainReverseAnswer(index, el){
+  if(trainState.answered) return;
+  trainState.answered = true;
+  const q = trainState.questions[trainState.index];
+  const picked = trainState.reverseOptions[index];
+  const ok = picked === q.q;
+  document.querySelectorAll('#train-stage .train-option').forEach((btn, i) => {
+    btn.disabled = true;
+    if(trainState.reverseOptions[i] === q.q) btn.classList.add('correct');
+  });
+  if(!ok) el.classList.add('wrong');
+  srsRate(currentQuiz.id, srsKey(q, q._srsIndex == null ? trainState.index : q._srsIndex), ok ? 2 : 0);
+  if(ok){ trainState.correct++; trainState.score += 10; }
+  else trainState.wrong++;
+  trainShowFeedback(ok, ok ? 'Correct — you recognised the question.' : 'The right question is highlighted.');
+}
+
+function trainRenderLadder(stage, q){
+  const answer = trainCorrectText(q);
+  stage.innerHTML = `
+    <div class="train-kicker">🪜 Recall Ladder · Fewer hints, more points</div>
+    <div class="train-q">${esc(q.q)}</div>
+    <div class="train-hint" id="train-hint">${esc(trainHint(answer, 0))}</div>
+    <input class="input" id="train-ladder-input" placeholder="Type the answer…" onkeydown="if(event.key==='Enter')trainLadderCheck()"/>
+    <div class="train-actions">
+      <button class="btn btn-ghost" id="train-hint-btn" onclick="trainLadderHint()">💡 Reveal a letter (−2)</button>
+      <button class="btn btn-primary" onclick="trainLadderCheck()">Check</button>
+    </div>
+    <div id="train-reveal" class="train-reveal" style="display:none"></div>`;
+}
+
+function trainHint(answer, reveal){
+  const words = String(answer || '').split(/\s+/);
+  let budget = reveal;
+  return words.map(word => [...word].map((ch, i) => {
+    if(i === 0) return ch;
+    if(!/[A-Za-z0-9]/.test(ch)) return ch;
+    if(budget > 0){ budget--; return ch; }
+    return '_';
+  }).join('')).join(' ');
+}
+
+function trainLadderHint(){
+  if(trainState.answered) return;
+  const q = trainState.questions[trainState.index];
+  const answer = trainCorrectText(q);
+  trainState.hints++;
+  const hint = document.getElementById('train-hint');
+  if(hint) hint.textContent = trainHint(answer, trainState.hints);
+  if(trainState.hints * 2 >= 10){
+    const btn = document.getElementById('train-hint-btn');
+    if(btn) btn.disabled = true;
+  }
+}
+
+function trainLadderCheck(){
+  if(trainState.answered) return;
+  const input = document.getElementById('train-ladder-input');
+  const value = input ? input.value : '';
+  if(!String(value).trim()){ toast('Type an answer first', 'warn'); return; }
+  trainState.answered = true;
+  const q = trainState.questions[trainState.index];
+  const answer = trainCorrectText(q);
+  const ok = answersMatch([answer], value);
+  srsRate(currentQuiz.id, srsKey(q, q._srsIndex == null ? trainState.index : q._srsIndex), ok ? 2 : 0);
+  if(ok){
+    trainState.correct++;
+    trainState.score += Math.max(2, 10 - trainState.hints * 2);
+    trainShowFeedback(true, `Correct${trainState.hints ? ' with ' + trainState.hints + ' hint' + (trainState.hints === 1 ? '' : 's') : ' — no hints!'}`);
+  } else {
+    trainState.wrong++;
+    trainShowFeedback(false, 'The answer was: ' + answer);
+  }
+}
+
+function trainShowFeedback(ok, message){
+  const reveal = document.getElementById('train-reveal');
+  if(!reveal) return;
+  reveal.innerHTML = `
+    <div class="train-feedback ${ok ? 'good' : 'bad'}">${ok ? '✅' : '❌'} ${esc(message)}</div>
+    <div class="train-actions"><button class="btn btn-primary" onclick="trainNext()">Next →</button></div>`;
+  reveal.style.display = 'block';
+  trainRenderHud();
+}
+
+function trainNext(){
+  trainState.index++;
+  if(trainState.index >= trainState.questions.length) trainFinish();
+  else trainRender();
+}
+
+function trainFinish(){
+  trainState.finished = true;
+  const answered = trainState.correct + trainState.wrong;
+  const accuracy = answered ? Math.round(trainState.correct / answered * 100) : 0;
+  const session = document.getElementById('train-session');
+  const complete = document.getElementById('train-complete');
+  if(session) session.style.display = 'none';
+  if(complete) complete.style.display = 'block';
+  document.getElementById('train-final-score').textContent = trainState.score;
+  document.getElementById('train-final-correct').textContent = trainState.correct;
+  document.getElementById('train-final-wrong').textContent = trainState.wrong;
+  document.getElementById('train-final-acc').textContent = accuracy + '%';
+  document.getElementById('train-final-note').textContent = 'Reviews were added to the spaced-repetition schedule.';
+  addActivity('memory', `Trained memory with ${trainState.mode} — ${trainState.score} pts on <strong>"${currentQuiz.title}"</strong>`);
+  trainRenderRetention();
+}
+
+function trainAgain(){
+  const mode = trainState.mode;
+  trainStart(mode);
+}
+
+function trainExit(){
+  trainReset();
+  trainRenderRetention();
+}
+
+function trainRenderRetention(){
+  const box = document.getElementById('train-retention');
+  if(!box) return;
+  if(!currentQuiz){
+    box.innerHTML = '<div class="retention-empty">Pick a quiz to see its retention curve.</div>';
+    return;
+  }
+  const srs = srsLoad(currentQuiz.id);
+  const now = Date.now();
+  let reviewed = 0, due = 0, learning = 0, mature = 0, reps = 0, lapses = 0;
+  const forecast = Array.from({ length: 7 }, (_, day) => ({
+    label: day === 0 ? 'Today' : new Date(now + day * SRS_DAY).toLocaleDateString([], { weekday: 'short' }),
+    count: 0
+  }));
+
+  (currentQuiz.questions || []).forEach((q, i) => {
+    const rec = srs[srsKey(q, i)];
+    if(!rec){
+      due++;
+      forecast[0].count++;
+      return;
+    }
+    reviewed++;
+    reps += Number(rec.reps) || 0;
+    lapses += Number(rec.lapses) || 0;
+    if((Number(rec.interval) || 0) >= 21) mature++;
+    else learning++;
+    if(!rec.due || rec.due <= now){
+      due++;
+      forecast[0].count++;
+    } else {
+      const day = Math.floor((rec.due - now) / SRS_DAY);
+      if(day >= 0 && day < 7) forecast[day].count++;
+    }
+  });
+
+  const total = (currentQuiz.questions || []).length;
+  const fresh = Math.max(0, total - reviewed);
+  const retention = reviewed ? Math.round(100 * reps / Math.max(1, reps + lapses)) : null;
+  const max = Math.max(1, ...forecast.map(day => day.count));
+
+  box.innerHTML = `
+    <div class="retention-head">
+      <div>
+        <div class="retention-title">Retention curve</div>
+        <div class="retention-sub">Estimated recall = successful reviews ÷ all reviews.</div>
+      </div>
+      <div class="retention-pct">${retention == null ? '—' : retention + '%'}</div>
+    </div>
+    <div class="retention-stats">
+      <div class="retention-stat"><span>${fresh}</span><label>New</label></div>
+      <div class="retention-stat"><span>${learning}</span><label>Learning</label></div>
+      <div class="retention-stat"><span>${mature}</span><label>Mature</label></div>
+      <div class="retention-stat"><span>${due}</span><label>Due now</label></div>
+    </div>
+    <div class="retention-bars">
+      ${forecast.map(day => `
+        <div class="retention-day">
+          <div class="retention-count">${day.count || ''}</div>
+          <div class="retention-bar-track"><div class="retention-bar" style="height:${day.count ? Math.max(8, Math.round(day.count / max * 100)) : 3}%"></div></div>
+          <div class="retention-label">${esc(day.label)}</div>
+        </div>`).join('')}
+    </div>
+    <div class="retention-note">${reviewed ? `${reviewed} card${reviewed === 1 ? '' : 's'} reviewed · ${due} due now` : 'No cards reviewed yet. Any drill below starts the schedule.'}</div>`;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2885,3 +3766,56 @@ document.addEventListener("keydown", (e) => {
     else if(["Digit1","Digit2","Digit3","Digit4"].includes(e.code)){ e.preventDefault(); fcRate(Number(e.code.slice(-1)) - 1); }
   }
 });
+
+/* ═══════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════ */
+(function(){
+  const theme=DB.get('theme')||'dark';
+  if(theme==='light')document.documentElement.setAttribute('data-theme','light');
+  updateNav();enhanceCreateControls();addQ();
+  selectProvider('openrouter');
+  loadOAuthProviders();
+  selDD('diff','Mixed');
+  selCount(10);
+  const oauthError=new URLSearchParams(location.search).get('oauth_error');
+  if(oauthError){
+    toast('⚠️ '+oauthError,'warn');
+    const clean=new URL(location.href);clean.searchParams.delete('oauth_error');
+    history.replaceState({},'',clean.pathname+(clean.search||''));
+  }
+  // Path routing
+  var pth = location.pathname.replace(/\/+$/,'') || '/';
+  if(pth==='/login'){ openModal('modal-login'); }
+  if(pth.startsWith('/quiz/')){ /* handled after data loads */ }
+  else if(pth==='/'||pth==='/login'){ animateStats(); }
+  else if(pth==='/tools'){ nav('tools', true); }
+  else if(pth.startsWith('/tools/')){ openTool(decodeURIComponent(pth.slice(7)), true); }
+  else {
+    var viewName = pth.slice(1);
+    if(document.getElementById('view-'+viewName)) nav(viewName, true);
+    else animateStats();
+  }
+  window.addEventListener('popstate', function(){
+    var p2 = location.pathname.replace(/\/+$/,'') || '/';
+    if(p2.startsWith('/quiz/')){ loadExploreAndOpenSharedQuiz(); return; }
+    if(p2==='/tools'){ nav('tools', true); return; }
+    if(p2.startsWith('/tools/')){ openTool(decodeURIComponent(p2.slice(7)), true); return; }
+    var v2 = p2==='/'?'home':p2.slice(1);
+    if(document.getElementById('view-'+v2)) nav(v2, true);
+  });
+  if(currentUser&&currentUser.username){
+    fetch('/api/users/'+encodeURIComponent(currentUser.username)).then(r=>r.ok?r.json():null).then(data=>{
+      if(data&&data.storage){
+        currentUser = {...currentUser, isAdmin: data.user&&data.user.isAdmin};
+        mergeCloudData(data.storage);
+        updateNav();
+        if(activeView==='dashboard')loadDashboard();
+      }
+    }).catch(()=>{});
+  }
+  loadExploreAndOpenSharedQuiz();
+  bootstrapSession();
+  const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
+  if(resetToken)showResetForm();
+})();

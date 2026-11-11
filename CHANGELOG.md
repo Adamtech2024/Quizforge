@@ -245,3 +245,83 @@ git reset --hard patch-2
 Reverting removes the SRS scheduler, Study Lab, and AuTron-Calc UI. Review
 history in `localStorage` (`qf3_srs_*`, `qf3_calc_history`) is left untouched
 and simply unused until the patch is restored.
+
+---
+
+## Patch 4 — Exam hardening, Arcade hub, AuTron Train Memory (2026-11-11)
+
+Tag: `patch-4`
+
+### Added
+
+- **Academic exam mode rewrite** (`/exam`):
+  - Countdown timer with automatic submit when time runs out.
+  - Autosave after every answer to `qf3_exam_<quizId>` plus a
+    `qf3_exam_last` pointer, so a refresh or accidental exit resumes the same
+    paper with answers intact.
+  - Candidate-name field persisted across sessions.
+  - Multiselect questions graded as sets; fill answers matched with shared
+    normalisation (case, whitespace, punctuation, numeric tolerance).
+  - Question reading uses a guarded speech helper, so browsers without
+    `speechSynthesis` never throw.
+- **Arcade hub** (`/arcade`): quiz picker plus Match, Speed Quiz, and Memory
+  cards with per-quiz best scores. Match now remembers where it was launched
+  from and returns to the Arcade instead of the quiz detail page.
+- **Speed Quiz**: 60-second run over multiple-choice and true/false questions
+  only, with combo scoring and a `speed_best_<quizId>` record.
+- **Memory game**: six face-down question/answer pairs, move and time tracking,
+  and a `memory_best_<quizId>` record.
+- **AuTron Train Memory** (`/train`):
+  - **Blurt** — recall the answer aloud or in your head, then reveal and grade.
+  - **Reverse Mastery** — see the answer, pick the matching question.
+  - **Recall Ladder** — progressive letter hints with reduced credit.
+  - Retention curve and streak summary, with grades written back to the same
+    SRS keys used by flashcards.
+- **Shared answer helpers** (`normalizeAnswerText`, `answersMatch`,
+  `acceptedFillAnswers`, `questionAnswerText`, `examCorrectSet`) used by the
+  exam, Arcade games, and Train Memory.
+- Router entries and tools-registry routes for `exam`, `arcade`, `speed`,
+  `memory`, and `train`.
+
+### Changed
+
+- Quiz normalisation now preserves text answers on fill questions instead of
+  discarding anything that is not an option index.
+- The boot IIFE moved to the end of `app.js`; deep links such as `/calc`,
+  `/lab`, `/arcade`, and `/train` no longer hit temporal-dead-zone errors from
+  state declared later in the file.
+- Version bumped to `2.0.0-alpha.4`.
+
+### Fixed
+
+- Calculator function entry: pressing `sin` after the initial `0` produced
+  `0sin(30)` and evaluated to `0`; it now starts a fresh expression and
+  returns `0.5` in DEG mode.
+- Speed Quiz no longer includes fill or multiselect questions it cannot grade.
+- Memory and Train Memory use the shared answer text helper, so fill,
+  multiselect, and string-correct questions display and grade correctly.
+
+### Tests
+
+- `45 passed` backend tests.
+- `node --check static/js/app.js static/js/core/tools.js`.
+- linkedom DOM harness (`/tmp/opencode/dom_test.js`) exercises deep links,
+  calculator and converter, grades, Arcade hub, Speed Quiz, Memory, all three
+  Train Memory modes, exam autosave/restore/submit, fill and multiselect
+  helpers, and the tools registry — all checks pass.
+
+### Revert
+
+```bash
+git revert patch-4
+```
+
+Or reset to Patch 3:
+
+```bash
+git reset --hard patch-3
+```
+
+Reverting removes exam autosave/resume, the Arcade games, and Train Memory.
+Local review data (`qf3_exam_*`, `speed_best_*`, `memory_best_*`, `qf3_srs_*`)
+is left untouched and simply unused until the patch is restored.

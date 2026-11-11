@@ -835,6 +835,7 @@
     <div class="play-info">
       <div class="play-quiz-title" id="exam-title">Mock Exam</div>
       <span class="badge badge-gold">📄 Exam Paper</span>
+      <span class="exam-save-state" id="exam-save-state"></span>
     </div>
     <div class="play-timer" id="exam-timer" style="display:none">0:00</div>
   </div>
@@ -851,8 +852,8 @@
         </div>
       </div>
       <div class="exam-candidate">
-        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Name</span><input class="exam-fill-input" id="exam-candidate-name" placeholder="Enter your name" style="margin-top:4px"/></div>
-        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Number</span><input class="exam-fill-input" id="exam-candidate-number" placeholder="e.g. 10482" style="margin-top:4px"/></div>
+        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Name</span><input class="exam-fill-input" id="exam-candidate-name" placeholder="Enter your name" style="margin-top:4px" oninput="examCandidate('name', this.value)"/></div>
+        <div class="exam-field"><span style="color:var(--muted);font-size:12px">Candidate Number</span><input class="exam-fill-input" id="exam-candidate-number" placeholder="e.g. 10482" style="margin-top:4px" oninput="examCandidate('number', this.value)"/></div>
       </div>
       <div class="exam-instructions">
         <div style="font-weight:700;margin-bottom:6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--gold)">Instructions to Candidates</div>
@@ -929,8 +930,168 @@
       <div style="font-family:var(--head);font-size:28px;font-weight:700;margin-bottom:8px">All Matched!</div>
       <div style="font-size:15px;color:var(--muted);margin-bottom:28px" id="match-best-msg"></div>
       <div class="results-actions">
-        <button class="btn btn-secondary" onclick="startMatch()">↺ Play Again</button>
+        <button class="btn btn-secondary" onclick="startMatch(matchState.origin)">↺ Play Again</button>
         <button class="btn btn-primary" onclick="exitMatch()">Done ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ARCADE HUB ══════════════════════════════════════ -->
+<div id="view-arcade" class="view">
+  <div class="arcade-layout">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🕹️ Arcade</h1>
+      <p class="view-sub">Turn revision into a game. Match pairs, beat the clock, or train your memory.</p>
+    </div>
+    <div class="arcade-picker">
+      <label class="arcade-picker-label" for="arcade-quiz">Choose a quiz</label>
+      <select class="input" id="arcade-quiz" onchange="arcadePick(this.value)"></select>
+      <div class="arcade-picker-meta" id="arcade-quiz-meta"></div>
+    </div>
+    <div class="arcade-grid" id="arcade-grid"></div>
+    <div class="arcade-empty" id="arcade-empty" style="display:none">
+      <div style="font-size:38px;margin-bottom:10px">🎮</div>
+      <div style="font-family:var(--head);font-size:21px;font-weight:700;margin-bottom:6px">No quizzes to play yet</div>
+      <div style="color:var(--muted);font-size:13.5px;line-height:1.6;margin-bottom:18px">Create or import a quiz first, then the Arcade can turn it into games.</div>
+      <button class="btn btn-primary" onclick="nav('create')">Create a quiz</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SPEED QUIZ ══════════════════════════════════════ -->
+<div id="view-speed" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitSpeed()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="speed-title">Speed Quiz</div>
+      <span class="badge badge-gold">⚡ Speed Quiz</span>
+    </div>
+    <div class="speed-hud"><span id="speed-score">0</span> pts <span class="speed-combo" id="speed-combo">x0</span></div>
+    <div class="match-timer" id="speed-timer">60.0s</div>
+  </div>
+  <div class="speed-wrap">
+    <div class="speed-bar"><div class="speed-bar-fill" id="speed-bar"></div></div>
+    <div id="speed-game-screen">
+      <div class="speed-meta"><span id="speed-progress">1 / 10</span><span id="speed-streak"></span></div>
+      <div class="speed-q" id="speed-q"></div>
+      <div class="speed-opts" id="speed-opts"></div>
+      <div class="speed-feedback" id="speed-feedback"></div>
+    </div>
+    <div id="speed-complete-screen" style="display:none">
+      <div class="arcade-complete">
+        <div style="font-size:50px;margin-bottom:8px">⚡</div>
+        <div class="arcade-final" id="speed-final-score">0</div>
+        <div class="arcade-final-label">points</div>
+        <div class="arcade-result-grid">
+          <div class="res-stat"><div class="res-val" id="speed-final-acc">0%</div><div class="res-label">Accuracy</div></div>
+          <div class="res-stat"><div class="res-val" id="speed-final-combo">x0</div><div class="res-label">Best combo</div></div>
+        </div>
+        <div class="arcade-best" id="speed-best-msg"></div>
+        <div class="results-actions">
+          <button class="btn btn-secondary" onclick="startSpeedQuiz()">↺ Play again</button>
+          <button class="btn btn-primary" onclick="exitSpeed()">Done ✓</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MEMORY GAME ═════════════════════════════════════ -->
+<div id="view-memory" class="view">
+  <div class="play-hd">
+    <button class="btn btn-ghost btn-icon" onclick="exitMemory()">✕</button>
+    <div class="play-info">
+      <div class="play-quiz-title" id="memory-title">Memory</div>
+      <span class="badge badge-gold">🧠 Memory</span>
+    </div>
+    <div class="speed-hud"><span id="memory-moves">0</span> moves</div>
+    <div class="match-timer" id="memory-timer">0.0s</div>
+  </div>
+  <div class="memory-wrap">
+    <div id="memory-game-screen">
+      <div class="memory-head"><span id="memory-pairs-left">6 pairs left</span><span style="color:var(--dim);font-size:12px">Flip two tiles to find a question and its answer.</span></div>
+      <div class="memory-grid" id="memory-grid"></div>
+    </div>
+    <div id="memory-complete-screen" style="display:none">
+      <div class="arcade-complete">
+        <div style="font-size:50px;margin-bottom:8px">🏆</div>
+        <div class="arcade-final" id="memory-final-time">0.0s</div>
+        <div class="arcade-final-label">all pairs found</div>
+        <div class="arcade-result-grid">
+          <div class="res-stat"><div class="res-val" id="memory-final-moves">0</div><div class="res-label">Moves</div></div>
+          <div class="res-stat"><div class="res-val" id="memory-final-pairs">0</div><div class="res-label">Pairs</div></div>
+        </div>
+        <div class="arcade-best" id="memory-best-msg"></div>
+        <div class="results-actions">
+          <button class="btn btn-secondary" onclick="startMemoryGame()">↺ Play again</button>
+          <button class="btn btn-primary" onclick="exitMemory()">Done ✓</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ AUTRON TRAIN MEMORY ═════════════════════════════ -->
+<div id="view-train" class="view">
+  <div class="train-layout">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🧠 AuTron Train Memory</h1>
+      <p class="view-sub">Active recall drills that move knowledge into long-term memory — then show you the retention curve.</p>
+    </div>
+
+    <div class="arcade-picker">
+      <label class="arcade-picker-label" for="train-quiz">Choose a quiz</label>
+      <select class="input" id="train-quiz" onchange="trainPick(this.value)"></select>
+      <div class="arcade-picker-meta" id="train-quiz-meta"></div>
+    </div>
+
+    <div class="train-grid">
+      <button class="train-mode" onclick="trainStart('blurt')">
+        <span class="train-mode-icon">💭</span>
+        <span class="train-mode-name">Blurt</span>
+        <span class="train-mode-desc">Write everything you remember before the answer appears.</span>
+      </button>
+      <button class="train-mode" onclick="trainStart('reverse')">
+        <span class="train-mode-icon">🔄</span>
+        <span class="train-mode-name">Reverse Mastery</span>
+        <span class="train-mode-desc">See the answer, then pick the question it belongs to.</span>
+      </button>
+      <button class="train-mode" onclick="trainStart('ladder')">
+        <span class="train-mode-icon">🪜</span>
+        <span class="train-mode-name">Recall Ladder</span>
+        <span class="train-mode-desc">Reveal one letter at a time and score more for fewer hints.</span>
+      </button>
+    </div>
+
+    <div class="train-panel">
+      <div id="train-idle">
+        <div class="retention" id="train-retention"></div>
+      </div>
+      <div id="train-session" style="display:none">
+        <div class="train-session-head">
+          <span id="train-progress" class="train-progress"></span>
+          <span id="train-score" class="train-score">0 pts</span>
+          <button class="btn btn-ghost btn-sm" onclick="trainExit()">End session</button>
+        </div>
+        <div id="train-stage"></div>
+      </div>
+      <div id="train-complete" style="display:none">
+        <div class="arcade-complete">
+          <div style="font-size:48px;margin-bottom:8px">🧠</div>
+          <div class="arcade-final" id="train-final-score">0</div>
+          <div class="arcade-final-label">points</div>
+          <div class="arcade-result-grid">
+            <div class="res-stat"><div class="res-val" id="train-final-correct" style="color:#7eda96">0</div><div class="res-label">Recalled</div></div>
+            <div class="res-stat"><div class="res-val" id="train-final-wrong" style="color:#ff9999">0</div><div class="res-label">Missed</div></div>
+            <div class="res-stat"><div class="res-val" id="train-final-acc">0%</div><div class="res-label">Accuracy</div></div>
+          </div>
+          <div class="arcade-best" id="train-final-note"></div>
+          <div class="results-actions">
+            <button class="btn btn-secondary" onclick="trainAgain()">↺ Train again</button>
+            <button class="btn btn-primary" onclick="trainExit()">Done ✓</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

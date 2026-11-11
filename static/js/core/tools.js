@@ -13,12 +13,12 @@ window.QF_TOOLS = [
   { slug: "flashcards", name: "Flashcards", icon: "🃏", category: "Learn", phase: 2, status: "live", route: "flashcards", desc: "Spaced-repetition review with Again/Hard/Good/Easy scheduling, card flipping, audio, and print-friendly decks." },
   { slug: "study-lab", name: "Study Lab", icon: "🧪", category: "Learn", phase: 3, status: "live", route: "lab", desc: "One workspace for due cards, weak questions, a focus timer, and your next best action." },
   { slug: "exams", name: "Test / Examinations", icon: "📝", category: "Learn", phase: 3, status: "live", route: "exam", desc: "Timed mock papers with mark schemes, autosave, grading, and printable exam sheets." },
-  { slug: "train-memory", name: "AuTron Train Memory", icon: "🧠", category: "Learn", phase: 3, status: "soon", desc: "Blurt, reverse mastery, recall ladders, and retention curves that train long-term memory." },
+  { slug: "train-memory", name: "AuTron Train Memory", icon: "🧠", category: "Learn", phase: 3, status: "live", route: "train", desc: "Blurt, reverse mastery, and recall-ladder drills with a live retention curve." },
   { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "soon", desc: "RSVP and chunked reading with comprehension checks and WPM tracking." },
   { slug: "pomodoro", name: "AI Pomodoro", icon: "🍅", category: "Learn", phase: 3, status: "soon", desc: "A focus timer that adapts session length to task difficulty and your fatigue." },
   { slug: "roadmaps", name: "Study Roadmaps", icon: "🗺️", category: "Learn", phase: 3, status: "soon", desc: "A day-by-day plan from your topics, files, and deadline that reacts to mastery." },
   { slug: "dailys", name: "AuTron Dailys", icon: "📅", category: "Learn", phase: 3, status: "soon", desc: "A daily mastery curriculum with knowledge points, streaks, due reviews, and a heatmap." },
-  { slug: "arcade", name: "Arcade", icon: "🕹️", category: "Learn", phase: 3, status: "live", route: "match", desc: "Learning games: match, speed quiz, memory, boss rounds, and class leaderboards." },
+  { slug: "arcade", name: "Arcade", icon: "🕹️", category: "Learn", phase: 3, status: "live", route: "arcade", desc: "Learning games: Match, 60-second Speed Quiz, Memory, and personal bests." },
 
   /* Read, write, research */
   { slug: "olearn", name: "OLearn", icon: "🎓", category: "Read & research", phase: 3, status: "soon", desc: "A personalised learning path: diagnose, explain, practise, then prove mastery." },
