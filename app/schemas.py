@@ -103,3 +103,16 @@ class RoadmapIn(BaseModel):
     days: int = Field(default=14, ge=3, le=60)
     hours_per_day: float = Field(default=2.0, ge=0.25, le=12)
     level: str = Field(default="standard", max_length=20)
+
+
+class RewriteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=60_000)
+    tone: str = Field(default="neutral", max_length=20)
+    strength: int = Field(default=3, ge=1, le=5)
+    keep_meaning: bool = True
+
+
+class EssayIn(BaseModel):
+    text: str = Field(min_length=1, max_length=60_000)
+    question: str = Field(default="", max_length=1_000)
+    level: str = Field(default="standard", max_length=40)

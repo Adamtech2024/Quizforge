@@ -235,6 +235,10 @@ function nav(view,skipHash){
   else if(view==='roadmaps')rmLoad();
   else if(view==='pomodoro')pomLoad();
   else if(view==='speed-read')readerLoad();
+  else if(view==='tone-rewriter')trwLoad();
+  else if(view==='essay-feedback')efbLoad();
+  else if(view==='dailys')dlyLoad();
+  else if(view==='templates')tplLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -8781,6 +8785,1051 @@ if(typeof document !== 'undefined' && document.addEventListener){
     }
   });
 }
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 8 — TONE REWRITER, ESSAY FEEDBACK, DAILYS, TEMPLATES
+═══════════════════════════════════════════════════════ */
+
+/* ─────────────────── TONE REWRITER ─────────────────── */
+const TRW_TONES = [
+  {id: 'casual', label: 'Casual'},
+  {id: 'neutral', label: 'Neutral'},
+  {id: 'academic', label: 'Academic'},
+  {id: 'exam', label: 'Exam'},
+  {id: 'simple', label: 'Simple'},
+  {id: 'persuasive', label: 'Persuasive'}
+];
+const TRW_CONTRACTIONS = [["don't", 'do not'], ["doesn't", 'does not'], ["didn't", 'did not'], ["can't", 'cannot'], ["won't", 'will not'], ["isn't", 'is not'], ["aren't", 'are not'], ["wasn't", 'was not'], ["weren't", 'were not'], ["it's", 'it is'], ["that's", 'that is'], ["there's", 'there is'], ["I'm", 'I am'], ["you're", 'you are'], ["we're", 'we are'], ["they're", 'they are'], ["wouldn't", 'would not'], ["shouldn't", 'should not'], ["couldn't", 'could not'], ["hasn't", 'has not'], ["haven't", 'have not']];
+const TRW_ACADEMIC = [['a lot of', 'a great deal of'], ['a lot', 'considerably'], ['lots of', 'many'], ['kids', 'children'], ['stuff', 'material'], ['things', 'factors'], ['get', 'obtain'], ['got', 'obtained'], ['show', 'demonstrate'], ['shows', 'demonstrates'], ['big', 'substantial'], ['huge', 'considerable'], ['good', 'effective'], ['bad', 'detrimental'], ['also', 'furthermore'], ['about', 'regarding'], ['think', 'consider'], ['find out', 'determine'], ['a bit', 'slightly'], ['quick', 'rapid']];
+let trwState = {tone: 'academic', strength: 3, keep: true, original: '', rewritten: '', changes: [], provider: '', saved: []};
+
+function trwRenderTones(){
+  const box = document.getElementById('trw-tones');
+  if(!box) return;
+  box.innerHTML = TRW_TONES.map(tone =>
+    `<button class="trw-tone${tone.id === trwState.tone ? ' active' : ''}" onclick="trwSelectTone('${tone.id}')">${esc(tone.label)}</button>`
+  ).join('');
+}
+
+function trwSelectTone(id){
+  if(!TRW_TONES.some(tone => tone.id === id)) return;
+  trwState.tone = id;
+  trwRenderTones();
+  const note = document.getElementById('trw-tone-note');
+  if(note) note.textContent = 'Tone: ' + id;
+}
+
+function trwStrengthInput(value){
+  trwState.strength = Math.max(1, Math.min(5, Number(value) || 3));
+  const label = document.getElementById('trw-strength-val');
+  if(label) label.textContent = String(trwState.strength);
+}
+
+function trwCount(){
+  const input = document.getElementById('trw-source');
+  const count = document.getElementById('trw-count');
+  const words = trwTokenize(input ? input.value : '');
+  if(count) count.textContent = `${words.length} word${words.length === 1 ? '' : 's'}`;
+}
+
+function trwTokenize(text){
+  return String(text || '').trim().split(/\s+/).filter(word => word.length);
+}
+
+function trwStatus(message, isError){
+  const el = document.getElementById('trw-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function trwApplySwaps(text, swaps){
+  const changes = [];
+  let result = text;
+  swaps.forEach(([source, target]) => {
+    const pattern = new RegExp('\\b' + source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi');
+    result = result.replace(pattern, match => {
+      const replacement = match.charAt(0) === match.charAt(0).toUpperCase() ? target.charAt(0).toUpperCase() + target.slice(1) : target;
+      changes.push({from: match, to: replacement, reason: 'Formalised the wording.'});
+      return replacement;
+    });
+  });
+  return {text: result, changes};
+}
+
+function trwLocalRewrite(text, tone, strength){
+  const original = String(text || '').trim();
+  let result = original;
+  let changes = [];
+  if(['academic', 'exam', 'persuasive'].includes(tone)){
+    const pass = trwApplySwaps(result, TRW_CONTRACTIONS);
+    result = pass.text; changes = changes.concat(pass.changes);
+  }
+  if(tone === 'academic'){
+    const pass = trwApplySwaps(result, TRW_ACADEMIC);
+    result = pass.text; changes = changes.concat(pass.changes);
+  } else if(tone === 'simple'){
+    result = result
+      .replace(/\b(however|furthermore|nevertheless|consequently)\b/gi, 'so')
+      .replace(/\butilis(e|ed|ing)\b/gi, 'use');
+    const pass = trwApplySwaps(result, [['approximately', 'about'], ['demonstrate', 'show'], ['substantial', 'big'], ['commence', 'start'], ['terminate', 'end']]);
+    result = pass.text; changes = changes.concat(pass.changes);
+  } else if(tone === 'casual'){
+    const pass = trwApplySwaps(result, TRW_CONTRACTIONS.map(([short, full]) => [full, short]));
+    result = pass.text; changes = changes.concat(pass.changes);
+  }
+  if(strength >= 4){
+    result = result.replace(/\breally\s+/gi, '').replace(/\bvery\s+/gi, '');
+  }
+  result = result.replace(/\s+([,.;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  if(!changes.length){
+    changes = [{from: '(no rule matched)', to: '(text kept close to the original)', reason: 'The local rewriter made no confident changes; add an AI provider for a stronger pass.'}];
+  }
+  return {original, rewritten: result || original, changes: changes.slice(0, 24), tone, strength, provider: 'local'};
+}
+
+function trwRender(){
+  const text = document.getElementById('trw-text');
+  if(text) text.textContent = trwState.rewritten || 'Your rewrite appears here.';
+  const provider = document.getElementById('trw-provider');
+  if(provider) provider.textContent = trwState.provider ? trwState.provider : '—';
+  const box = document.getElementById('trw-changes');
+  if(!box) return;
+  if(!trwState.changes || !trwState.changes.length){
+    box.innerHTML = '<div class="trw-empty">Run a rewrite to see each change and why it was made.</div>';
+    return;
+  }
+  box.innerHTML = trwState.changes.map(change => `
+    <div class="trw-change">
+      <div class="trw-change-from">${esc(change.from || '')}</div>
+      <div class="trw-change-to">${esc(change.to || '')}</div>
+      <div class="trw-change-reason">${esc(change.reason || '')}</div>
+    </div>`).join('');
+}
+
+async function trwRun(){
+  const input = document.getElementById('trw-source');
+  const text = input ? input.value.trim() : '';
+  if(trwTokenize(text).length < 4){ trwStatus('Add at least a sentence to rewrite.', true); return; }
+  const button = document.getElementById('trw-go');
+  if(button) button.disabled = true;
+  trwStatus('Rewriting...');
+  try{
+    const data = await postJSON('/api/tools/rewrite', {
+      text, tone: trwState.tone, strength: trwState.strength, keep_meaning: trwState.keep
+    });
+    if(!data || !data.rewritten) throw new Error('The rewriter returned nothing.');
+    trwState.original = data.original || text;
+    trwState.rewritten = data.rewritten;
+    trwState.changes = Array.isArray(data.changes) ? data.changes : [];
+    trwState.provider = data.provider || '';
+    trwSaveCurrent();
+    trwRender();
+    trwStatus(`${trwState.changes.length} change${trwState.changes.length === 1 ? '' : 's'} · ${trwState.provider || 'ai'}` + (data.note ? ' · ' + data.note : ''));
+    toast('Rewrite ready');
+  }catch(err){
+    const local = trwLocalRewrite(text, trwState.tone, trwState.strength);
+    trwState.original = local.original;
+    trwState.rewritten = local.rewritten;
+    trwState.changes = local.changes;
+    trwState.provider = 'local';
+    trwSaveCurrent();
+    trwRender();
+    trwStatus('AI unavailable — a light local rewrite was applied.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function trwSaveCurrent(){
+  storeJSON('qf3_rewrite_current', {
+    tone: trwState.tone, strength: trwState.strength, keep: trwState.keep,
+    original: trwState.original, rewritten: trwState.rewritten,
+    changes: trwState.changes, provider: trwState.provider, updatedAt: Date.now()
+  });
+}
+
+function trwCopy(){
+  const text = trwState.rewritten || '';
+  if(!text){ trwStatus('Nothing to copy yet.', true); return; }
+  notesCopyText(text);
+  toast('Rewrite copied');
+}
+
+function trwDownload(){
+  if(!trwState.rewritten){ trwStatus('Nothing to download yet.', true); return; }
+  downloadTextFile(slugifyTitle('rewrite-' + trwState.tone, 'rewrite') + '.txt', trwState.rewritten, 'text/plain;charset=utf-8');
+}
+
+function trwUseInNotes(){
+  if(!trwState.rewritten){ trwStatus('Rewrite something first.', true); return; }
+  nav('notes');
+  notesSave(true);
+  const note = notesBlank();
+  note.title = 'Rewritten (' + trwState.tone + ')';
+  note.content = trwState.rewritten;
+  notesState.notes.unshift(note);
+  notesState.currentId = note.id;
+  notesState.preview = false;
+  notesSaveStore();
+  try{ localStorage.setItem('qf3_notes_last', note.id); }catch{}
+  notesRenderList();
+  notesOpenCurrent();
+  toast('Opened in Notes');
+}
+
+function trwSave(){
+  if(!trwState.rewritten){ trwStatus('Rewrite something first.', true); return; }
+  const row = {
+    id: 'trw_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    tone: trwState.tone, strength: trwState.strength,
+    original: trwState.original, rewritten: trwState.rewritten,
+    changes: trwState.changes, provider: trwState.provider, updatedAt: Date.now()
+  };
+  trwState.saved = [row, ...trwState.saved].slice(0, 20);
+  storeJSON('qf3_rewrites', trwState.saved);
+  trwRenderSaved();
+  toast('Rewrite saved');
+}
+
+function trwRenderSaved(){
+  const box = document.getElementById('trw-saved');
+  if(!box) return;
+  box.innerHTML = trwState.saved.length
+    ? trwState.saved.map((row, index) => `
+      <div class="trw-saved-card">
+        <button onclick="trwOpenSaved(${index})">${esc(row.tone)} · ${esc(trwExcerpt(row.rewritten))}<small>${new Date(row.updatedAt).toLocaleString()}</small></button>
+        <button class="btn btn-ghost btn-sm" onclick="trwDeleteSaved(${index})">✕</button>
+      </div>`).join('')
+    : '<div class="trw-saved-empty">Saved rewrites appear here.</div>';
+}
+
+function trwExcerpt(text){
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > 48 ? clean.slice(0, 48) + '…' : clean;
+}
+
+function trwOpenSaved(index){
+  const row = trwState.saved[index];
+  if(!row) return;
+  trwState.tone = row.tone || 'neutral';
+  trwState.strength = row.strength || 3;
+  trwState.original = row.original || '';
+  trwState.rewritten = row.rewritten || '';
+  trwState.changes = Array.isArray(row.changes) ? row.changes : [];
+  trwState.provider = row.provider || 'local';
+  const source = document.getElementById('trw-source');
+  if(source) source.value = trwState.original;
+  const strength = document.getElementById('trw-strength');
+  if(strength) strength.value = String(trwState.strength);
+  trwStrengthInput(trwState.strength);
+  trwSelectTone(trwState.tone);
+  trwCount();
+  trwRender();
+  trwStatus('Opened a saved rewrite.');
+}
+
+function trwDeleteSaved(index){
+  trwState.saved.splice(index, 1);
+  storeJSON('qf3_rewrites', trwState.saved);
+  trwRenderSaved();
+  toast('Saved rewrite removed');
+}
+
+function trwSample(kind){
+  const source = document.getElementById('trw-source');
+  if(!source) return;
+  source.value = kind === 'essay'
+    ? "I think social media is a really big problem for kids today. It's not good because they get stuff that isn't true and they don't talk to people in real life any more. A lot of people say we should just ban it."
+    : "Hi Sam, I don't think we can make Friday. It's a bit of a mess because the report isn't done and we haven't got the numbers yet. Can we do Monday instead? Thanks!";
+  trwState.tone = kind === 'essay' ? 'academic' : 'neutral';
+  trwSelectTone(trwState.tone);
+  trwCount();
+  trwStatus('Sample loaded. Press Rewrite.');
+}
+
+function trwLoad(){
+  const current = readJSON('qf3_rewrite_current', null);
+  if(current && typeof current === 'object'){
+    trwState.tone = TRW_TONES.some(tone => tone.id === current.tone) ? current.tone : 'academic';
+    trwState.strength = Math.max(1, Math.min(5, Number(current.strength) || 3));
+    trwState.keep = current.keep !== false;
+    trwState.original = String(current.original || '');
+    trwState.rewritten = String(current.rewritten || '');
+    trwState.changes = Array.isArray(current.changes) ? current.changes : [];
+    trwState.provider = String(current.provider || '');
+  }
+  const saved = readJSON('qf3_rewrites', []);
+  trwState.saved = Array.isArray(saved) ? saved.filter(row => row && row.rewritten) : [];
+  const source = document.getElementById('trw-source');
+  if(source) source.value = trwState.original;
+  const strength = document.getElementById('trw-strength');
+  if(strength) strength.value = String(trwState.strength);
+  const keep = document.getElementById('trw-keep');
+  if(keep) keep.checked = trwState.keep;
+  trwStrengthInput(trwState.strength);
+  trwRenderTones();
+  trwCount();
+  trwRender();
+  trwRenderSaved();
+  if(!trwState.rewritten) trwStatus('Pick a tone and press Rewrite.');
+}
+
+/* ─────────────────── ESSAY FEEDBACK ─────────────────── */
+const EFB_CONNECTIVES = ['however', 'therefore', 'furthermore', 'moreover', 'consequently', 'although', 'whereas', 'because', 'thus', 'firstly', 'secondly', 'finally', 'in contrast', 'for example', 'for instance', 'as a result'];
+const EFB_EVIDENCE = ['"', "'", 'according to', '%', 'study', 'research', 'survey', 'data', 'source', 'chapter', 'figure', 'table'];
+let efbState = {question: '', level: 'standard', report: null, saved: []};
+
+function efbCount(){
+  const input = document.getElementById('efb-source');
+  const count = document.getElementById('efb-count');
+  const paras = document.getElementById('efb-paras');
+  const text = input ? input.value : '';
+  const words = trwTokenize(text);
+  if(count) count.textContent = `${words.length} word${words.length === 1 ? '' : 's'}`;
+  if(paras) paras.textContent = `${String(text).split(/\n\s*\n/).filter(part => part.trim()).length} paragraphs`;
+}
+
+function efbStatus(message, isError){
+  const el = document.getElementById('efb-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function efbLocalFeedback(text, question, level){
+  const essay = String(text || '').replace(/\s+$/g, '');
+  const words = (essay.match(/[A-Za-z0-9'’-]+/g) || []);
+  const wordCount = words.length;
+  const sentences = essay.split(/(?<=[.!?])\s+/).map(part => part.trim()).filter(Boolean);
+  const paragraphs = essay.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean);
+  const avgSentence = sentences.length ? Math.round(wordCount / sentences.length * 10) / 10 : 0;
+  const lower = essay.toLowerCase();
+  const connectiveHits = EFB_CONNECTIVES.filter(marker => lower.includes(marker)).length;
+  const evidenceHits = EFB_EVIDENCE.filter(marker => lower.includes(marker)).length;
+  const clamp = value => Math.max(0, Math.min(10, Math.round(value)));
+
+  const task = wordCount ? clamp(Math.min(10, wordCount / 90)) : 0;
+  const evidence = clamp(2 + evidenceHits * 1.4 + (lower.includes('example') ? 2 : 0));
+  const structure = clamp(2 + paragraphs.length * 1.1 + connectiveHits * 0.5);
+  const language = sentences.length ? clamp(8 - Math.abs(avgSentence - 18) * 0.25) : 0;
+  const criteria = [
+    {name: 'Task and argument', score: task, comment: 'Answer the exact question and keep one clear line of argument.'},
+    {name: 'Evidence and examples', score: evidence, comment: 'Add specific examples, quotes, or data and explain how each supports the point.'},
+    {name: 'Structure and links', score: structure, comment: 'Use paragraphs with topic sentences and signpost with connectives.'},
+    {name: 'Language and accuracy', score: language, comment: 'Vary sentence length and check subject–verb agreement and tense.'}
+  ];
+  const overall = Math.round(criteria.reduce((sum, item) => sum + item.score, 0) / 40 * 100);
+
+  const strengths = [];
+  const improvements = [];
+  if(wordCount >= 250) strengths.push('The essay has enough length to develop an argument.');
+  else improvements.push('It is quite short — aim for at least 300 words to develop each point.');
+  if(paragraphs.length >= 4) strengths.push('It is split into clear paragraphs.');
+  else improvements.push('Use more paragraphs: one idea per paragraph with a topic sentence.');
+  if(connectiveHits >= 3) strengths.push('Ideas are connected with signposting words.');
+  else improvements.push('Add connectives (however, therefore, for example) to link ideas.');
+  if(evidenceHits >= 2) strengths.push('There is at least some evidence or reference to support points.');
+  else improvements.push('Back up claims with a specific example, quote, or figure.');
+  if(avgSentence > 26) improvements.push(`Average sentence length is ${avgSentence} words — split the longest sentences.`);
+  else if(avgSentence && avgSentence < 12) improvements.push(`Average sentence length is ${avgSentence} words — combine some short sentences for flow.`);
+
+  const plan = [
+    'Re-read the question and write a one-line thesis in the introduction.',
+    'For each body paragraph, add topic sentence → evidence → explanation → link.',
+    'Finish with a conclusion that answers the question directly; then proofread aloud.'
+  ];
+  const band = overall >= 80 ? 'Band 5' : overall >= 65 ? 'Band 4' : overall >= 50 ? 'Band 3' : overall >= 35 ? 'Band 2' : 'Band 1';
+  return {band, overall, word_count: wordCount, criteria, strengths: strengths.slice(0, 5), improvements: improvements.slice(0, 6), plan, provider: 'local'};
+}
+
+function efbRender(){
+  const report = efbState.report;
+  const empty = document.getElementById('efb-empty');
+  const result = document.getElementById('efb-result');
+  if(!report){
+    if(empty) empty.style.display = '';
+    if(result) result.style.display = 'none';
+    return;
+  }
+  if(empty) empty.style.display = 'none';
+  if(result) result.style.display = '';
+  const overall = document.getElementById('efb-overall');
+  if(overall) overall.textContent = String(report.overall);
+  const band = document.getElementById('efb-band');
+  if(band) band.textContent = report.band || 'Report';
+  const meta = document.getElementById('efb-meta');
+  if(meta) meta.textContent = `${report.word_count || 0} words · ${efbState.level}`;
+  const provider = document.getElementById('efb-provider');
+  if(provider) provider.textContent = report.provider || 'AI';
+  const criteria = document.getElementById('efb-criteria');
+  if(criteria){
+    criteria.innerHTML = (report.criteria || []).map(item => `
+      <div class="efb-crit">
+        <div class="efb-crit-head"><span class="efb-crit-name">${esc(item.name)}</span><span class="efb-crit-score">${item.score}/10</span></div>
+        <div class="efb-bar"><div class="efb-bar-fill" style="width:${Math.max(0, Math.min(100, item.score * 10))}%"></div></div>
+        <div class="efb-crit-comment">${esc(item.comment)}</div>
+      </div>`).join('');
+  }
+  const strengths = document.getElementById('efb-strengths');
+  if(strengths) strengths.innerHTML = (report.strengths || []).map(item => `<li>${esc(item)}</li>`).join('') || '<li>Keep going — there is a base to build on.</li>';
+  const improvements = document.getElementById('efb-improvements');
+  if(improvements) improvements.innerHTML = (report.improvements || []).map(item => `<li>${esc(item)}</li>`).join('');
+  const plan = document.getElementById('efb-plan');
+  if(plan) plan.innerHTML = (report.plan || []).map(item => `<li>${esc(item)}</li>`).join('');
+}
+
+async function efbRun(){
+  const input = document.getElementById('efb-source');
+  const text = input ? input.value.trim() : '';
+  if((text.match(/[A-Za-z0-9'’-]+/g) || []).length < 40){ efbStatus('Paste at least a short paragraph to mark.', true); return; }
+  const question = ((document.getElementById('efb-question') || {}).value || '').trim();
+  const level = (document.getElementById('efb-level') || {}).value || 'standard';
+  efbState.question = question;
+  efbState.level = level;
+  const button = document.getElementById('efb-go');
+  if(button) button.disabled = true;
+  efbStatus('Marking...');
+  try{
+    const data = await postJSON('/api/tools/essay', {text, question, level});
+    if(!data || !data.criteria) throw new Error('The marker returned nothing.');
+    efbState.report = data;
+    efbSaveCurrent();
+    efbRender();
+    efbStatus(`Marked: ${data.overall}/100 · ${data.provider || 'ai'}` + (data.note ? ' · ' + data.note : ''));
+    toast('Essay marked');
+  }catch(err){
+    efbState.report = efbLocalFeedback(text, question, level);
+    efbState.report.note = 'Heuristic review — AI was unavailable.';
+    efbSaveCurrent();
+    efbRender();
+    efbStatus('AI unavailable — this is a heuristic review. Use it as a checklist.', true);
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function efbSaveCurrent(){
+  storeJSON('qf3_essay_current', {
+    question: efbState.question, level: efbState.level, report: efbState.report, updatedAt: Date.now()
+  });
+}
+
+function efbReportText(){
+  const report = efbState.report;
+  if(!report) return '';
+  const lines = [
+    `# Essay feedback — ${report.overall}/100 (${report.band || ''})`,
+    '',
+    `Question: ${efbState.question || '(not supplied)'}`,
+    `Level: ${efbState.level}`,
+    '',
+    '## Criteria',
+    ''
+  ];
+  (report.criteria || []).forEach(item => lines.push(`- **${item.name}: ${item.score}/10** — ${item.comment}`));
+  lines.push('', '## What works', '');
+  (report.strengths || []).forEach(item => lines.push(`- ${item}`));
+  lines.push('', '## What to fix', '');
+  (report.improvements || []).forEach(item => lines.push(`- ${item}`));
+  lines.push('', '## Rewrite plan', '');
+  (report.plan || []).forEach((item, index) => lines.push(`${index + 1}. ${item}`));
+  return lines.join('\n');
+}
+
+function efbCopy(){
+  if(!efbState.report){ efbStatus('Nothing to copy yet.', true); return; }
+  notesCopyText(efbReportText());
+  toast('Report copied');
+}
+
+function efbDownload(){
+  if(!efbState.report){ efbStatus('Nothing to download yet.', true); return; }
+  downloadTextFile('essay-feedback.md', efbReportText(), 'text/markdown;charset=utf-8');
+}
+
+function efbSave(){
+  if(!efbState.report){ efbStatus('Mark an essay first.', true); return; }
+  const row = {
+    id: 'efb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    question: efbState.question, level: efbState.level, report: efbState.report, updatedAt: Date.now()
+  };
+  efbState.saved = [row, ...efbState.saved].slice(0, 20);
+  storeJSON('qf3_essays', efbState.saved);
+  efbRenderSaved();
+  toast('Report saved');
+}
+
+function efbRenderSaved(){
+  const box = document.getElementById('efb-saved');
+  if(!box) return;
+  box.innerHTML = efbState.saved.length
+    ? efbState.saved.map((row, index) => `
+      <div class="efb-saved-card">
+        <button onclick="efbOpenSaved(${index})">${esc(trwExcerpt(row.question) || 'Untitled essay')}<small>${row.report ? row.report.overall + '/100 · ' : ''}${new Date(row.updatedAt).toLocaleString()}</small></button>
+        <button class="btn btn-ghost btn-sm" onclick="efbDeleteSaved(${index})">✕</button>
+      </div>`).join('')
+    : '<div class="efb-saved-empty">Saved reports appear here.</div>';
+}
+
+function efbOpenSaved(index){
+  const row = efbState.saved[index];
+  if(!row) return;
+  efbState.question = row.question || '';
+  efbState.level = row.level || 'standard';
+  efbState.report = row.report || null;
+  const question = document.getElementById('efb-question');
+  if(question) question.value = efbState.question;
+  const level = document.getElementById('efb-level');
+  if(level) level.value = efbState.level;
+  efbRender();
+  efbStatus('Opened a saved report.');
+}
+
+function efbDeleteSaved(index){
+  efbState.saved.splice(index, 1);
+  storeJSON('qf3_essays', efbState.saved);
+  efbRenderSaved();
+  toast('Saved report removed');
+}
+
+function efbLoad(){
+  const current = readJSON('qf3_essay_current', null);
+  if(current && current.report){
+    efbState.question = String(current.question || '');
+    efbState.level = String(current.level || 'standard');
+    efbState.report = current.report;
+  }else{
+    efbState.report = null;
+  }
+  const saved = readJSON('qf3_essays', []);
+  efbState.saved = Array.isArray(saved) ? saved.filter(row => row && row.report) : [];
+  const question = document.getElementById('efb-question');
+  if(question) question.value = efbState.question;
+  const level = document.getElementById('efb-level');
+  if(level) level.value = efbState.level;
+  efbCount();
+  efbRender();
+  efbRenderSaved();
+}
+
+/* ─────────────────── AUTRON DAILYS ─────────────────── */
+const DLY_DAY = 86400000;
+let dlyState = {plan: null, log: {}, settings: {goal: 5, focus: 'balanced'}, streak: 0, best: 0};
+
+function dlyDateKey(date){
+  const d = date instanceof Date ? date : new Date(date);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function dlyToday(){ return dlyDateKey(new Date()); }
+
+function dlySaveSettings(){
+  const goal = document.getElementById('dly-goal');
+  const focus = document.getElementById('dly-focus');
+  if(goal) dlyState.settings.goal = Math.max(3, Math.min(12, Number(goal.value) || 5));
+  if(focus) dlyState.settings.focus = focus.value || 'balanced';
+  storeJSON('qf3_dailys_settings', dlyState.settings);
+}
+
+function dlyStatus(message, isError){
+  const el = document.getElementById('dly-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function dlyDueItems(){
+  const items = [];
+  try{
+    const due = srsAllDue();
+    (due.perQuiz || []).slice(0, 6).forEach(entry => {
+      items.push({
+        id: 'due_' + entry.quiz.id,
+        kind: 'Review',
+        label: `Review ${entry.due} due card${entry.due === 1 ? '' : 's'}`,
+        sub: entry.quiz.title,
+        qid: entry.quiz.id
+      });
+    });
+  }catch{}
+  return items;
+}
+
+function dlyWeakItems(){
+  const items = [];
+  const attempts = DB.get('attempts') || [];
+  const seen = new Set();
+  attempts.slice().reverse().forEach(attempt => {
+    const title = String((attempt && (attempt.quizTitle || attempt.title)) || '').trim();
+    const quizId = attempt && (attempt.quizId || attempt.id);
+    const pct = Number(attempt && attempt.percentage);
+    if(!title || !Number.isFinite(pct) || pct >= 70) return;
+    const key = title.toLowerCase();
+    if(seen.has(key)) return;
+    seen.add(key);
+    items.push({
+      id: 'weak_' + key.replace(/[^a-z0-9]+/g, '_').slice(0, 40),
+      kind: 'Practise',
+      label: `Retake “${trwExcerpt(title)}”`,
+      sub: `Last score ${pct}% — aim for 80%+`,
+      qid: quizId
+    });
+  });
+  return items.slice(0, 5);
+}
+
+function dlyRecallItems(){
+  const items = [];
+  const quizzes = (typeof mergeQuizLists === 'function') ? mergeQuizLists(DB.get('quizzes') || [], (typeof exploreAll !== 'undefined' && exploreAll) || []) : (DB.get('quizzes') || []);
+  const withQuestions = quizzes.filter(quiz => (quiz.questions || []).length);
+  if(withQuestions.length){
+    const pick = withQuestions[Math.floor(Math.random() * withQuestions.length)];
+    items.push({id: 'new_' + pick.id, kind: 'Learn', label: `Study something new in “${trwExcerpt(pick.title)}”`, sub: 'Read a section, then make 3 cards.', qid: pick.id});
+  }
+  items.push({id: 'recall_blurt', kind: 'Recall', label: 'Blurt what you remember', sub: 'Close your notes and write for 3 minutes.', qid: ''});
+  items.push({id: 'recall_teach', kind: 'Recall', label: 'Teach one idea aloud', sub: 'Explain it as if to a classmate in 90 seconds.', qid: ''});
+  return items;
+}
+
+function dlyBuildPlan(force){
+  const today = dlyToday();
+  if(!force && dlyState.plan && dlyState.plan.date === today && (dlyState.plan.items || []).length){
+    return dlyState.plan;
+  }
+  const goal = dlyState.settings.goal;
+  const focus = dlyState.settings.focus;
+  let pool;
+  if(focus === 'due') pool = dlyDueItems().concat(dlyWeakItems(), dlyRecallItems());
+  else if(focus === 'weak') pool = dlyWeakItems().concat(dlyDueItems(), dlyRecallItems());
+  else if(focus === 'new') pool = dlyRecallItems().concat(dlyDueItems(), dlyWeakItems());
+  else pool = dlyDueItems().concat(dlyWeakItems(), dlyRecallItems());
+
+  const items = [];
+  const used = new Set();
+  pool.forEach(item => {
+    if(items.length >= goal || used.has(item.id)) return;
+    used.add(item.id);
+    items.push({...item, done: false});
+  });
+  // Always end with a recall task if the pool ran dry.
+  if(items.length < goal){
+    dlyRecallItems().forEach(item => {
+      if(items.length >= goal || used.has(item.id)) return;
+      used.add(item.id);
+      items.push({...item, done: false});
+    });
+  }
+  dlyState.plan = {date: today, items};
+  dlySavePlan();
+  return dlyState.plan;
+}
+
+function dlySavePlan(){
+  storeJSON('qf3_dailys_plan', dlyState.plan);
+  dlySyncLog();
+}
+
+function dlySyncLog(){
+  const today = dlyToday();
+  const plan = dlyState.plan;
+  if(!plan || plan.date !== today) return;
+  const done = (plan.items || []).filter(item => item.done).length;
+  dlyState.log[today] = {done, total: (plan.items || []).length};
+  storeJSON('qf3_dailys_log', dlyState.log);
+}
+
+function dlyToggle(id){
+  const plan = dlyState.plan;
+  if(!plan) return;
+  const item = (plan.items || []).find(row => row.id === id);
+  if(!item) return;
+  item.done = !item.done;
+  dlySavePlan();
+  dlyRender();
+  if(item.done && item.qid) toast(`Done: ${item.label}`);
+}
+
+function dlyDayComplete(key){
+  const entry = dlyState.log[key];
+  return !!(entry && entry.total && entry.done >= entry.total);
+}
+
+function dlyComputeStreak(){
+  let streak = 0;
+  let cursor = new Date();
+  if(!dlyDayComplete(dlyToday())) cursor = new Date(Date.now() - DLY_DAY);
+  let guard = 0;
+  while(guard++ < 400){
+    const key = dlyDateKey(cursor);
+    if(dlyDayComplete(key)){ streak += 1; cursor = new Date(cursor.getTime() - DLY_DAY); }
+    else break;
+  }
+  return streak;
+}
+
+function dlyComputeBest(){
+  const keys = Object.keys(dlyState.log).sort();
+  let best = 0;
+  let run = 0;
+  let previous = null;
+  keys.forEach(key => {
+    if(!dlyDayComplete(key)){ run = 0; previous = key; return; }
+    if(previous){
+      const gap = (new Date(key).getTime() - new Date(previous).getTime()) / DLY_DAY;
+      run = gap <= 1.5 ? run + 1 : 1;
+    }else{
+      run = 1;
+    }
+    best = Math.max(best, run);
+    previous = key;
+  });
+  return best;
+}
+
+function dlyRender(){
+  dlyState.streak = dlyComputeStreak();
+  dlyState.best = dlyComputeBest();
+  const streak = document.getElementById('dly-streak');
+  if(streak) streak.textContent = String(dlyState.streak);
+  const flame = document.getElementById('dly-flame');
+  if(flame) flame.textContent = dlyState.streak >= 7 ? '🔥' : dlyState.streak > 0 ? '🔥' : '🕯️';
+
+  const plan = dlyState.plan;
+  const items = (plan && plan.items) || [];
+  const done = items.filter(item => item.done).length;
+  const kpAllTime = Object.keys(dlyState.log).reduce((sum, key) => sum + (dlyState.log[key].done || 0), 0);
+  const stats = document.getElementById('dly-head-stats');
+  if(stats){
+    stats.innerHTML = `<span><b>${done}/${items.length}</b> today</span>
+      <span><b>${dlyState.best}</b> best streak</span>
+      <span><b>${kpAllTime}</b> knowledge points</span>`;
+  }
+
+  const date = document.getElementById('dly-date');
+  if(date) date.textContent = new Date().toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'});
+
+  const list = document.getElementById('dly-list');
+  if(list){
+    list.innerHTML = items.length
+      ? items.map(item => `
+        <label class="dly-item ${item.done ? 'done' : ''}">
+          <input type="checkbox" ${item.done ? 'checked' : ''} onchange="dlyToggle('${esc(item.id)}')"/>
+          <span class="dly-item-body">
+            <span class="dly-item-label">${esc(item.label)}</span>
+            <span class="dly-item-sub">${esc(item.sub || '')}</span>
+          </span>
+          <span class="dly-item-kind">${esc(item.kind)}</span>
+        </label>`).join('')
+      : '<div class="dly-empty">Build today\'s plan to get your daily mix.</div>';
+  }
+
+  const kp = document.getElementById('dly-kp');
+  if(kp){
+    kp.innerHTML = `<div><b>${kpAllTime}</b> points earned</div>
+      <div><b>${Object.keys(dlyState.log).length}</b> active days</div>
+      <div><b>${dlyState.streak}</b> current streak</div>
+      <div><b>${dlyState.best}</b> best streak</div>`;
+  }
+  dlyRenderHeat();
+}
+
+function dlyRenderHeat(){
+  const box = document.getElementById('dly-heat');
+  if(!box) return;
+  const weeks = 16;
+  const total = weeks * 7;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const startOffset = (today.getDay() + 6) % 7; // Monday-first
+  const start = new Date(today.getTime() - (total - 1 - 0) * DLY_DAY - startOffset * DLY_DAY);
+  const cells = [];
+  for(let index = 0; index < total; index += 1){
+    const day = new Date(start.getTime() + index * DLY_DAY);
+    const key = dlyDateKey(day);
+    const entry = dlyState.log[key];
+    let level = 0;
+    if(entry && entry.total){
+      const ratio = entry.done / entry.total;
+      level = ratio >= 1 ? 4 : ratio >= 0.66 ? 3 : ratio >= 0.33 ? 2 : entry.done > 0 ? 1 : 0;
+    }
+    const future = day.getTime() > today.getTime();
+    cells.push(`<span class="dly-cell l${future ? 0 : level}" title="${key}${entry ? ' · ' + entry.done + '/' + entry.total : ''}"></span>`);
+  }
+  box.innerHTML = cells.join('');
+}
+
+function dlyComplete(){
+  const plan = dlyState.plan;
+  if(!plan || !(plan.items || []).length){ dlyStatus('Build today\'s plan first.', true); return; }
+  plan.items.forEach(item => { item.done = true; });
+  dlySavePlan();
+  dlyRender();
+  dlyStatus('Day complete. Streak updated — see you tomorrow.');
+  toast('Daily plan complete 🎉');
+}
+
+function dlyBuild(force){
+  dlyState.settings.goal = Math.max(3, Math.min(12, Number(dlyState.settings.goal) || 5));
+  dlyBuildPlan(!!force);
+  dlyRender();
+  dlyStatus('Today\'s plan is ready — tap items to tick them off.');
+}
+
+function dlyReset(){
+  if(typeof window.confirm === 'function' && !window.confirm('Clear your daily history, streak, and today\'s plan?')) return;
+  dlyState.log = {};
+  dlyState.plan = {date: dlyToday(), items: []};
+  storeJSON('qf3_dailys_log', {});
+  storeJSON('qf3_dailys_plan', dlyState.plan);
+  dlyRender();
+  dlyStatus('Daily history cleared.');
+}
+
+function dlyLoad(){
+  const settings = readJSON('qf3_dailys_settings', null);
+  if(settings && typeof settings === 'object'){
+    dlyState.settings.goal = Math.max(3, Math.min(12, Number(settings.goal) || 5));
+    dlyState.settings.focus = ['balanced', 'due', 'weak', 'new'].includes(settings.focus) ? settings.focus : 'balanced';
+  }
+  const log = readJSON('qf3_dailys_log', {});
+  dlyState.log = log && typeof log === 'object' ? log : {};
+  const plan = readJSON('qf3_dailys_plan', null);
+  dlyState.plan = plan && plan.date === dlyToday() ? plan : null;
+  const goal = document.getElementById('dly-goal');
+  if(goal) goal.value = String(dlyState.settings.goal);
+  const focus = document.getElementById('dly-focus');
+  if(focus) focus.value = dlyState.settings.focus;
+  dlyBuild(false);
+}
+
+/* ─────────────────── TEMPLATE HUB ─────────────────── */
+const TPL_CATEGORIES = ['All', 'Study', 'Writing', 'Presenting', 'Business', 'Trackers'];
+let tplState = {category: 'All', query: '', current: null};
+
+function tplText(lines){ return lines.join('\n'); }
+
+const TPL_TEMPLATES = [
+  {id: 'weekly-plan', name: 'Weekly Study Plan', icon: '🗓️', category: 'Study', target: 'notes',
+   desc: 'Block out a week of study with goals, sessions, and a review slot.',
+   content: tplText(['# Weekly Study Plan', '', '## Goal for the week', '- ', '', '## Subjects to cover', '| Day | Subject | Topic | Minutes |', '| --- | --- | --- | --- |', '| Mon |  |  |  |', '| Tue |  |  |  |', '| Wed |  |  |  |', '| Thu |  |  |  |', '| Fri |  |  |  |', '| Sat |  |  |  |', '| Sun |  | Review | 60 |', '', '## Daily habits', '- [ ] 25-minute focus block', '- [ ] Review yesterday', '- [ ] Blurt what I learned'])},
+  {id: 'exam-timetable', name: 'Exam Revision Timetable', icon: '📆', category: 'Study', target: 'roadmap',
+   desc: 'A countdown plan from today to exam day with spaced reviews.',
+   content: tplText(['# Exam Revision Timetable', '', 'Exam: ', 'Days until exam: ', '', '## Weekly themes', '- Week 1: core content', '- Week 2: practice questions', '- Week 3: past papers', '- Week 4: weak spots + timed mocks', '', '## Daily rhythm', '1. Warm-up recall (10 min)', '2. New content (40 min)', '3. Practice (30 min)', '4. Review mistakes (20 min)'])},
+  {id: 'cornell', name: 'Cornell Notes', icon: '📓', category: 'Study', target: 'notes',
+   desc: 'Cue column, notes, and a summary — the classic recall format.',
+   content: tplText(['# Cornell Notes', '', '**Topic:**', '**Date:**', '', '| Cues / Questions | Notes |', '| --- | --- |', '|  |  |', '|  |  |', '|  |  |', '', '## Summary', ''])},
+  {id: 'flashcard-set', name: 'Flashcard Set Builder', icon: '🃏', category: 'Study', target: 'notes',
+   desc: 'Draft question-and-answer pairs you can turn into a quiz.',
+   content: tplText(['# Flashcard Set', '', '## Question', 'Answer', '', '---', '', '## Question', 'Answer', '', '---', '', '## Question', 'Answer'])},
+  {id: 'peel', name: 'PEEL Essay Plan', icon: '✍️', category: 'Writing', target: 'essay',
+   desc: 'Point, Evidence, Explanation, Link — one block per paragraph.',
+   content: tplText(['Intro: set the context and state a clear thesis.', '', 'Paragraph 1', 'Point: ', 'Evidence: ', 'Explanation: ', 'Link: ', '', 'Paragraph 2', 'Point: ', 'Evidence: ', 'Explanation: ', 'Link: ', '', 'Paragraph 3', 'Point: ', 'Evidence: ', 'Explanation: ', 'Link: ', '', 'Conclusion: restate the thesis and answer the question directly.'])},
+  {id: 'essay-intro', name: 'Essay Introduction Builder', icon: '🧭', category: 'Writing', target: 'essay',
+   desc: 'Hook, background, thesis, and roadmap in one short skeleton.',
+   content: tplText(['Hook (a striking fact or question):', '', 'Background (define key terms, set the context):', '', 'Thesis (your one-line argument):', '', 'Roadmap (the 3 points you will make):', '1. ', '2. ', '3. '])},
+  {id: 'lit-review', name: 'Literature Review Outline', icon: '📚', category: 'Writing', target: 'notes',
+   desc: 'Organise sources by theme with space for synthesis.',
+   content: tplText(['# Literature Review', '', '## Question', '', '## Theme 1', '- Source: ', '  - Finding: ', '  - Strength: ', '  - Limitation: ', '', '## Theme 2', '- Source: ', '', '## Theme 3', '- Source: ', '', '## Synthesis', '- Where do the sources agree?', '- Where do they conflict?', '- What gap remains?'])},
+  {id: 'lab-report', name: 'Lab Report', icon: '🔬', category: 'Writing', target: 'notes',
+   desc: 'Aim, method, results, and discussion in the standard structure.',
+   content: tplText(['# Lab Report', '', '**Title:**', '**Aim:**', '', '## Hypothesis', '', '## Method', '1. ', '2. ', '', '## Results', '', '## Discussion', '- Explain the results', '- Sources of error', '- Improvements', '', '## Conclusion', ''])},
+  {id: 'preso-outline', name: 'Presentation Outline', icon: '📽️', category: 'Presenting', target: 'presentation',
+   desc: 'A slide-by-slide outline with speaker notes.',
+   content: tplText(['Title slide: topic and your name', '', 'Slide 1: Why this matters', '- key stat', '- the question', '', 'Slide 2: Core idea', '- definition', '- example', '', 'Slide 3: Evidence', '- data', '- interpretation', '', 'Slide 4: Counterpoint', '', 'Slide 5: Conclusion and call to action'])},
+  {id: 'five-min-talk', name: 'Five-Minute Talk Script', icon: '🎤', category: 'Presenting', target: 'presentation',
+   desc: 'Open, three points, and a close — timed to five minutes.',
+   content: tplText(['Open (30s): a hook and your headline.', '', 'Point 1 (90s): claim → evidence → so what.', '', 'Point 2 (90s): claim → evidence → so what.', '', 'Point 3 (60s): the one thing to remember.', '', 'Close (30s): restate the headline and a call to action.'])},
+  {id: 'project-proposal', name: 'Project Proposal', icon: '📄', category: 'Business', target: 'notes',
+   desc: 'Problem, objectives, scope, plan, and risks on one page.',
+   content: tplText(['# Project Proposal', '', '## Summary', '', '## Problem', '', '## Objectives', '1. ', '2. ', '', '## Scope', '- In scope:', '- Out of scope:', '', '## Plan & milestones', '| Milestone | Owner | Date |', '| --- | --- | --- |', '|  |  |  |', '', '## Risks', '- ', '', '## Budget', ''])},
+  {id: 'meeting-notes', name: 'Meeting Agenda & Minutes', icon: '🗒️', category: 'Business', target: 'notes',
+   desc: 'Agenda up front, decisions and actions after.',
+   content: tplText(['# Meeting — Agenda & Minutes', '', '**Date:**  **Attendees:**', '', '## Agenda', '1. ', '2. ', '3. ', '', '## Discussion notes', '', '## Decisions', '- ', '', '## Actions', '| Action | Owner | Due |', '| --- | --- | --- |', '|  |  |  |'])},
+  {id: 'swot', name: 'SWOT Analysis', icon: '🧩', category: 'Business', target: 'notes',
+   desc: 'Strengths, weaknesses, opportunities, and threats in a grid.',
+   content: tplText(['# SWOT Analysis', '', '| Strengths | Weaknesses |', '| --- | --- |', '|  |  |', '', '| Opportunities | Threats |', '| --- | --- |', '|  |  |', '', '## So what?', '- Leverage strengths to…', '- Fix weaknesses by…'])},
+  {id: 'habit-tracker', name: 'Habit Tracker', icon: '✅', category: 'Trackers', target: 'notes',
+   desc: 'A month grid to tick off daily study habits.',
+   content: tplText(['# Habit Tracker', '', '| Habit | M | T | W | T | F | S | S |', '| --- | --- | --- | --- | --- | --- | --- | --- |', '| Study 1 hour |  |  |  |  |  |  |  |', '| Review notes |  |  |  |  |  |  |  |', '| Practise questions |  |  |  |  |  |  |  |', '| Sleep 8 hours |  |  |  |  |  |  |  |'])},
+  {id: 'assignment-tracker', name: 'Assignment Tracker', icon: '📋', category: 'Trackers', target: 'notes',
+   desc: 'Every deadline, status, and next step in one table.',
+   content: tplText(['# Assignment Tracker', '', '| Assignment | Subject | Due | Status | Next step |', '| --- | --- | --- | --- | --- |', '|  |  |  | Not started |  |', '|  |  |  | In progress |  |', '', 'Legend: Not started · In progress · Blocked · Done'])},
+  {id: 'reading-log', name: 'Reading Log', icon: '📖', category: 'Trackers', target: 'notes',
+   desc: 'Track what you read, the key idea, and a useful quote.',
+   content: tplText(['# Reading Log', '', '| Title | Pages | Key idea | Quote | Rating |', '| --- | --- | --- | --- | --- |', '|  |  |  |  |  |', '|  |  |  |  |  |'])},
+  {id: 'personal-statement', name: 'Personal Statement', icon: '🎓', category: 'Writing', target: 'essay',
+   desc: 'A four-paragraph skeleton for applications and cover letters.',
+   content: tplText(['Paragraph 1 — Why this subject: the moment or interest that started it.', '', 'Paragraph 2 — What I have done: projects, reading, or work that shows commitment.', '', 'Paragraph 3 — What I bring: skills, perspective, and how I work with others.', '', 'Paragraph 4 — Why this course: what I want to learn next and how it fits.'])}
+];
+
+function tplRenderFilters(){
+  const box = document.getElementById('tpl-filters');
+  if(!box) return;
+  box.innerHTML = TPL_CATEGORIES.map(cat =>
+    `<button class="pill${cat === tplState.category ? ' active' : ''}" onclick="tplSetCategory('${esc(cat)}')">${esc(cat)}</button>`
+  ).join('');
+}
+
+function tplSetCategory(cat){
+  tplState.category = cat;
+  tplRenderFilters();
+  tplRender();
+}
+
+function tplSearchInput(value){
+  tplState.query = value || '';
+  tplRender();
+}
+
+function tplFiltered(){
+  const q = tplState.query.trim().toLowerCase();
+  return TPL_TEMPLATES.filter(tpl => {
+    if(tplState.category !== 'All' && tpl.category !== tplState.category) return false;
+    if(!q) return true;
+    return [tpl.name, tpl.desc, tpl.category].join(' ').toLowerCase().includes(q);
+  });
+}
+
+function tplRender(){
+  const grid = document.getElementById('tpl-grid');
+  if(!grid) return;
+  const rows = tplFiltered();
+  grid.innerHTML = rows.length
+    ? rows.map(tpl => `
+      <div class="tpl-card">
+        <div class="tpl-card-top"><span class="tpl-card-icon">${tpl.icon}</span><span class="tpl-card-cat">${esc(tpl.category)}</span></div>
+        <div class="tpl-card-name">${esc(tpl.name)}</div>
+        <div class="tpl-card-desc">${esc(tpl.desc)}</div>
+        <div class="tpl-card-actions">
+          <button class="btn btn-primary btn-sm" onclick="tplPreview('${esc(tpl.id)}')">Preview</button>
+          <button class="btn btn-secondary btn-sm" onclick="tplOpen('${esc(tpl.id)}')">Open in ${esc(tplTargetLabel(tpl.target))}</button>
+        </div>
+      </div>`).join('')
+    : '<div class="tpl-saved-empty">No templates match that search.</div>';
+  const count = document.getElementById('tpl-count');
+  if(count) count.textContent = `Showing ${rows.length} of ${TPL_TEMPLATES.length} templates`;
+}
+
+function tplTargetLabel(target){
+  return {notes: 'Notes', essay: 'Essay', presentation: 'Presentation', roadmap: 'Roadmap'}[target] || 'tool';
+}
+
+function tplPreview(id){
+  const tpl = TPL_TEMPLATES.find(item => item.id === id);
+  if(!tpl) return;
+  tplState.current = tpl;
+  const box = document.getElementById('tpl-preview');
+  const title = document.getElementById('tpl-preview-title');
+  const body = document.getElementById('tpl-preview-body');
+  const openBtn = document.getElementById('tpl-open-btn');
+  if(title) title.textContent = tpl.icon + ' ' + tpl.name;
+  if(body) body.textContent = tpl.content;
+  if(openBtn) openBtn.textContent = 'Open in ' + tplTargetLabel(tpl.target);
+  if(box) box.style.display = '';
+  if(box && box.scrollIntoView) box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+function tplClosePreview(){
+  const box = document.getElementById('tpl-preview');
+  if(box) box.style.display = 'none';
+  tplState.current = null;
+}
+
+function tplOpenCurrent(){
+  if(tplState.current) tplOpen(tplState.current.id);
+}
+
+function tplCopyCurrent(){
+  if(!tplState.current) return;
+  notesCopyText(tplState.current.content);
+  toast('Template copied');
+}
+
+function tplCopy(id){
+  const tpl = TPL_TEMPLATES.find(item => item.id === id);
+  if(!tpl) return;
+  notesCopyText(tpl.content);
+  toast('Template copied');
+}
+
+function tplDownloadCurrent(){
+  if(!tplState.current) return;
+  tplDownload(tplState.current.id);
+}
+
+function tplDownload(id){
+  const tpl = TPL_TEMPLATES.find(item => item.id === id);
+  if(!tpl) return;
+  downloadTextFile(slugifyTitle(tpl.name, 'template') + '.md', tpl.content, 'text/markdown;charset=utf-8');
+}
+
+function tplOpen(id){
+  const tpl = TPL_TEMPLATES.find(item => item.id === id);
+  if(!tpl) return;
+  if(tpl.target === 'notes'){
+    nav('notes');
+    notesSave(true);
+    const note = notesBlank();
+    note.title = tpl.name;
+    note.content = tpl.content;
+    notesState.notes.unshift(note);
+    notesState.currentId = note.id;
+    notesState.preview = false;
+    notesSaveStore();
+    try{ localStorage.setItem('qf3_notes_last', note.id); }catch{}
+    notesRenderList();
+    notesOpenCurrent();
+    toast('Template opened in Notes');
+    return;
+  }
+  if(tpl.target === 'essay'){
+    nav('essay-feedback');
+    const source = document.getElementById('efb-source');
+    if(source) source.value = tpl.content;
+    efbCount();
+    efbStatus('Template loaded — add your question and mark it.');
+    toast('Template opened in Essay Feedback');
+    return;
+  }
+  if(tpl.target === 'presentation'){
+    nav('presentation');
+    presState.title = tpl.name;
+    presState.subtitle = '';
+    presState.slides = tpl.content.split('\n').filter(line => line.trim()).slice(0, 12).map((line, index) => {
+      if(index === 0) return {title: tpl.name, bullets: [line.trim()], notes: ''};
+      const parts = line.split(':');
+      return {title: (parts[0] || 'Slide ' + index).trim().slice(0, 80), bullets: [line.trim().slice(0, 160)], notes: ''};
+    });
+    if(!presState.slides.length) presState.slides = [{title: tpl.name, bullets: ['Add your points'], notes: ''}];
+    presState.index = 0;
+    presSaveCurrent();
+    presRender();
+    presStatus('Template loaded into the deck editor.');
+    toast('Template opened in Presentation Gen');
+    return;
+  }
+  if(tpl.target === 'roadmap'){
+    nav('roadmaps');
+    const source = document.getElementById('rm-source');
+    const topic = document.getElementById('rm-topic');
+    if(source) source.value = tpl.content;
+    if(topic && !topic.value) topic.value = tpl.name;
+    rmStatus('Template loaded — set your days and deadline, then build the plan.');
+    toast('Template opened in Study Roadmaps');
+  }
+}
+
+function tplLoad(){
+  tplState.category = 'All';
+  tplState.query = '';
+  const search = document.getElementById('tpl-search');
+  if(search) search.value = '';
+  tplRenderFilters();
+  tplRender();
+  tplClosePreview();
+}
+
 
 /* ═══════════════════════════════════════════════════════
    BOOT

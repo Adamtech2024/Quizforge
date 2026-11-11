@@ -630,3 +630,96 @@ git reset --hard patch-6
 Reverting removes the four workspaces and the two API routes. Local data
 (`qf3_presentation*`, `qf3_roadmap*`, `qf3_pomodoro*`, `qf3_speed*`) is left
 untouched and simply unused until the patch is restored.
+
+---
+
+## Patch 8 — Tone Rewriter, Essay Feedback, AuTron Dailys, Template Hub (2026-11-11)
+
+Tag: `patch-8`
+
+### Added
+
+- **Tone Rewriter** (`/tone-rewriter`): rewrite text in a target tone and see
+  every change.
+  - Six tones (casual, neutral, academic, exam, simple, persuasive), a 1–5
+    intensity slider, and a keep-the-meaning toggle.
+  - AI rewriting through `POST /api/tools/rewrite`, with a local rule-based
+    rewriter (contraction expansion, formality swaps, simplification) when no
+    provider is available.
+  - A change list showing each `from → to` edit with its reason, plus copy,
+    open-in-Notes, download, and a saved-rewrite library in `qf3_rewrites` /
+    `qf3_rewrite_current`.
+- **Essay Feedback** (`/essay-feedback`): rubric-based marking with a rewrite
+  plan.
+  - Criterion scores out of 10 for task/argument, evidence, structure, and
+    language, an overall score out of 100, a band, what works, what to fix,
+    and three concrete next steps.
+  - AI marking through `POST /api/tools/essay`, with a local heuristic marker
+    (length, paragraphs, connectives, evidence markers, sentence length) as a
+    fallback.
+  - Question and level inputs, a live word/paragraph count, Markdown export,
+    and a saved-report library in `qf3_essays` / `qf3_essay_current`.
+- **AuTron Dailys** (`/dailys`): a daily mastery curriculum.
+  - Today's plan is built from your due spaced-repetition cards, quizzes under
+    70% in your attempts, a new-material pick, and recall drills, with a goal
+    of 4–9 items and a due/weak/new/balanced focus.
+  - Ticking items updates a per-day log, current and best streaks, all-time
+    knowledge points, and a 16-week consistency heatmap.
+  - All state is local: `qf3_dailys_plan`, `qf3_dailys_log`, and
+    `qf3_dailys_settings`.
+- **Template Hub** (`/templates`): 17 ready-made templates across Study,
+  Writing, Presenting, Business, and Trackers.
+  - Search and category filters, a preview pane, copy-to-clipboard, and
+    Markdown download.
+  - Each template opens directly in the right tool: Notes (plans, Cornell
+    notes, lab reports, trackers), Essay Feedback (PEEL and intro builders),
+    Presentation Gen (outlines and talk scripts), or Study Roadmaps
+    (revision timetables).
+- **Backend tool endpoints**: `POST /api/tools/rewrite` and
+  `POST /api/tools/essay`, both rate-limited with strict JSON parsing and local
+  fallbacks.
+- **Tool service**: tone presets, rewrite and essay prompt builders, parsers,
+  and local rewriter/marker in `app/services/tools.py`.
+
+### Changed
+
+- The tools registry marks Tone Rewriter, Essay Feedback, AuTron Dailys, and
+  Template Hub live, bringing the live count to 24 of 41 tools.
+- Version bumped to `2.0.0-alpha.8`.
+
+### Fixed
+
+- The local tone rewriter only capitalises a replacement when the matched text
+  was already capitalised, so mid-sentence contractions expand cleanly.
+- The local rewriter collapses leftover double spaces after removing filler
+  words such as "really" and "very".
+
+### Tests
+
+- `83 passed` backend tests, including 12 tone-rewriter and essay-feedback
+  tests.
+- linkedom DOM harness covers tone selection, local rewrite, result and change
+  rendering, saved rewrites; essay scoring, criterion rendering, plan, and
+  saved reports; daily plan building from due cards and weak quizzes, ticking,
+  completion, streaks, and the heatmap; and template filtering, search,
+  preview, and opening in all four target tools — all checks pass.
+- Async harness covers AI rewrite and AI essay marking, including request
+  bodies — all checks pass.
+- Smoke-tested `/tone-rewriter`, `/essay-feedback`, `/dailys`, `/templates`,
+  their `/tools/*` pages, and the two new APIs; empty input returns 400.
+
+### Revert
+
+```bash
+git revert patch-8
+```
+
+Or reset to Patch 7:
+
+```bash
+git reset --hard patch-7
+```
+
+Reverting removes the four workspaces and the two API routes. Local data
+(`qf3_rewrite*`, `qf3_essay*`, `qf3_dailys*`) is left untouched and simply
+unused until the patch is restored.

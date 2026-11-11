@@ -1881,6 +1881,255 @@ Jun,86</textarea>
 </div>
 
 
+<!-- ══ TONE REWRITER ════════════════════════════════════ -->
+<div id="view-tone-rewriter" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎚️ Tone Rewriter</h1>
+      <p class="view-sub">Slide from casual to academic in one pass. Every change keeps its meaning, and you see exactly what moved.</p>
+    </div>
+
+    <div class="trw-layout">
+      <section class="trw-panel">
+        <div class="sum-panel-title">Original</div>
+        <textarea class="textarea trw-source" id="trw-source" placeholder="Paste a paragraph, an email, or an essay draft..." oninput="trwCount()"></textarea>
+        <div class="trw-meta"><span id="trw-count">0 words</span><span id="trw-tone-note"></span></div>
+
+        <div class="trw-tone-title">Target tone</div>
+        <div class="trw-tones" id="trw-tones"></div>
+
+        <div class="trw-sliders">
+          <label class="trw-range"><span>Intensity <b id="trw-strength-val">3</b>/5</span>
+            <input class="pom-slider" id="trw-strength" type="range" min="1" max="5" value="3" oninput="trwStrengthInput(this.value)"/>
+          </label>
+          <label class="trw-check"><input type="checkbox" id="trw-keep" checked/> Keep the meaning identical</label>
+        </div>
+
+        <button class="btn btn-primary pres-generate" id="trw-go" onclick="trwRun()">Rewrite →</button>
+        <div class="pres-status" id="trw-status"></div>
+
+        <div class="trw-samples">
+          <button class="pill" onclick="trwSample('email')">Email sample</button>
+          <button class="pill" onclick="trwSample('essay')">Essay sample</button>
+        </div>
+      </section>
+
+      <section class="trw-panel trw-output">
+        <div class="sum-panel-title">Rewritten</div>
+        <div class="trw-result" id="trw-result">
+          <div class="trw-result-text" id="trw-text">Your rewrite appears here.</div>
+        </div>
+        <div class="trw-diff-head">
+          <span class="sum-block-title">Changes</span>
+          <span class="badge badge-gold" id="trw-provider">—</span>
+        </div>
+        <div class="trw-changes" id="trw-changes">
+          <div class="trw-empty">Run a rewrite to see each change and why it was made.</div>
+        </div>
+        <div class="trw-actions">
+          <button class="btn btn-primary btn-sm" onclick="trwCopy()">Copy</button>
+          <button class="btn btn-secondary btn-sm" onclick="trwUseInNotes()">Open in Notes</button>
+          <button class="btn btn-secondary btn-sm" onclick="trwDownload()">Download .txt</button>
+          <button class="btn btn-secondary btn-sm" onclick="trwSave()">Save</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sec-h2" style="margin-top:30px">Saved rewrites</div>
+    <div class="trw-saved" id="trw-saved"></div>
+  </div>
+</div>
+
+
+<!-- ══ ESSAY FEEDBACK ══════════════════════════════════ -->
+<div id="view-essay-feedback" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">✍️ Essay Feedback</h1>
+      <p class="view-sub">Rubric-based marking with structure, evidence, and clarity notes, plus a concrete rewrite plan.</p>
+    </div>
+
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Your essay</div>
+        <label class="conv-field"><span>The question (optional)</span>
+          <input class="input" id="efb-question" placeholder="e.g. Discuss the impact of social media on teenagers."/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Level</span>
+          <select class="input" id="efb-level">
+            <option value="standard" selected>Standard</option>
+            <option value="gcse">GCSE</option>
+            <option value="a-level">A-Level</option>
+            <option value="university">University</option>
+            <option value="beginner">Beginner</option>
+          </select>
+        </label>
+        <textarea class="textarea efb-source" id="efb-source" placeholder="Paste your essay draft here..." oninput="efbCount()"></textarea>
+        <div class="trw-meta"><span id="efb-count">0 words</span><span id="efb-paras">0 paragraphs</span></div>
+        <button class="btn btn-primary pres-generate" id="efb-go" onclick="efbRun()">Mark my essay →</button>
+        <div class="pres-status" id="efb-status"></div>
+      </section>
+
+      <section class="efb-panel efb-report">
+        <div class="efb-empty" id="efb-empty">
+          <div class="sum-empty-icon">📝</div>
+          <h3>Your report appears here</h3>
+          <p>Scores out of 10 for each criterion, what already works, what to fix, and the next three moves.</p>
+        </div>
+        <div id="efb-result" style="display:none">
+          <div class="efb-head">
+            <div class="efb-score-wrap">
+              <div class="efb-overall" id="efb-overall">0</div>
+              <div class="efb-overall-sub">/ 100</div>
+            </div>
+            <div>
+              <div class="efb-band" id="efb-band">Band</div>
+              <div class="efb-meta" id="efb-meta"></div>
+            </div>
+            <span class="badge badge-gold" id="efb-provider">AI</span>
+          </div>
+          <div class="efb-criteria" id="efb-criteria"></div>
+          <div class="efb-block">
+            <div class="sum-block-title">What works</div>
+            <ul class="sum-points" id="efb-strengths"></ul>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">What to fix</div>
+            <ul class="sum-points" id="efb-improvements"></ul>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">Rewrite plan</div>
+            <ol class="efb-plan" id="efb-plan"></ol>
+          </div>
+          <div class="sum-actions">
+            <button class="btn btn-primary btn-sm" onclick="efbCopy()">Copy report</button>
+            <button class="btn btn-secondary btn-sm" onclick="efbDownload()">Download .md</button>
+            <button class="btn btn-secondary btn-sm" onclick="efbSave()">Save report</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="sec-h2" style="margin-top:30px">Saved reports</div>
+    <div class="efb-saved" id="efb-saved"></div>
+  </div>
+</div>
+
+
+<!-- ══ AUTRON DAILYS ═══════════════════════════════════ -->
+<div id="view-dailys" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📅 AuTron Dailys</h1>
+      <p class="view-sub">A short mastery curriculum for each day, built from your due cards and weak quizzes. Keep the streak alive.</p>
+    </div>
+
+    <div class="dly-layout">
+      <section class="dly-main">
+        <div class="dly-head">
+          <div class="dly-streak">
+            <span class="dly-flame" id="dly-flame">🔥</span>
+            <div>
+              <div class="dly-streak-num" id="dly-streak">0</div>
+              <div class="dly-streak-label">day streak</div>
+            </div>
+          </div>
+          <div class="dly-head-stats" id="dly-head-stats"></div>
+          <div class="dly-head-actions">
+            <button class="btn btn-primary btn-sm" onclick="dlyBuild(true)">Build today's plan</button>
+            <button class="btn btn-secondary btn-sm" onclick="dlyComplete()">Mark day done</button>
+          </div>
+        </div>
+
+        <div class="dly-date" id="dly-date"></div>
+        <div class="dly-list" id="dly-list"></div>
+        <div class="dly-status" id="dly-status"></div>
+
+        <div class="sec-h2" style="margin-top:26px">Consistency</div>
+        <div class="dly-heat" id="dly-heat"></div>
+        <div class="dly-legend">
+          <span>Less</span>
+          <span class="dly-cell l0"></span><span class="dly-cell l1"></span><span class="dly-cell l2"></span><span class="dly-cell l3"></span><span class="dly-cell l4"></span>
+          <span>More</span>
+        </div>
+      </section>
+
+      <aside class="dly-side">
+        <div class="sum-panel-title">Daily settings</div>
+        <label class="conv-field"><span>Items per day</span>
+          <select class="input" id="dly-goal" onchange="dlySaveSettings()">
+            <option value="4">4 — light</option>
+            <option value="5" selected>5 — steady</option>
+            <option value="7">7 — focused</option>
+            <option value="9">9 — intense</option>
+          </select>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Daily focus</span>
+          <select class="input" id="dly-focus" onchange="dlySaveSettings()">
+            <option value="balanced" selected>Balanced mix</option>
+            <option value="due">Due cards first</option>
+            <option value="weak">Weak quizzes first</option>
+            <option value="new">New material first</option>
+          </select>
+        </label>
+
+        <div class="dly-side-block">
+          <span class="sum-block-title">Knowledge points</span>
+          <div class="dly-kp" id="dly-kp"></div>
+        </div>
+
+        <div class="dly-side-block">
+          <span class="sum-block-title">Jump in</span>
+          <div class="dly-jump">
+            <button class="btn btn-secondary btn-sm" onclick="nav('flashcards')">Flashcards</button>
+            <button class="btn btn-secondary btn-sm" onclick="nav('lab')">Study Lab</button>
+            <button class="btn btn-secondary btn-sm" onclick="nav('train')">Train Memory</button>
+            <button class="btn btn-secondary btn-sm" onclick="nav('quizzes')">Quizzes</button>
+          </div>
+        </div>
+
+        <div class="dly-side-block">
+          <span class="sum-block-title">Reset</span>
+          <button class="btn btn-ghost btn-sm" onclick="dlyReset()">Clear daily history</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ TEMPLATE HUB ════════════════════════════════════ -->
+<div id="view-templates" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📁 Template Hub</h1>
+      <p class="view-sub">Ready-made study and business templates. Open one in a tool, or copy the raw text and make it yours.</p>
+    </div>
+
+    <div class="tpl-toolbar">
+      <input class="input tpl-search" id="tpl-search" placeholder="Search templates..." oninput="tplSearchInput(this.value)"/>
+      <div class="tpl-filters" id="tpl-filters"></div>
+    </div>
+
+    <div class="tpl-grid" id="tpl-grid"></div>
+    <div class="tpl-count" id="tpl-count"></div>
+
+    <div class="tpl-preview" id="tpl-preview" style="display:none">
+      <div class="tpl-preview-head">
+        <span class="sum-block-title" id="tpl-preview-title">Preview</span>
+        <button class="btn btn-ghost btn-sm" onclick="tplClosePreview()">Close</button>
+      </div>
+      <pre class="tpl-preview-body" id="tpl-preview-body"></pre>
+      <div class="tpl-preview-actions">
+        <button class="btn btn-primary btn-sm" id="tpl-open-btn" onclick="tplOpenCurrent()">Open in tool</button>
+        <button class="btn btn-secondary btn-sm" onclick="tplCopyCurrent()">Copy text</button>
+        <button class="btn btn-secondary btn-sm" onclick="tplDownloadCurrent()">Download .md</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

@@ -17,7 +17,7 @@ window.QF_TOOLS = [
   { slug: "speed-reader", name: "Speed Reader", icon: "👁️", category: "Learn", phase: 3, status: "live", route: "speed-read", desc: "RSVP and chunked reading with a comprehension check, WPM tracking, and saved texts." },
   { slug: "pomodoro", name: "AI Pomodoro", icon: "🍅", category: "Learn", phase: 3, status: "live", route: "pomodoro", desc: "A focus timer that adapts each block to task difficulty and your energy, with a focus coach and session log." },
   { slug: "roadmaps", name: "Study Roadmaps", icon: "🗺️", category: "Learn", phase: 3, status: "live", route: "roadmaps", desc: "A day-by-day plan from your topics and deadline that adapts to your quiz mastery." },
-  { slug: "dailys", name: "AuTron Dailys", icon: "📅", category: "Learn", phase: 3, status: "soon", desc: "A daily mastery curriculum with knowledge points, streaks, due reviews, and a heatmap." },
+  { slug: "dailys", name: "AuTron Dailys", icon: "📅", category: "Learn", phase: 3, status: "live", route: "dailys", desc: "A daily mastery curriculum built from your due cards and weak quizzes, with knowledge points, streaks, and a heatmap." },
   { slug: "arcade", name: "Arcade", icon: "🕹️", category: "Learn", phase: 3, status: "live", route: "arcade", desc: "Learning games: Match, 60-second Speed Quiz, Memory, and personal bests." },
 
   /* Read, write, research */
@@ -29,8 +29,8 @@ window.QF_TOOLS = [
   { slug: "visual-tutor", name: "Visual Tutor", icon: "🎨", category: "Read & research", phase: 3, status: "soon", desc: "A whiteboard sketch plus narration that explains any concept visually." },
   { slug: "debate", name: "Debate with/watch AI", icon: "⚖️", category: "Read & research", phase: 3, status: "soon", desc: "Watch two AI experts argue a topic, then join a side or judge the round." },
   { slug: "time-traveler", name: "Time Traveler Interview", icon: "🕰️", category: "Read & research", phase: 3, status: "soon", desc: "Chat with historical figures, grounded in real biographies and primary sources." },
-  { slug: "tone-rewriter", name: "Tone Rewriter", icon: "🎚️", category: "Read & research", phase: 3, status: "soon", desc: "Slide from casual to academic, with a diff and a rationale for every change." },
-  { slug: "essay-feedback", name: "Essay Feedback", icon: "✍️", category: "Read & research", phase: 3, status: "soon", desc: "Rubric-based marking with structure, evidence, and clarity notes plus a rewrite plan." },
+  { slug: "tone-rewriter", name: "Tone Rewriter", icon: "🎚️", category: "Read & research", phase: 3, status: "live", route: "tone-rewriter", desc: "Slide from casual to academic, with a change list and a reason for every edit." },
+  { slug: "essay-feedback", name: "Essay Feedback", icon: "✍️", category: "Read & research", phase: 3, status: "live", route: "essay-feedback", desc: "Rubric-based marking with criterion scores, strengths, fixes, and a concrete rewrite plan." },
   { slug: "lecture", name: "Lecture", icon: "🎙️", category: "Read & research", phase: 3, status: "soon", desc: "Live transcription and AI highlights that turn a lecture into notes, quizzes, and cards." },
   { slug: "podcast", name: "Podcast", icon: "🎧", category: "Read & research", phase: 3, status: "soon", desc: "Two-host audio episodes generated from any material, saved to your library." },
   { slug: "otranslator", name: "OTranslator", icon: "🌍", category: "Read & research", phase: 3, status: "soon", desc: "Translate text and documents, plus an oral-exam mode with speech and a report." },
@@ -55,7 +55,7 @@ window.QF_TOOLS = [
   { slug: "academy-architect", name: "AuTron Academy Architect", icon: "🏛️", category: "Social", phase: 4, status: "soon", desc: "Generate a full course: syllabus, lessons, quizzes, decks, and a schedule." },
 
   /* Utilities */
-  { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "soon", desc: "Ready-made study and business templates: plans, essays, decks, and trackers." },
+  { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "live", route: "templates", desc: "Ready-made study and business templates that open directly in Notes, Essay Feedback, Presentation Gen, or Roadmaps." },
   { slug: "calc", name: "AuTron-Calc", icon: "🧮", category: "Utilities", phase: 3, status: "live", route: "calc", desc: "A scientific calculator with history, unit conversion, and grade target tools." },
   { slug: "filing-sorter", name: "AuTron Filing Sorter", icon: "🗂️", category: "Utilities", phase: 3, status: "soon", desc: "Auto-sort notes, files, and quizzes into folders and tags." },
 ];

@@ -486,7 +486,8 @@ entirely offline after first load.
       HTML export).
 - [x] **Study Roadmaps** (day-by-day plan from topics/deadline, adapts to
       quiz mastery). Calendar + syllabus date extraction still to build.
-- [ ] **AuTron Dailys**: daily mastery curriculum, knowledge points, heatmap.
+- [x] **AuTron Dailys**: daily mastery curriculum from due cards and weak
+      quizzes, knowledge points, streaks, and a consistency heatmap.
 - [ ] **Materials library**: folders, YouTube links/transcripts, web links,
       files, extracted text.
 - [ ] **AI Tutor** (SSE streaming, Socratic/Gentle/Challenging, attachments,
@@ -495,8 +496,8 @@ entirely offline after first load.
 - [ ] **Visual Tutor** (whiteboard sketch + narration).
 - [ ] **Debate with/watch AI** (two AI experts, then join or judge).
 - [ ] **Time Traveler Interview** (grounded historical-figure chat).
-- [ ] **Tone Rewriter** (slider + diff + rationale).
-- [ ] **Essay Feedback** (rubric marking, structure/evidence/clarity).
+- [x] **Tone Rewriter** (tone presets + intensity + change list/rationale).
+- [x] **Essay Feedback** (criterion scores, strengths/fixes, rewrite plan).
 - [ ] **AuTron Real Sources** (real linked sources, no fabricated citations).
 - [ ] **Lecture** (browser/Whisper transcription, highlights, → quiz/notes/
       flashcards).
@@ -505,7 +506,8 @@ entirely offline after first load.
       report).
 - [x] **Speed Reader** (RSVP/chunked reading + comprehension checks + WPM
       tracking).
-- [ ] **Template Hub** (study + business templates).
+- [x] **Template Hub** (study + business templates that open in Notes,
+      Essay Feedback, Presentation Gen, or Roadmaps).
 - [ ] **AuTron Filing Sorter** (auto-sort notes/files/quizzes into folders/tags).
 - [ ] **AuTron Academy Architect** (course: syllabus, lessons, quizzes, decks,
       schedule).
@@ -602,21 +604,21 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Whiteboard** | ✅ | big canvas + shapes + PNG export | 2 |
 | **Presentation Gen** | ✅ | deck + notes + HTML/MD export | 2 |
 | **Study Roadmaps** | 🟡 | builder + mastery-adaptive; calendar next | 2 |
-| **AuTron Dailys** | ⬜ | mastery curriculum + heatmap | 2 |
+| **AuTron Dailys** | ✅ | mastery curriculum + heatmap | 2 |
 | **Materials library** | 🟡 uploads | folders, YouTube, web | 2 |
 | **AI Tutor** | ⬜ | streaming, Socratic, citations | 2 |
 | **OLearn** | ✅ | diagnose → master loop | 2 |
 | **Visual Tutor** | ⬜ | canvas/SVG + narration | 2 |
 | **Debate with/watch AI** | ⬜ | two experts + judge | 2 |
 | **Time Traveler Interview** | ⬜ | grounded persona chat | 2 |
-| **Tone Rewriter** | ⬜ | slider + diff + rationale | 2 |
-| **Essay Feedback** | ⬜ | rubric marking | 2 |
+| **Tone Rewriter** | ✅ | presets + change list/rationale | 2 |
+| **Essay Feedback** | ✅ | rubric scores + rewrite plan | 2 |
 | **AuTron Real Sources** | ⬜ | real linked sources only | 2 |
 | **Lecture** | ⬜ | browser/Whisper + highlights | 2 |
 | **Podcast** | ⬜ | two-host TTS | 2 |
 | **OTranslator** | ⬜ | text/doc + oral exam | 2 |
 | **Speed Reader** | ✅ | RSVP/chunked + comprehension | 2 |
-| **Template Hub** | ⬜ | study + business templates | 2 |
+| **Template Hub** | ✅ | templates open in the right tool | 2 |
 | **AuTron Filing Sorter** | ⬜ | auto folders/tags | 2 |
 | **AuTron Academy Architect** | ⬜ | full course generation | 2–3 |
 | Question types | 🟡 MCQ/TF/fill/MS | + 7 types | 2 |

@@ -22,8 +22,10 @@ from app.config import settings
 from app.schemas import (
     AIGenerateIn,
     AITextIn,
+    EssayIn,
     MindmapIn,
     PresentationIn,
+    RewriteIn,
     RoadmapIn,
     SummarizeIn,
 )
@@ -542,4 +544,66 @@ async def build_roadmap(request: Request, data: RoadmapIn):
 
     fallback["provider"] = "local"
     fallback["note"] = "AI was unavailable, so this plan was built locally. Edit any day."
+    return fallback
+
+
+@router.post("/tools/rewrite")
+async def rewrite_text(request: Request, data: RewriteIn):
+    """Rewrite text in a target tone, returning the changes for a diff view."""
+    _check_rate(request, "rewrite", limit=40)
+    text = tool_service.clean_text(data.text)
+    if len(text) < 10:
+        raise HTTPException(status_code=400, detail="Add at least a sentence to rewrite.")
+
+    tone = data.tone if data.tone in tool_service.TONE_PRESETS else "neutral"
+    fallback = tool_service.local_rewrite(text, tone, data.strength)
+    try:
+        raw, provider = await generate(
+            tool_service.rewrite_prompt(text, tone, data.strength, data.keep_meaning),
+            [],
+            system="You rewrite text while preserving meaning. Return JSON only.",
+            temperature=0.4,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_rewrite(raw, text, tone, data.strength)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Rewrite falling back to local rules: %s", exc)
+    except Exception:
+        log.exception("Rewrite failed; using local rules")
+
+    fallback["note"] = "AI was unavailable, so a light local rewrite was applied. Add a provider for a stronger pass."
+    return fallback
+
+
+@router.post("/tools/essay")
+async def essay_feedback(request: Request, data: EssayIn):
+    """Mark an essay against a simple rubric and return a rewrite plan."""
+    _check_rate(request, "essay", limit=30)
+    text = tool_service.clean_text(data.text)
+    if len(re.findall(r"[A-Za-z0-9'’-]+", text)) < 40:
+        raise HTTPException(status_code=400, detail="Paste at least a short paragraph to mark.")
+
+    question = data.question.strip()
+    fallback = tool_service.local_essay_feedback(text, question, data.level)
+    try:
+        raw, provider = await generate(
+            tool_service.essay_prompt(text, question, data.level),
+            [],
+            system="You are a fair, specific examiner and writing coach. Return JSON only.",
+            temperature=0.35,
+            max_tokens=4096,
+        )
+        parsed = tool_service.parse_essay(raw, text, question, data.level)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Essay marking falling back to heuristics: %s", exc)
+    except Exception:
+        log.exception("Essay marking failed; using heuristics")
+
+    fallback["note"] = "AI was unavailable, so this is a heuristic review. Use it as a checklist, then ask a teacher for a full mark."
     return fallback
