@@ -24,7 +24,7 @@ window.QF_TOOLS = [
   { slug: "olearn", name: "OLearn", icon: "🎓", category: "Read & research", phase: 3, status: "live", route: "olearn", desc: "A personalised path through any quiz: diagnose, explain, practise, then prove mastery at 80%." },
   { slug: "notes", name: "Notes", icon: "🗒️", category: "Read & research", phase: 3, status: "live", route: "notes", desc: "Markdown, LaTeX, and code notes with an AI co-writer, local library, and read-only share links." },
   { slug: "summarize", name: "Note Summarization", icon: "📄", category: "Read & research", phase: 3, status: "live", route: "summarize", desc: "Summarise text, files, and public URLs. Every quote is checked against the source." },
-  { slug: "real-sources", name: "AuTron Real Sources", icon: "🔎", category: "Read & research", phase: 3, status: "soon", desc: "Research with real, linked sources. No fabricated citations, ever." },
+  { slug: "real-sources", name: "AuTron Real Sources", icon: "🔎", category: "Read & research", phase: 3, status: "live", route: "real-sources", desc: "Research with real, linked sources. No fabricated citations, ever." },
   { slug: "tutor", name: "AI Tutor", icon: "🦉", category: "Read & research", phase: 3, status: "live", route: "tutor", desc: "Streaming chat with Socratic, gentle, or challenging modes, attachments, and deep think." },
   { slug: "visual-tutor", name: "Visual Tutor", icon: "🎨", category: "Read & research", phase: 3, status: "live", route: "visual-tutor", desc: "A whiteboard sketch plus narration that explains any concept visually." },
   { slug: "debate", name: "Debate with/watch AI", icon: "⚖️", category: "Read & research", phase: 3, status: "live", route: "debate", desc: "Watch two AI experts argue a topic, then join a side or judge the round." },
@@ -57,7 +57,7 @@ window.QF_TOOLS = [
   /* Utilities */
   { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "live", route: "templates", desc: "Ready-made study and business templates that open directly in Notes, Essay Feedback, Presentation Gen, or Roadmaps." },
   { slug: "calc", name: "AuTron-Calc", icon: "🧮", category: "Utilities", phase: 3, status: "live", route: "calc", desc: "A scientific calculator with history, unit conversion, and grade target tools." },
-  { slug: "filing-sorter", name: "AuTron Filing Sorter", icon: "🗂️", category: "Utilities", phase: 3, status: "soon", desc: "Auto-sort notes, files, and quizzes into folders and tags." },
+  { slug: "filing-sorter", name: "AuTron Filing Sorter", icon: "🗂️", category: "Utilities", phase: 3, status: "live", route: "filing-sorter", desc: "Auto-sort notes, files, and quizzes into folders and tags." },
 ];
 
 window.QF_TOOL_CATEGORIES = ["All", "Learn", "Read & research", "Visual", "Social", "Utilities"];

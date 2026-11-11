@@ -19,6 +19,7 @@ from app.api import notes as notes_api
 from app.api import oauth as oauth_api
 from app.api import public as public_api
 from app.api import quizzes as quizzes_api
+from app.api import research as research_api
 from app.api import sync as sync_api
 from app.config import settings
 from app.db import init_db
@@ -64,6 +65,7 @@ app.include_router(sync_api.router)
 app.include_router(quizzes_api.router)
 app.include_router(ai_api.router)
 app.include_router(converse_api.router)
+app.include_router(research_api.router)
 app.include_router(notes_api.router)
 app.include_router(admin_api.router)
 

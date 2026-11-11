@@ -816,3 +816,94 @@ Reverting removes the four workspaces, the `converse` router, and the streaming
 helper. Local data (`qf3_tutor_chats`, `qf3_visuals`, `qf3_debates`,
 `qf3_interviews`) is left untouched and simply unused until the patch is
 restored.
+
+
+## Patch 10 — AuTron Real Sources, AuTron Filing Sorter (2026-11-11)
+
+Tag: `patch-10`
+
+### Added
+
+- **AuTron Real Sources** (`/real-sources`): `POST /api/tools/sources` searches
+  real providers, reads the pages it actually finds, and answers only from what
+  it read.
+  - Keyless reputable providers — Wikipedia (MediaWiki API), DuckDuckGo Instant
+    Answer, and OpenAlex — searched in parallel, plus optional SearXNG
+    (`SEARXNG_URL`) and Tavily (`TAVILY_API_KEY`). An OpenAlex "polite pool"
+    email can be set with `SOURCES_CONTACT_EMAIL`.
+  - Candidates are deduplicated by DOI/URL and interleaved web → academic, then
+    fetched concurrently behind the existing SSRF guard
+    (`security.validate_external_url`), including a redirect re-check.
+  - Answers cite only fetched sources. A citation guard strips any `[n]` marker
+    that does not match a real source number and any URL that is not a listed
+    source, reporting the removed links as `stray_urls`.
+  - Metadata-only entries (PDFs, DOIs) are kept as sources with a "metadata
+    only" badge and a weaker-evidence note rather than being dropped.
+  - Depth presets (quick/standard/deep) map to 4/6/9 results; saved answers live
+    in `qf3_sources` with reopen/delete.
+- **AuTron Filing Sorter** (`/filing-sorter`): `POST /api/tools/filing` sorts
+  notes and quizzes into folders and tags.
+  - A local weighted keyword classifier over an 18-subject taxonomy
+    (`FOLDER_KEYWORDS`) works fully offline; an AI pass refines folder names and
+    tags when a provider is configured.
+  - Word-prefix matching for keywords of 5+ characters and whole-word matching
+    for shorter ones (so `ph` no longer matches "photosynthesis"); user-created
+    folders are respected by the local classifier.
+  - Nothing is applied without confirmation: the plan renders as a folder board
+    with per-row and per-folder accept/reject, then "Apply & organise" writes
+    note `folder`/`tags` and quiz `category`/`tags`. An Undo snapshot reverts
+    the last apply in one click. Runs are saved in `qf3_filing`; custom folders
+    in `qf3_folders`.
+- **Services**: `app/services/sources.py` (providers, readability parser,
+  grounded synthesis, citation guard, local digest) and
+  `app/services/filing.py` (taxonomy, classifier, prompts, strict parsers).
+- **Router**: `app/api/research.py`, registered in `app/main.py`, reusing the
+  existing rate limiter (`ai_api._check_rate`).
+- **Schemas**: `SourcesIn`, `FilingItem`, `FilingIn`.
+- **Front-end**: two new views, `.rs-*` and `.fs-*` styles, `nav()` hooks, and a
+  folder chip on notes rows so Filing Sorter results are visible in Notes.
+
+### Changed
+
+- The tools registry marks AuTron Real Sources and AuTron Filing Sorter live,
+  bringing the live count to 29 of 41 tools.
+- Version bumped to `2.0.0-alpha.10`.
+
+### Fallbacks
+
+- Both tools stay fully usable with no AI key configured: Real Sources returns a
+  grounded digest of what the sources actually say (and says so plainly when
+  nothing could be read), and Filing Sorter falls back to the built-in subject
+  classifier. Each local response carries a `note` explaining how to enable the
+  AI path. If every provider is unreachable, Real Sources reports a warning
+  instead of inventing anything.
+
+### Tests
+
+- `137 passed` backend tests, including 29 research tests covering URL helpers,
+  dedupe/interleave, the readability parser, citation stripping, grounded local
+  answers, both endpoints' local and AI paths, and empty-input 400s.
+- linkedom DOM harness covers Real Sources render/sources/badges/warnings/
+  markdown export/save/reopen/delete and the Filing Sorter board, per-row and
+  per-folder toggles, apply writes, undo, custom folders, export, and saved
+  runs — all checks pass.
+- Async harness covers the network paths for `POST /api/tools/sources` and
+  `POST /api/tools/filing`, including apply/undo writes to `qf3_notes` and
+  `qf3_quizzes`.
+
+### Revert
+
+```bash
+git revert patch-10
+```
+
+Or reset to Patch 9:
+
+```bash
+git reset --hard patch-9
+```
+
+Reverting removes the two workspaces, the `research` router, and the two
+services. Local data (`qf3_sources`, `qf3_filing`, `qf3_folders`, and any
+`folder`/`tags` written onto notes and quizzes) is left untouched and simply
+unused until the patch is restored.

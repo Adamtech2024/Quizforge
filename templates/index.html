@@ -2339,6 +2339,140 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ AUTRON REAL SOURCES ══════════════════════════════ -->
+<div id="view-real-sources" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🔎 AuTron Real Sources</h1>
+      <p class="view-sub">Answers built only from pages we actually read. Every citation is checked — anything invented is stripped before you see it.</p>
+    </div>
+
+    <div class="rs-layout">
+      <section class="rs-main">
+        <div class="rs-empty" id="rs-empty">
+          <div class="rs-empty-icon">🔎</div>
+          <h3>Your researched answer appears here</h3>
+          <p>We search real providers, read the pages, then cite only what we read. No fabricated sources, ever.</p>
+        </div>
+
+        <div id="rs-result" style="display:none">
+          <div class="rs-result-head">
+            <div>
+              <h2 id="rs-question">Question</h2>
+              <div class="rs-meta" id="rs-meta"></div>
+            </div>
+            <span class="badge badge-gold" id="rs-provider">AI</span>
+          </div>
+          <div class="rs-note" id="rs-note" style="display:none"></div>
+          <div class="rs-answer markdown-body" id="rs-answer"></div>
+          <div class="sum-block" id="rs-points-wrap" style="display:none">
+            <div class="sum-block-title">Key points</div>
+            <ul class="sum-points" id="rs-points"></ul>
+          </div>
+          <div class="sum-block">
+            <div class="sum-block-title">Sources</div>
+            <div class="rs-sources" id="rs-sources"></div>
+          </div>
+          <div class="rs-warns" id="rs-warns" style="display:none"></div>
+          <div class="sum-actions">
+            <button class="btn btn-secondary btn-sm" onclick="rsCopy()">Copy Markdown</button>
+            <button class="btn btn-secondary btn-sm" onclick="rsDownload()">Download .md</button>
+            <button class="btn btn-primary btn-sm" onclick="rsSave()">Save to library</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="rs-side">
+        <div class="sum-panel-title">Research a question</div>
+        <label class="conv-field"><span>Question</span>
+          <input class="input" id="rs-query" placeholder="e.g. How does photosynthesis store energy?" onkeydown="if(event.key==='Enter')rsRun()"/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Or paste material (optional)</span>
+          <textarea class="textarea rs-text" id="rs-text" placeholder="Paste your own notes to ground the answer in..."></textarea>
+        </label>
+        <div class="pres-grid">
+          <label class="conv-field"><span>Depth</span>
+            <select class="input" id="rs-depth">
+              <option value="quick">Quick · 4</option>
+              <option value="standard" selected>Standard · 6</option>
+              <option value="deep">Deep · 9</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Sources</span>
+            <select class="input" id="rs-kinds">
+              <option value="web,academic" selected>Web + academic</option>
+              <option value="web">Web only</option>
+              <option value="academic">Academic only</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn btn-primary pres-generate" id="rs-go" onclick="rsRun()">Research →</button>
+        <div class="pres-status" id="rs-status"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px">
+          <span class="sum-block-title">Saved research</span>
+        </div>
+        <div class="rs-saved" id="rs-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ AUTRON FILING SORTER ═════════════════════════════ -->
+<div id="view-filing-sorter" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🗂️ AuTron Filing Sorter</h1>
+      <p class="view-sub">Sort your notes and quizzes into folders and tags. You approve the plan — nothing moves on its own.</p>
+    </div>
+
+    <div class="fs-layout">
+      <section class="fs-main">
+        <div class="fs-toolbar">
+          <label class="chat-inline">Mode
+            <select class="input chat-mode" id="fs-mode">
+              <option value="both" selected>Folders + tags</option>
+              <option value="folders">Folders only</option>
+              <option value="tags">Tags only</option>
+            </select>
+          </label>
+          <button class="btn btn-primary btn-sm" id="fs-go" onclick="fsRun()">Sort my library →</button>
+          <button class="btn btn-secondary btn-sm" id="fs-apply" onclick="fsApply()" disabled>Apply &amp; organise</button>
+          <button class="btn btn-ghost btn-sm" id="fs-undo" onclick="fsUndo()" style="display:none">Undo</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="fsExport()">Export plan</button>
+        </div>
+        <div class="pres-status" id="fs-status"></div>
+
+        <div class="fs-empty" id="fs-empty">
+          <div class="rs-empty-icon">🗂️</div>
+          <h3>No plan yet</h3>
+          <p>Sort your notes and quizzes into tidy folders. Every change is shown for your approval first.</p>
+        </div>
+        <div class="fs-board" id="fs-board" style="display:none"></div>
+      </section>
+
+      <aside class="fs-side">
+        <div class="sum-panel-title">Sorting rules</div>
+        <div class="fs-stat" id="fs-stat">Add notes or quizzes to begin.</div>
+        <label class="conv-field" style="margin-top:12px"><span>Add a custom folder</span>
+          <span class="fs-inline">
+            <input class="input" id="fs-new-folder" placeholder="e.g. Revision" onkeydown="if(event.key==='Enter')fsAddFolder()"/>
+            <button class="btn btn-secondary btn-sm" onclick="fsAddFolder()">Add</button>
+          </span>
+        </label>
+        <div class="fs-folders" id="fs-folders"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px">
+          <span class="sum-block-title">Saved runs</span>
+        </div>
+        <div class="fs-saved" id="fs-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

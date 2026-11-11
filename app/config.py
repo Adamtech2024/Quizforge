@@ -92,6 +92,10 @@ class Settings:
     ollama_base_url: str
     ollama_model: str
 
+    searxng_url: str
+    tavily_api_key: str
+    sources_contact_email: str
+
     email_provider: str
     email_from: str
     resend_api_key: str
@@ -145,6 +149,11 @@ settings = Settings(
     gemini_model=_str("GEMINI_MODEL", "gemini-3.1-flash-lite"),
     ollama_base_url=_str("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
     ollama_model=_str("OLLAMA_MODEL", "llama3.2:3b"),
+
+    # AuTron Real Sources: all optional. Wikipedia and OpenAlex need no key.
+    searxng_url=_str("SEARXNG_URL").rstrip("/"),
+    tavily_api_key=_str("TAVILY_API_KEY"),
+    sources_contact_email=_str("SOURCES_CONTACT_EMAIL"),
 
     email_provider=_str("EMAIL_PROVIDER", "console").lower(),
     email_from=_str("EMAIL_FROM"),

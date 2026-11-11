@@ -243,6 +243,8 @@ function nav(view,skipHash){
   else if(view==='visual-tutor')vtLoad();
   else if(view==='debate')dbLoad();
   else if(view==='time-traveler')ttLoad();
+  else if(view==='real-sources')rsLoad();
+  else if(view==='filing-sorter')fsLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -5673,8 +5675,9 @@ function notesRenderList(){
   box.innerHTML = rows.length
     ? rows.map(note => {
         const snippet = String(note.content || '').replace(/[#*_>`\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64);
+        const folder = note.folder ? `<span class="notes-row-folder">${esc(note.folder)}</span>` : '';
         return `<button class="notes-row ${note.id === notesState.currentId ? 'active' : ''}" onclick="notesSelect('${esc(note.id)}')">
-          <div class="notes-row-title">${esc(note.title || 'Untitled note')}</div>
+          <div class="notes-row-title">${folder}${esc(note.title || 'Untitled note')}</div>
           <div class="notes-row-snippet">${esc(snippet || 'Empty note')}</div>
           <div class="notes-row-date">${new Date(note.updatedAt || Date.now()).toLocaleDateString()}</div>
         </button>`;
@@ -10854,6 +10857,619 @@ function ttExport(){
   toast('Exported interview');
 }
 
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 10 · AUTRON REAL SOURCES
+═══════════════════════════════════════════════════════ */
+const RS_STORE = 'qf3_sources';
+let rsState = { result: null, saved: [], katexReady: false };
+
+function rsStatus(message, isError){
+  const el = document.getElementById('rs-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function rsLoadStore(){
+  const rows = readJSON(RS_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id).map(row => ({ ...row, id: String(row.id), createdAt: Number(row.createdAt) || Date.now() }));
+}
+
+function rsSaveStore(){
+  storeJSON(RS_STORE, rsState.saved.slice(0, 30));
+}
+
+function rsLoadKatex(){
+  if(rsState.katexReady) return;
+  rsState.katexReady = true;
+  try{
+    const p = notesLoadKatex();
+    if(p && typeof p.then === 'function') p.then(() => { if(rsState.result) rsRender(rsState.result); }).catch(() => {});
+  }catch{}
+}
+
+function rsLoad(){
+  rsLoadKatex();
+  rsState.saved = rsLoadStore();
+  rsRenderSaved();
+  if(!rsState.result){
+    const empty = document.getElementById('rs-empty');
+    const result = document.getElementById('rs-result');
+    if(empty) empty.style.display = '';
+    if(result) result.style.display = 'none';
+  }
+  rsStatus('Ask a question to research real, cited sources.');
+}
+
+async function rsRun(){
+  const queryEl = document.getElementById('rs-query');
+  const textEl = document.getElementById('rs-text');
+  const query = queryEl ? queryEl.value.trim() : '';
+  const text = textEl ? textEl.value.trim() : '';
+  if(!query && text.length < 30){ rsStatus('Ask a question or paste at least a full sentence.', true); return; }
+  const depthEl = document.getElementById('rs-depth');
+  const kindsEl = document.getElementById('rs-kinds');
+  const depth = depthEl && depthEl.value ? depthEl.value : 'standard';
+  const kinds = ((kindsEl && kindsEl.value) || 'web,academic').split(',').map(part => part.trim()).filter(Boolean);
+  const btn = document.getElementById('rs-go');
+  if(btn) btn.disabled = true;
+  rsStatus('Searching, reading, and checking sources…');
+  try{
+    const data = await postJSON('/api/tools/sources', { query, text, depth, kinds });
+    rsState.result = data;
+    rsRender(data);
+    const count = (data.sources || []).length;
+    rsStatus('Checked ' + count + ' source' + (count === 1 ? '' : 's') + '. Every citation is verified.');
+  }catch(err){
+    rsStatus(err && err.message ? err.message : 'Research failed.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function rsRender(data){
+  data = data || {};
+  const empty = document.getElementById('rs-empty');
+  const result = document.getElementById('rs-result');
+  if(empty) empty.style.display = 'none';
+  if(result) result.style.display = '';
+
+  const q = document.getElementById('rs-question');
+  if(q) q.textContent = data.query || 'Research';
+
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  const provider = data.provider || 'local';
+  const meta = document.getElementById('rs-meta');
+  if(meta){
+    const bits = [String(data.depth || 'standard') + ' depth', 'provider: ' + provider, sources.length + ' source' + (sources.length === 1 ? '' : 's')];
+    meta.textContent = bits.join(' · ');
+  }
+  const badge = document.getElementById('rs-provider');
+  if(badge) badge.textContent = provider === 'local' ? 'LOCAL' : String(provider).toUpperCase();
+
+  const note = document.getElementById('rs-note');
+  if(note){
+    if(data.note){ note.textContent = data.note; note.style.display = ''; }
+    else note.style.display = 'none';
+  }
+
+  const answer = document.getElementById('rs-answer');
+  if(answer){
+    try{ answer.innerHTML = markdownToHTML(data.answer || ''); }
+    catch{ answer.textContent = data.answer || ''; }
+  }
+
+  const pointsWrap = document.getElementById('rs-points-wrap');
+  const pointsEl = document.getElementById('rs-points');
+  const points = Array.isArray(data.key_points) ? data.key_points : [];
+  if(pointsWrap && pointsEl){
+    if(points.length){
+      pointsWrap.style.display = '';
+      pointsEl.innerHTML = points.map(point => '<li>' + esc(point) + '</li>').join('');
+    }else{
+      pointsWrap.style.display = 'none';
+    }
+  }
+
+  const list = document.getElementById('rs-sources');
+  if(list){
+    list.innerHTML = sources.length ? sources.map(source => rsSourceHTML(source)).join('')
+      : '<div class="rs-saved-empty">No sources could be read for this query.</div>';
+  }
+
+  const warns = document.getElementById('rs-warns');
+  if(warns){
+    const items = Array.isArray(data.warnings) ? data.warnings.slice() : [];
+    if(Array.isArray(data.stray_urls) && data.stray_urls.length){
+      items.push('Removed ' + data.stray_urls.length + ' citation link' + (data.stray_urls.length === 1 ? '' : 's') + ' that did not match a real source.');
+    }
+    if(items.length){
+      warns.style.display = '';
+      warns.innerHTML = items.map(w => '<div class="rs-warn">' + esc(w) + '</div>').join('');
+    }else{
+      warns.style.display = 'none';
+    }
+  }
+}
+
+function rsSourceHTML(source){
+  source = source || {};
+  const number = '[' + (source.id != null ? source.id : '?') + ']';
+  const url = String(source.url || '');
+  const title = esc(source.title || url || 'Untitled source');
+  const link = url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>' : title;
+  const badge = source.retrieved
+    ? '<span class="rs-badge">read</span>'
+    : '<span class="rs-badge meta">metadata only</span>';
+  const meta = [];
+  if(source.domain) meta.push(source.domain);
+  if(source.kind) meta.push(source.kind);
+  if(source.provider) meta.push(source.provider);
+  if(source.year) meta.push(String(source.year));
+  if(source.doi) meta.push('DOI ' + source.doi);
+  const snippet = String(source.excerpt || source.snippet || source.note || '').slice(0, 320);
+  return '<div class="rs-src">'
+    + '<div class="rs-src-head"><span class="rs-src-num">' + esc(number) + '</span>'
+    + '<span class="rs-src-title">' + link + '</span>' + badge + '</div>'
+    + (meta.length ? '<div class="rs-src-meta">' + meta.map(m => '<span>' + esc(m) + '</span>').join('') + '</div>' : '')
+    + (snippet ? '<div class="rs-src-snippet">' + esc(snippet) + '</div>' : '')
+    + '</div>';
+}
+
+function rsMarkdown(){
+  const data = rsState.result;
+  if(!data) return '';
+  const lines = ['# ' + (data.query || 'Research'), ''];
+  if(data.answer) lines.push(data.answer, '');
+  const points = Array.isArray(data.key_points) ? data.key_points : [];
+  if(points.length){
+    lines.push('## Key points');
+    points.forEach(point => lines.push('- ' + point));
+    lines.push('');
+  }
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  if(sources.length){
+    lines.push('## Sources');
+    sources.forEach(source => {
+      lines.push('- [' + source.id + '] ' + (source.title || source.url) + (source.year ? ' (' + source.year + ')' : '') + ' — ' + source.url + (source.retrieved ? '' : ' (metadata only)'));
+    });
+    lines.push('');
+  }
+  const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+  if(warnings.length){
+    lines.push('## Notes');
+    warnings.forEach(warning => lines.push('> ' + warning));
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function rsCopy(){
+  const text = rsMarkdown();
+  if(!text){ rsStatus('Nothing to copy yet.', true); return; }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard')).catch(() => toast('Copy failed', 'warn'));
+    }else{
+      toast('Clipboard is unavailable here', 'warn');
+    }
+  }catch{ toast('Copy failed', 'warn'); }
+}
+
+function rsDownload(){
+  const text = rsMarkdown();
+  if(!text){ rsStatus('Nothing to download yet.', true); return; }
+  downloadTextFile(slugifyTitle(rsState.result && rsState.result.query, 'research') + '.md', text, 'text/markdown;charset=utf-8');
+}
+
+function rsSave(){
+  const data = rsState.result;
+  if(!data){ rsStatus('Run a search first.', true); return; }
+  const row = { ...data, id: 'rs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };
+  rsState.saved = [row, ...rsState.saved].slice(0, 30);
+  rsSaveStore();
+  rsRenderSaved();
+  toast('Saved to your research library');
+}
+
+function rsRenderSaved(){
+  const wrap = document.getElementById('rs-saved');
+  if(!wrap) return;
+  const rows = rsState.saved || [];
+  if(!rows.length){
+    wrap.innerHTML = '<div class="rs-saved-empty">No saved research yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(row => {
+    const when = new Date(row.createdAt || Date.now());
+    const label = row.query || 'Research';
+    return '<div class="rs-saved-row">'
+      + '<button type="button" class="rs-saved-open" onclick="rsOpen(\'' + row.id + '\')">' + esc(label) + '</button>'
+      + '<span class="rs-saved-date">' + when.toLocaleDateString() + '</span>'
+      + '<button type="button" class="rs-saved-del" onclick="rsDelete(\'' + row.id + '\')" title="Delete">✕</button>'
+      + '</div>';
+  }).join('');
+}
+
+function rsOpen(id){
+  const row = rsLoadStore().find(item => item.id === id);
+  if(!row) return;
+  rsState.result = row;
+  rsRender(row);
+  rsStatus('Loaded a saved answer.');
+}
+
+function rsDelete(id){
+  if(typeof window.confirm === 'function' && !window.confirm('Delete this saved research?')) return;
+  rsState.saved = rsState.saved.filter(row => row.id !== id);
+  rsSaveStore();
+  rsRenderSaved();
+  toast('Deleted');
+}
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 10 · AUTRON FILING SORTER
+═══════════════════════════════════════════════════════ */
+const FS_STORE = 'qf3_filing';
+const FS_FOLDERS = 'qf3_folders';
+let fsState = { plan: null, mode: 'both', rows: [], groups: [], items: [], folders: [], undo: null };
+
+function fsStatus(message, isError){
+  const el = document.getElementById('fs-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function fsFolders(){
+  const rows = readJSON(FS_FOLDERS, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.map(name => String(name || '').trim()).filter(Boolean).slice(0, 60);
+}
+
+function fsSetFolders(list){
+  fsState.folders = (list || []).slice(0, 60);
+  storeJSON(FS_FOLDERS, fsState.folders);
+}
+
+function fsItems(){
+  const items = [];
+  const notes = readJSON('qf3_notes', []);
+  if(Array.isArray(notes)){
+    notes.forEach(note => {
+      if(!note || !note.id) return;
+      items.push({
+        id: 'note:' + note.id,
+        kind: 'note',
+        title: String(note.title || 'Untitled note').slice(0, 200),
+        text: String(note.content || '').slice(0, 4000),
+        tags: Array.isArray(note.tags) ? note.tags.map(String).slice(0, 24) : [],
+        folder: String(note.folder || '').slice(0, 80)
+      });
+    });
+  }
+  const quizzes = DB.get('quizzes') || [];
+  if(Array.isArray(quizzes)){
+    quizzes.forEach(raw => {
+      const quiz = normalizeQuiz(raw);
+      if(!quiz.id) return;
+      items.push({
+        id: 'quiz:' + quiz.id,
+        kind: 'quiz',
+        title: String(quiz.title || 'Untitled quiz').slice(0, 200),
+        text: [quiz.desc, quiz.category, (quiz.tags || []).join(' ')].join(' ').slice(0, 4000),
+        tags: (quiz.tags || []).map(String).slice(0, 24),
+        folder: String(quiz.category || '').slice(0, 80)
+      });
+    });
+  }
+  return items.slice(0, 250);
+}
+
+function fsLoad(){
+  fsState.folders = fsFolders();
+  fsState.undo = null;
+  fsRenderFolders();
+  fsRenderSaved();
+  fsUpdateStat();
+  if(fsState.rows && fsState.rows.length){
+    fsRenderPlan();
+    const apply = document.getElementById('fs-apply');
+    if(apply) apply.disabled = false;
+  }
+  fsStatus('Sort your notes and quizzes into tidy folders.');
+}
+
+function fsUpdateStat(){
+  const el = document.getElementById('fs-stat');
+  if(!el) return;
+  const notes = (readJSON('qf3_notes', []) || []).length;
+  const quizzes = (DB.get('quizzes') || []).length;
+  el.innerHTML = '<b>' + notes + '</b> note' + (notes === 1 ? '' : 's') + ' · <b>' + quizzes + '</b> quiz' + (quizzes === 1 ? '' : 'zes') + ' ready to sort.';
+}
+
+function fsRenderFolders(){
+  const wrap = document.getElementById('fs-folders');
+  if(!wrap) return;
+  const folders = fsState.folders || [];
+  if(!folders.length){
+    wrap.innerHTML = '<span class="fs-saved-empty">No custom folders yet — the built-in subjects are used.</span>';
+    return;
+  }
+  wrap.innerHTML = folders.map((name, i) => '<span class="fs-chip">' + esc(name) + '<button type="button" onclick="fsRemoveFolder(' + i + ')" title="Remove">✕</button></span>').join('');
+}
+
+function fsAddFolder(){
+  const el = document.getElementById('fs-new-folder');
+  if(!el) return;
+  const name = String(el.value || '').trim().slice(0, 60);
+  if(!name) return;
+  if(!(fsState.folders || []).some(existing => existing.toLowerCase() === name.toLowerCase())){
+    fsSetFolders([...(fsState.folders || []), name]);
+  }
+  el.value = '';
+  fsRenderFolders();
+}
+
+function fsRemoveFolder(index){
+  const next = (fsState.folders || []).slice();
+  if(index < 0 || index >= next.length) return;
+  next.splice(index, 1);
+  fsSetFolders(next);
+  fsRenderFolders();
+}
+
+async function fsRun(){
+  const items = fsItems();
+  if(!items.length){ fsStatus('Add a note or a quiz first — nothing to sort yet.', true); return; }
+  const modeEl = document.getElementById('fs-mode');
+  const mode = modeEl && modeEl.value ? modeEl.value : 'both';
+  const btn = document.getElementById('fs-go');
+  if(btn) btn.disabled = true;
+  fsStatus('Sorting ' + items.length + ' item' + (items.length === 1 ? '' : 's') + '…');
+  try{
+    const data = await postJSON('/api/tools/filing', { items, mode, folders: fsState.folders });
+    fsState.plan = data;
+    fsState.mode = mode;
+    fsBuildRows(data, items);
+    fsRenderPlan();
+    fsSaveRun();
+    fsStatus('Plan ready — review the folder board, then apply.');
+    const apply = document.getElementById('fs-apply');
+    if(apply) apply.disabled = false;
+  }catch(err){
+    fsStatus(err && err.message ? err.message : 'Sorting failed.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function fsBuildRows(plan, items){
+  const lookup = {};
+  (items || []).forEach(item => { lookup[item.id] = item; });
+  fsState.items = items || [];
+  fsState.rows = ((plan && plan.assignments) || []).map(row => {
+    const source = lookup[row.id] || {};
+    return {
+      itemId: row.id,
+      kind: source.kind || 'note',
+      title: source.title || 'Untitled',
+      from: source.folder || '',
+      folder: row.folder || 'General',
+      tags: Array.isArray(row.tags) ? row.tags : [],
+      reason: row.reason || '',
+      confidence: row.confidence || 'medium',
+      accepted: true
+    };
+  });
+}
+
+function fsRenderPlan(){
+  const board = document.getElementById('fs-board');
+  const empty = document.getElementById('fs-empty');
+  if(!board) return;
+  if(empty) empty.style.display = 'none';
+  board.style.display = 'flex';
+  const rows = fsState.rows || [];
+  if(!rows.length){
+    fsState.groups = [];
+    board.innerHTML = '<div class="fs-saved-empty">No assignments came back. Try sorting again.</div>';
+    return;
+  }
+  const groups = [];
+  const index = {};
+  rows.forEach((row, i) => {
+    if(!(row.folder in index)){ index[row.folder] = groups.length; groups.push({ folder: row.folder, rows: [] }); }
+    groups[index[row.folder]].rows.push({ ...row, i });
+  });
+  fsState.groups = groups;
+  board.innerHTML = groups.map((group, gi) => {
+    const accepted = group.rows.filter(row => row.accepted).length;
+    return '<div class="fs-folder">'
+      + '<div class="fs-folder-head"><span class="fs-folder-name">' + esc(group.folder) + '</span>'
+      + '<span class="fs-folder-count">' + accepted + ' / ' + group.rows.length + ' selected</span>'
+      + '<button type="button" class="fs-folder-toggle" onclick="fsToggleFolder(' + gi + ',true)">Accept all</button>'
+      + '<button type="button" class="fs-folder-toggle" onclick="fsToggleFolder(' + gi + ',false)">Reject all</button></div>'
+      + group.rows.map(row => fsRowHTML(row)).join('')
+      + '</div>';
+  }).join('');
+}
+
+function fsRowHTML(row){
+  const conf = row.confidence || 'medium';
+  const from = row.from ? '<span class="fs-from">' + esc(row.from) + '</span><span class="fs-arrow">→</span>' : '';
+  const tags = (row.tags || []).map(tag => '<span class="fs-tag">' + esc(tag) + '</span>').join('');
+  return '<div class="fs-row' + (row.accepted ? '' : ' rejected') + '">'
+    + '<input type="checkbox" class="fs-row-check"' + (row.accepted ? ' checked' : '') + ' onchange="fsDecideByIndex(' + row.i + ', this.checked)"/>'
+    + '<div class="fs-row-body">'
+    + '<div class="fs-row-title"><span>' + esc(row.title) + '</span><span class="fs-kind' + (row.kind === 'quiz' ? ' quiz' : '') + '">' + esc(row.kind) + '</span></div>'
+    + '<div class="fs-row-meta">' + from + '<span class="fs-to">' + esc(row.folder) + '</span><span class="fs-conf ' + conf + '">' + esc(conf) + '</span></div>'
+    + (row.reason ? '<div class="fs-reason">' + esc(row.reason) + '</div>' : '')
+    + (tags ? '<div class="fs-tags">' + tags + '</div>' : '')
+    + '</div></div>';
+}
+
+function fsDecideByIndex(i, accepted){
+  const row = (fsState.rows || [])[i];
+  if(!row) return;
+  row.accepted = !!accepted;
+  fsRenderPlan();
+}
+
+function fsToggleFolder(gi, accepted){
+  const group = (fsState.groups || [])[gi];
+  if(!group) return;
+  group.rows.forEach(entry => {
+    const row = (fsState.rows || [])[entry.i];
+    if(row) row.accepted = !!accepted;
+  });
+  fsRenderPlan();
+}
+
+function fsApply(){
+  const rows = fsState.rows || [];
+  if(!rows.length){ fsStatus('Nothing to apply yet.', true); return; }
+  const mode = fsState.mode || 'both';
+  const notes = readJSON('qf3_notes', []);
+  const quizzes = DB.get('quizzes') || [];
+  const undo = { notes: JSON.parse(JSON.stringify(Array.isArray(notes) ? notes : [])), quizzes: JSON.parse(JSON.stringify(Array.isArray(quizzes) ? quizzes : [])) };
+  const plan = {};
+  rows.forEach(row => { plan[row.itemId] = row; });
+
+  let changed = 0;
+  const nextNotes = (Array.isArray(notes) ? notes : []).map(note => {
+    if(!note || !note.id) return note;
+    const decision = plan['note:' + note.id];
+    if(!decision || decision.accepted === false) return note;
+    const copy = { ...note };
+    if(mode !== 'tags') copy.folder = decision.folder;
+    if(mode !== 'folders') copy.tags = decision.tags;
+    copy.updatedAt = Date.now();
+    changed += 1;
+    return copy;
+  });
+  storeJSON('qf3_notes', nextNotes);
+
+  const nextQuizzes = (Array.isArray(quizzes) ? quizzes : []).map(raw => {
+    if(!raw || !raw.id) return raw;
+    const decision = plan['quiz:' + raw.id];
+    if(!decision || decision.accepted === false) return raw;
+    const copy = { ...raw };
+    if(mode !== 'tags') copy.category = decision.folder;
+    if(mode !== 'folders') copy.tags = decision.tags;
+    copy.updatedAt = Date.now();
+    changed += 1;
+    return copy;
+  });
+  DB.set('quizzes', nextQuizzes);
+
+  fsState.undo = undo;
+  const undoBtn = document.getElementById('fs-undo');
+  if(undoBtn) undoBtn.style.display = 'inline-flex';
+  if(changed){
+    toast('Organised ' + changed + ' item' + (changed === 1 ? '' : 's'));
+    fsStatus('Applied to ' + changed + ' item' + (changed === 1 ? '' : 's') + '. Use Undo to revert.');
+  }else{
+    fsStatus('No items were selected to apply.');
+  }
+  fsUpdateStat();
+}
+
+function fsUndo(){
+  const undo = fsState.undo;
+  if(!undo){ fsStatus('Nothing to undo.', true); return; }
+  storeJSON('qf3_notes', undo.notes);
+  DB.set('quizzes', undo.quizzes);
+  fsState.undo = null;
+  const undoBtn = document.getElementById('fs-undo');
+  if(undoBtn) undoBtn.style.display = 'none';
+  toast('Changes undone');
+  fsStatus('Reverted to the previous folders and tags.');
+  fsUpdateStat();
+}
+
+function fsMarkdown(){
+  const rows = fsState.rows || [];
+  if(!rows.length) return '';
+  const groups = [];
+  const index = {};
+  rows.forEach(row => {
+    if(!(row.folder in index)){ index[row.folder] = groups.length; groups.push({ folder: row.folder, rows: [] }); }
+    groups[index[row.folder]].rows.push(row);
+  });
+  const lines = ['# Filing plan', ''];
+  groups.forEach(group => {
+    lines.push('## ' + group.folder);
+    group.rows.forEach(row => {
+      lines.push('- [' + (row.accepted ? 'x' : ' ') + '] ' + row.title + ' (' + row.kind + ')' + (row.tags.length ? ' — ' + row.tags.join(', ') : ''));
+    });
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+function fsExport(){
+  const text = fsMarkdown();
+  if(!text){ fsStatus('Nothing to export yet.', true); return; }
+  downloadTextFile('filing-plan.md', text, 'text/markdown;charset=utf-8');
+}
+
+function fsLoadStore(){
+  const rows = readJSON(FS_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id);
+}
+
+function fsSaveRun(){
+  const rows = fsState.rows || [];
+  if(!rows.length) return;
+  const run = { id: 'fs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now(), mode: fsState.mode, folders: (fsState.folders || []).slice(), rows };
+  const list = fsLoadStore();
+  list.unshift(run);
+  storeJSON(FS_STORE, list.slice(0, 20));
+  fsRenderSaved();
+}
+
+function fsRenderSaved(){
+  const wrap = document.getElementById('fs-saved');
+  if(!wrap) return;
+  const rows = fsLoadStore();
+  if(!rows.length){
+    wrap.innerHTML = '<div class="fs-saved-empty">No saved runs yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(run => {
+    const when = new Date(run.createdAt || Date.now());
+    const label = (run.rows || []).length + ' items · ' + (run.mode || 'both');
+    return '<div class="fs-saved-row">'
+      + '<button type="button" class="fs-saved-open" onclick="fsOpenRun(\'' + run.id + '\')">' + esc(label) + '</button>'
+      + '<span class="fs-saved-date" style="font-family:var(--mono);font-size:9px;color:var(--dim)">' + when.toLocaleDateString() + '</span>'
+      + '<button type="button" class="rs-saved-del" onclick="fsDeleteRun(\'' + run.id + '\')" title="Delete">✕</button>'
+      + '</div>';
+  }).join('');
+}
+
+function fsOpenRun(id){
+  const run = fsLoadStore().find(item => item.id === id);
+  if(!run) return;
+  fsState.rows = (run.rows || []).map(row => ({ ...row }));
+  fsState.mode = run.mode || 'both';
+  const modeEl = document.getElementById('fs-mode');
+  if(modeEl) modeEl.value = fsState.mode;
+  fsRenderPlan();
+  const apply = document.getElementById('fs-apply');
+  if(apply) apply.disabled = false;
+  fsStatus('Loaded a saved plan — review, then apply.');
+}
+
+function fsDeleteRun(id){
+  if(typeof window.confirm === 'function' && !window.confirm('Delete this saved run?')) return;
+  storeJSON(FS_STORE, fsLoadStore().filter(run => run.id !== id));
+  fsRenderSaved();
+  toast('Deleted');
+}
 
 /* ═══════════════════════════════════════════════════════
    BOOT

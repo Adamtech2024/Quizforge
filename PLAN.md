@@ -501,7 +501,7 @@ entirely offline after first load.
       confidence badges, follow-up suggestions, export; local scaffolding).
 - [x] **Tone Rewriter** (tone presets + intensity + change list/rationale).
 - [x] **Essay Feedback** (criterion scores, strengths/fixes, rewrite plan).
-- [ ] **AuTron Real Sources** (real linked sources, no fabricated citations).
+- [x] **AuTron Real Sources** (real linked sources, no fabricated citations).
 - [ ] **Lecture** (browser/Whisper transcription, highlights, → quiz/notes/
       flashcards).
 - [ ] **Podcast** (two-host TTS, saved episodes, export audio).
@@ -511,7 +511,7 @@ entirely offline after first load.
       tracking).
 - [x] **Template Hub** (study + business templates that open in Notes,
       Essay Feedback, Presentation Gen, or Roadmaps).
-- [ ] **AuTron Filing Sorter** (auto-sort notes/files/quizzes into folders/tags).
+- [x] **AuTron Filing Sorter** (auto-sort notes/files/quizzes into folders/tags).
 - [ ] **AuTron Academy Architect** (course: syllabus, lessons, quizzes, decks,
       schedule).
 - [ ] **New question types**: ordering, matching, hotspot/image, numeric, cloze,
@@ -616,13 +616,13 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Time Traveler Interview** | ✅ | grounded persona chat + confidence | 2 |
 | **Tone Rewriter** | ✅ | presets + change list/rationale | 2 |
 | **Essay Feedback** | ✅ | rubric scores + rewrite plan | 2 |
-| **AuTron Real Sources** | ⬜ | real linked sources only | 2 |
+| **AuTron Real Sources** | ✅ | real linked sources, verified citations | 2 |
 | **Lecture** | ⬜ | browser/Whisper + highlights | 2 |
 | **Podcast** | ⬜ | two-host TTS | 2 |
 | **OTranslator** | ⬜ | text/doc + oral exam | 2 |
 | **Speed Reader** | ✅ | RSVP/chunked + comprehension | 2 |
 | **Template Hub** | ✅ | templates open in the right tool | 2 |
-| **AuTron Filing Sorter** | ⬜ | auto folders/tags | 2 |
+| **AuTron Filing Sorter** | ✅ | auto folders/tags | 2 |
 | **AuTron Academy Architect** | ⬜ | full course generation | 2–3 |
 | Question types | 🟡 MCQ/TF/fill/MS | + 7 types | 2 |
 | **Community** | ⬜ | posts/polls/badges | 3 |

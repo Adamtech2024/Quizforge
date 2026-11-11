@@ -149,3 +149,25 @@ class InterviewIn(BaseModel):
     topic: str = Field(default="", max_length=200)
     question: str = Field(default="", max_length=4_000)
     history: list[TutorMessage] = Field(default_factory=list, max_length=30)
+
+
+class SourcesIn(BaseModel):
+    query: str = Field(default="", max_length=300)
+    text: str = Field(default="", max_length=60_000)
+    depth: str = Field(default="standard", max_length=20)
+    kinds: list[str] = Field(default_factory=lambda: ["web", "academic"], max_length=4)
+
+
+class FilingItem(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    kind: str = Field(default="note", max_length=20)
+    title: str = Field(default="", max_length=300)
+    text: str = Field(default="", max_length=20_000)
+    tags: list[str] = Field(default_factory=list, max_length=24)
+    folder: str = Field(default="", max_length=80)
+
+
+class FilingIn(BaseModel):
+    items: list[FilingItem] = Field(default_factory=list, max_length=300)
+    mode: str = Field(default="both", max_length=20)
+    folders: list[str] = Field(default_factory=list, max_length=60)
