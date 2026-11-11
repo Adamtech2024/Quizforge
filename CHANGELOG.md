@@ -723,3 +723,96 @@ git reset --hard patch-7
 Reverting removes the four workspaces and the two API routes. Local data
 (`qf3_rewrite*`, `qf3_essay*`, `qf3_dailys*`) is left untouched and simply
 unused until the patch is restored.
+
+---
+
+## Patch 9 — AI Tutor, Visual Tutor, Debate, Time Traveler Interview (2026-11-11)
+
+Tag: `patch-9`
+
+### Added
+
+- **Streaming infrastructure**: `stream_openrouter()` in `app/services/ai.py`
+  yields text deltas from OpenRouter's SSE endpoint (`stream: true`) and raises
+  `AIUnavailable` before the first token if the provider cannot be reached, so
+  callers can fall back cleanly.
+- **AI Tutor** (`/tutor`): streaming chat via `POST /api/tutor/chat/stream`
+  (Server-Sent Events) with a non-streaming `POST /api/tutor/chat` fallback.
+  - Five modes — Socratic, Gentle, Challenging, Exam coach, Explain simply —
+    plus a deep-think toggle and an attachable material box used when
+    "Use material" is on.
+  - Multiple local chats with search, rename-by-first-question, delete, and
+    Markdown export; stored in `qf3_tutor_chats`.
+- **Visual Tutor** (`/visual-tutor`): `POST /api/tools/visual` turns notes into
+  a JSON diagram spec (rect/ellipse/line/arrow/text shapes with tones).
+  - Three styles — Flow, Diagram, Timeline — rendered as SVG built with
+    `createElementNS`-free string markup; step-through and auto-play with
+    optional `speechSynthesis` narration; SVG and PNG export.
+  - "Use my latest note" pulls the most recent note; up to 12 saves in
+    `qf3_visuals`.
+- **Debate with/watch AI** (`/debate`): `POST /api/tools/debate` with two
+  advocates arguing a motion across rounds (evidence, fairness, practicality,
+  principle, consequences), each with a rebuttal and a reasoned verdict plus
+  key points.
+  - "Watch debate" auto-advances; Next round / Reveal all; choose a seat
+    (judge, for, against); up to 12 saves in `qf3_debates`.
+- **Time Traveler Interview** (`/time-traveler`): `POST /api/tools/interview`
+  runs a grounded, in-character interview.
+  - A starting profile (intro + suggested questions) followed by question/answer
+    turns with `documented`/`uncertain` confidence badges and follow-up
+    suggestions; Markdown export; up to 40 interviews in `qf3_interviews`.
+- **Conversation service** (`app/services/converse.py`): prompt builders,
+  strict JSON parsers, and deterministic local fallbacks for all four tools,
+  including `_flow_shapes`/`_timeline_shapes`/`_diagram_shapes` that return
+  matching shape/reveal lists.
+- **Schemas**: `TutorMessage`, `TutorChatIn`, `VisualIn`, `DebateIn`,
+  `InterviewIn`.
+- **Router**: `app/api/converse.py`, registered in `app/main.py`, reusing the
+  existing rate limiter (`ai_api._check_rate`).
+- **Front-end**: four new views, `.chat-*`, `.vt-*`, `.db-*`, and `.tt-*`
+  styles, and `nav()` hooks for the four routes.
+
+### Changed
+
+- The tools registry marks AI Tutor, Visual Tutor, Debate with/watch AI, and
+  Time Traveler Interview live, bringing the live count to 27 of 41 tools.
+- Version bumped to `2.0.0-alpha.9`.
+
+### Fallbacks
+
+- Every one of the four tools stays fully usable with no AI key configured:
+  the tutor returns structured study replies per mode, the visual tutor builds
+  a diagram from your outline, the debate returns template arguments per round,
+  and the interview returns a grounded scaffold that refuses to invent quotes.
+  Each local response carries a `note` explaining how to enable the AI path.
+
+### Tests
+
+- `108 passed` backend tests, including 25 conversation tests covering local
+  fallbacks, strict JSON parsing, clamping of out-of-range shapes, the tutor
+  SSE stream, and the empty-input 400s.
+- linkedom DOM harness covers tutor chat list/render/settings/export/delete,
+  visual SVG step rendering and export, debate reveal/play/verdict/saves, and
+  interview thread/badges/suggestions/touch/export — all checks pass.
+- Async harness covers the tutor SSE stream (with a stubbed `body.getReader`)
+  plus its JSON fallback, the visual/debate/interview network paths, and saved
+  state in `qf3_visuals`, `qf3_debates`, and `qf3_interviews`.
+- Smoke-tested `/tutor`, `/visual-tutor`, `/debate`, `/time-traveler`, their
+  `/tools/*` pages, and the five new APIs; empty input returns 400.
+
+### Revert
+
+```bash
+git revert patch-9
+```
+
+Or reset to Patch 8:
+
+```bash
+git reset --hard patch-8
+```
+
+Reverting removes the four workspaces, the `converse` router, and the streaming
+helper. Local data (`qf3_tutor_chats`, `qf3_visuals`, `qf3_debates`,
+`qf3_interviews`) is left untouched and simply unused until the patch is
+restored.

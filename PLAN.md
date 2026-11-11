@@ -490,12 +490,15 @@ entirely offline after first load.
       quizzes, knowledge points, streaks, and a consistency heatmap.
 - [ ] **Materials library**: folders, YouTube links/transcripts, web links,
       files, extracted text.
-- [ ] **AI Tutor** (SSE streaming, Socratic/Gentle/Challenging, attachments,
-      source citations).
+- [x] **AI Tutor** (SSE streaming with Socratic/Gentle/Challenging/Exam/
+      Explain modes, attachments, deep think, export; local fallback).
 - [x] **OLearn**: diagnose → explain → practise → prove mastery loop.
-- [ ] **Visual Tutor** (whiteboard sketch + narration).
-- [ ] **Debate with/watch AI** (two AI experts, then join or judge).
-- [ ] **Time Traveler Interview** (grounded historical-figure chat).
+- [x] **Visual Tutor** (SVG flow/diagram/timeline sketch + step narration,
+      play-through, SVG/PNG export; local outline fallback).
+- [x] **Debate with/watch AI** (two advocates argue round by round, watch
+      play-through, judge/reveal, verdict + key points; local fallback).
+- [x] **Time Traveler Interview** (grounded historical-figure chat with
+      confidence badges, follow-up suggestions, export; local scaffolding).
 - [x] **Tone Rewriter** (tone presets + intensity + change list/rationale).
 - [x] **Essay Feedback** (criterion scores, strengths/fixes, rewrite plan).
 - [ ] **AuTron Real Sources** (real linked sources, no fabricated citations).
@@ -606,11 +609,11 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **Study Roadmaps** | 🟡 | builder + mastery-adaptive; calendar next | 2 |
 | **AuTron Dailys** | ✅ | mastery curriculum + heatmap | 2 |
 | **Materials library** | 🟡 uploads | folders, YouTube, web | 2 |
-| **AI Tutor** | ⬜ | streaming, Socratic, citations | 2 |
+| **AI Tutor** | ✅ | SSE streaming + 5 modes + deep/material | 2 |
 | **OLearn** | ✅ | diagnose → master loop | 2 |
-| **Visual Tutor** | ⬜ | canvas/SVG + narration | 2 |
-| **Debate with/watch AI** | ⬜ | two experts + judge | 2 |
-| **Time Traveler Interview** | ⬜ | grounded persona chat | 2 |
+| **Visual Tutor** | ✅ | SVG flow/diagram/timeline + narration | 2 |
+| **Debate with/watch AI** | ✅ | two advocates + watch + verdict | 2 |
+| **Time Traveler Interview** | ✅ | grounded persona chat + confidence | 2 |
 | **Tone Rewriter** | ✅ | presets + change list/rationale | 2 |
 | **Essay Feedback** | ✅ | rubric scores + rewrite plan | 2 |
 | **AuTron Real Sources** | ⬜ | real linked sources only | 2 |

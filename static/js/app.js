@@ -239,6 +239,10 @@ function nav(view,skipHash){
   else if(view==='essay-feedback')efbLoad();
   else if(view==='dailys')dlyLoad();
   else if(view==='templates')tplLoad();
+  else if(view==='tutor')tutorLoad();
+  else if(view==='visual-tutor')vtLoad();
+  else if(view==='debate')dbLoad();
+  else if(view==='time-traveler')ttLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -9828,6 +9832,1026 @@ function tplLoad(){
   tplRenderFilters();
   tplRender();
   tplClosePreview();
+}
+
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 9 · AI TUTOR
+═══════════════════════════════════════════════════════ */
+const TUTOR_STORE = 'qf3_tutor_chats';
+let tutorState = { chats: [], currentId: '', mode: 'socratic', deep: false, useMaterial: false, material: '', streaming: false, katexReady: false };
+
+const TUTOR_STARTERS = [
+  'Explain this topic from the basics, step by step.',
+  'Give me three practice questions on this and mark my answers.',
+  'What is the most common mistake students make here?',
+  'Summarise this in five bullet points I can memorise.',
+  'Quiz me: ask one question at a time and wait for my answer.'
+];
+
+function tutorNewId(){
+  return 'chat_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function tutorBlank(){
+  const now = Date.now();
+  return { id: tutorNewId(), title: 'New chat', messages: [], mode: 'socratic', deep: false, useMaterial: false, material: '', createdAt: now, updatedAt: now };
+}
+
+function tutorLoadStore(){
+  const rows = readJSON(TUTOR_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id).map(row => ({
+    id: String(row.id),
+    title: String(row.title || 'New chat'),
+    messages: Array.isArray(row.messages) ? row.messages.filter(m => m && m.content).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content) })) : [],
+    mode: typeof row.mode === 'string' ? row.mode : 'socratic',
+    deep: !!row.deep,
+    useMaterial: !!row.useMaterial,
+    material: typeof row.material === 'string' ? row.material : '',
+    createdAt: Number(row.createdAt) || Date.now(),
+    updatedAt: Number(row.updatedAt) || Date.now(),
+    note: typeof row.note === 'string' ? row.note : ''
+  }));
+}
+
+function tutorSaveStore(){
+  storeJSON(TUTOR_STORE, tutorState.chats.slice(0, 60));
+}
+
+function tutorCurrent(){
+  return tutorState.chats.find(chat => chat.id === tutorState.currentId) || null;
+}
+
+function tutorStatus(message, isError){
+  const el = document.getElementById('tutor-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function tutorLoad(){
+  tutorLoadKatex();
+  tutorState.chats = tutorLoadStore();
+  if(!tutorState.chats.length){
+    tutorState.chats = [tutorBlank()];
+    tutorSaveStore();
+  }
+  tutorState.chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  tutorState.currentId = tutorState.chats[0].id;
+  tutorRenderList();
+  tutorOpen(tutorState.currentId);
+  tutorStatus('Ready');
+}
+
+function tutorLoadKatex(){
+  if(tutorState.katexReady) return;
+  tutorState.katexReady = true;
+  try{
+    const p = notesLoadKatex();
+    if(p && typeof p.then === 'function') p.then(() => tutorRenderThread()).catch(() => {});
+  }catch{}
+}
+
+function tutorRenderList(){
+  const wrap = document.getElementById('tutor-list');
+  if(!wrap) return;
+  const search = (document.getElementById('tutor-search') || {}).value || '';
+  const needle = search.trim().toLowerCase();
+  const rows = tutorState.chats.filter(chat => {
+    if(!needle) return true;
+    if(String(chat.title).toLowerCase().includes(needle)) return true;
+    return chat.messages.some(m => String(m.content).toLowerCase().includes(needle));
+  });
+  if(!rows.length){
+    wrap.innerHTML = '<div class="notes-list-empty">No chats yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(chat => {
+    const snippet = chat.messages.length ? String(chat.messages[chat.messages.length - 1].content).replace(/\s+/g, ' ').slice(0, 54) : 'Empty chat';
+    return '<button class="chat-row' + (chat.id === tutorState.currentId ? ' active' : '') + '" onclick="tutorOpen(\'' + chat.id + '\')">'
+      + '<div class="chat-row-title">' + esc(chat.title) + '</div>'
+      + '<div class="chat-row-snippet">' + esc(snippet) + '</div>'
+      + '<div class="chat-row-date">' + tutorWhen(chat.updatedAt) + '</div>'
+      + '</button>';
+  }).join('');
+}
+
+function tutorWhen(ms){
+  try{ return new Date(Number(ms) || Date.now()).toLocaleDateString(); }catch{ return ''; }
+}
+
+function tutorOpen(id){
+  const chat = tutorState.chats.find(c => c.id === id);
+  if(!chat) return;
+  tutorState.currentId = id;
+  tutorState.mode = chat.mode;
+  tutorState.deep = !!chat.deep;
+  tutorState.useMaterial = !!chat.useMaterial;
+  tutorState.material = chat.material || '';
+  const mode = document.getElementById('tutor-mode');
+  if(mode) mode.value = chat.mode;
+  const deep = document.getElementById('tutor-deep');
+  if(deep) deep.checked = !!chat.deep;
+  const useMaterial = document.getElementById('tutor-use-material');
+  if(useMaterial) useMaterial.checked = !!chat.useMaterial;
+  const material = document.getElementById('tutor-material');
+  if(material) material.value = chat.material || '';
+  tutorRenderList();
+  tutorRenderThread();
+}
+
+function tutorNew(){
+  const chat = tutorBlank();
+  tutorState.chats.unshift(chat);
+  tutorSaveStore();
+  tutorOpen(chat.id);
+  const input = document.getElementById('tutor-input');
+  if(input) input.focus();
+  toast('New tutor chat');
+}
+
+function tutorSaveSettings(){
+  const chat = tutorCurrent();
+  const mode = document.getElementById('tutor-mode');
+  const deep = document.getElementById('tutor-deep');
+  const useMaterial = document.getElementById('tutor-use-material');
+  tutorState.mode = mode ? mode.value : 'socratic';
+  tutorState.deep = deep ? !!deep.checked : false;
+  tutorState.useMaterial = useMaterial ? !!useMaterial.checked : false;
+  if(chat){
+    chat.mode = tutorState.mode;
+    chat.deep = tutorState.deep;
+    chat.useMaterial = tutorState.useMaterial;
+    chat.updatedAt = Date.now();
+    tutorSaveStore();
+  }
+}
+
+function tutorSaveCurrent(){
+  const chat = tutorCurrent();
+  if(!chat) return;
+  const material = document.getElementById('tutor-material');
+  tutorState.material = material ? material.value : '';
+  chat.material = tutorState.material;
+  chat.updatedAt = Date.now();
+  tutorSaveStore();
+}
+
+function tutorRenderThread(){
+  const thread = document.getElementById('tutor-thread');
+  if(!thread) return;
+  const chat = tutorCurrent();
+  if(!chat){ thread.innerHTML = ''; return; }
+  if(!chat.messages.length){
+    thread.innerHTML = '<div class="chat-empty">Ask your first question, or pick a starter below. Attach your notes to keep answers grounded.</div>';
+    tutorRenderStarters();
+    return;
+  }
+  thread.innerHTML = chat.messages.map((message, index) => {
+    const isUser = message.role === 'user';
+    const streaming = tutorState.streaming && index === chat.messages.length - 1 && !isUser;
+    const body = isUser ? esc(message.content).replace(/\n/g, '<br>') : markdownToHTML(message.content);
+    const caret = streaming ? '<span class="chat-caret"></span>' : '';
+    return '<div class="chat-msg ' + (isUser ? 'user' : 'ai') + '">'
+      + '<div class="chat-msg-role">' + (isUser ? 'You' : 'Tutor') + '</div>'
+      + '<div class="chat-msg-body">' + (body || caret) + (body ? caret : '') + '</div>'
+      + '</div>';
+  }).join('');
+  const starters = document.getElementById('tutor-starters');
+  if(starters) starters.innerHTML = '';
+  tutorRenderMathIn(thread);
+  try{ thread.scrollTop = thread.scrollHeight; }catch{}
+}
+
+function tutorRenderMathIn(el){
+  if(!el || !window.renderMathInElement) return;
+  try{ notesRenderMath(el); }catch{}
+}
+
+function tutorRenderStarters(){
+  const wrap = document.getElementById('tutor-starters');
+  if(!wrap) return;
+  wrap.innerHTML = '<div class="sum-block-title" style="width:100%">Try asking</div>'
+    + TUTOR_STARTERS.map(text => '<button class="chat-starter" onclick="tutorUseStarter(this)">' + esc(text) + '</button>').join('');
+}
+
+function tutorUseStarter(btn){
+  const input = document.getElementById('tutor-input');
+  if(input){ input.value = btn ? btn.textContent : ''; input.focus(); }
+}
+
+function tutorKey(event){
+  if(event.key === 'Enter' && !event.shiftKey){
+    event.preventDefault();
+    tutorSend();
+  }
+}
+
+async function tutorSend(){
+  if(tutorState.streaming) return;
+  const chat = tutorCurrent();
+  if(!chat) return;
+  const input = document.getElementById('tutor-input');
+  const text = input ? input.value.trim() : '';
+  if(!text){ toast('Type a question first', 'warn'); return; }
+  tutorSaveSettings();
+  chat.messages.push({ role: 'user', content: text });
+  if(!chat.title || chat.title === 'New chat') chat.title = text.slice(0, 48);
+  chat.updatedAt = Date.now();
+  if(input) input.value = '';
+  const starters = document.getElementById('tutor-starters');
+  if(starters) starters.innerHTML = '';
+  tutorState.streaming = true;
+  chat.messages.push({ role: 'assistant', content: '' });
+  const lastIndex = chat.messages.length - 1;
+  tutorRenderList();
+  tutorRenderThread();
+  tutorStatus('Thinking…');
+  const payload = chat.messages.slice(0, -1).map(m => ({ role: m.role, content: m.content }));
+  const material = tutorState.useMaterial ? tutorState.material : '';
+  try{
+    let result;
+    try{
+      result = await tutorStream(payload, chat.mode, chat.deep, material, (partial, note) => {
+        chat.messages[lastIndex].content = partial;
+        chat.note = note || '';
+        tutorRenderThread();
+      });
+    }catch(streamError){
+      const data = await postJSON('/api/tutor/chat', { messages: payload, mode: chat.mode, deep: chat.deep, material });
+      result = { text: data.reply || '', note: data.note || '', provider: data.provider };
+    }
+    chat.messages[lastIndex].content = result.text || '(no reply)';
+    chat.note = result.note || '';
+    chat.updatedAt = Date.now();
+    tutorSaveStore();
+    tutorStatus(result.note ? result.note : 'Ready');
+  }catch(error){
+    chat.messages[lastIndex].content = '⚠️ ' + (error && error.message ? error.message : 'Could not reach the tutor.');
+    chat.updatedAt = Date.now();
+    tutorSaveStore();
+    tutorStatus(error && error.message ? error.message : 'Request failed', true);
+  }finally{
+    tutorState.streaming = false;
+    tutorRenderList();
+    tutorRenderThread();
+  }
+}
+
+async function tutorStream(messages, mode, deep, material, onDelta){
+  const response = await fetch('/api/tutor/chat/stream', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ messages, mode, deep, material })
+  });
+  if(!response.ok) throw new Error('Stream failed (' + response.status + ')');
+  if(!response.body || typeof response.body.getReader !== 'function'){
+    const data = await response.json().catch(() => ({}));
+    if(data && data.reply) return { text: data.reply, note: data.note || '', provider: data.provider };
+    throw new Error('Streaming is not supported here');
+  }
+  const reader = response.body.getReader();
+  const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+  let buffer = '';
+  let text = '';
+  let note = '';
+  while(true){
+    const chunk = await reader.read();
+    if(chunk.done) break;
+    buffer += decoder ? decoder.decode(chunk.value, { stream: true }) : String(chunk.value || '');
+    let cut = buffer.indexOf('\n\n');
+    while(cut >= 0){
+      const frame = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const line = frame.split('\n').find(part => part.indexOf('data:') === 0);
+      if(line){
+        let payload = null;
+        try{ payload = JSON.parse(line.slice(5).trim()); }catch{}
+        if(payload){
+          if(payload.delta){ text += payload.delta; onDelta(text, note); }
+          if(payload.note) note = payload.note;
+        }
+      }
+      cut = buffer.indexOf('\n\n');
+    }
+  }
+  if(!text) throw new Error('The tutor sent nothing back');
+  return { text, note, provider: 'openrouter' };
+}
+
+function tutorDelete(){
+  const chat = tutorCurrent();
+  if(!chat) return;
+  if(typeof window.confirm === 'function' && !window.confirm('Delete this chat?')) return;
+  tutorState.chats = tutorState.chats.filter(c => c.id !== chat.id);
+  if(!tutorState.chats.length) tutorState.chats = [tutorBlank()];
+  tutorState.chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  tutorSaveStore();
+  tutorOpen(tutorState.chats[0].id);
+  toast('Chat deleted');
+}
+
+function tutorExport(){
+  const chat = tutorCurrent();
+  if(!chat || !chat.messages.length){ toast('Nothing to export yet', 'warn'); return; }
+  const lines = ['# ' + chat.title, '', '_Mode: ' + chat.mode + (chat.deep ? ' · deep think' : '') + ' · ' + new Date(chat.updatedAt).toLocaleString() + '_', ''];
+  chat.messages.forEach(message => {
+    lines.push(message.role === 'user' ? '## You' : '## Tutor');
+    lines.push('');
+    lines.push(message.content);
+    lines.push('');
+  });
+  downloadTextFile(slugifyTitle(chat.title, 'tutor-chat') + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+  toast('Exported chat');
+}
+
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 9 · VISUAL TUTOR
+═══════════════════════════════════════════════════════ */
+const VT_STORE = 'qf3_visuals';
+let vtState = { spec: null, index: 0, saved: [], timer: null, playing: false };
+
+const VT_TONES = {
+  gold: { fill: 'rgba(200,168,75,.14)', stroke: '#c8a84b', text: '#f0ca55' },
+  muted: { fill: 'rgba(200,168,75,.05)', stroke: 'rgba(200,168,75,.3)', text: '#f0ecde' },
+  green: { fill: 'rgba(126,218,150,.12)', stroke: '#7eda96', text: '#d9f5e2' },
+  blue: { fill: 'rgba(159,183,214,.12)', stroke: '#9fb7d6', text: '#e2ecf8' }
+};
+
+function vtStatus(message, isError){
+  const el = document.getElementById('vt-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function vtLoad(){
+  vtState.saved = readJSON(VT_STORE, []);
+  if(!Array.isArray(vtState.saved)) vtState.saved = [];
+  vtState.spec = null;
+  vtState.index = 0;
+  vtState.playing = false;
+  vtRenderSaved();
+  vtRender();
+  vtStatus('Add a topic or notes, then generate.');
+}
+
+function vtTone(tone){
+  return VT_TONES[tone] || VT_TONES.muted;
+}
+
+function vtWrapText(label, maxChars){
+  const words = String(label || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  words.forEach(word => {
+    if(!line){ line = word; return; }
+    if((line + ' ' + word).length <= maxChars){ line += ' ' + word; }
+    else{ lines.push(line); line = word; }
+  });
+  if(line) lines.push(line);
+  if(!lines.length) lines.push('');
+  return lines.slice(0, 3);
+}
+
+function vtSvgString(spec, visibleCount){
+  if(!spec || !Array.isArray(spec.shapes)) return '';
+  const width = Math.max(320, Number(spec.width) || 900);
+  const height = Math.max(240, Number(spec.height) || 540);
+  const limit = typeof visibleCount === 'number' ? visibleCount : spec.shapes.length;
+  const parts = [];
+  parts.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" font-family="DM Sans, sans-serif">');
+  parts.push('<defs><marker id="vtArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="rgba(200,168,75,.7)"/></marker></defs>');
+  parts.push('<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="#0d0d12"/>');
+  spec.shapes.slice(0, limit).forEach(shape => {
+    if(!shape || !shape.type) return;
+    const tone = vtTone(shape.tone);
+    if(shape.type === 'rect'){
+      const x = Number(shape.x) || 0, y = Number(shape.y) || 0, w = Number(shape.w) || 120, h = Number(shape.h) || 56;
+      parts.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="10" fill="' + tone.fill + '" stroke="' + tone.stroke + '" stroke-width="1.5"/>');
+      const lines = vtWrapText(shape.label, Math.max(8, Math.floor(w / 8)));
+      const startY = y + h / 2 - ((lines.length - 1) * 8);
+      lines.forEach((line, i) => {
+        parts.push('<text x="' + (x + w / 2) + '" y="' + (startY + i * 16) + '" fill="' + tone.text + '" font-size="14" text-anchor="middle" dominant-baseline="middle">' + esc(line) + '</text>');
+      });
+    }else if(shape.type === 'ellipse'){
+      const x = Number(shape.x) || 0, y = Number(shape.y) || 0, w = Number(shape.w) || 90, h = Number(shape.h) || 56;
+      parts.push('<ellipse cx="' + (x + w / 2) + '" cy="' + (y + h / 2) + '" rx="' + (w / 2) + '" ry="' + (h / 2) + '" fill="' + tone.fill + '" stroke="' + tone.stroke + '" stroke-width="1.5"/>');
+      if(shape.label){
+        parts.push('<text x="' + (x + w / 2) + '" y="' + (y + h / 2) + '" fill="' + tone.text + '" font-size="13" text-anchor="middle" dominant-baseline="middle">' + esc(String(shape.label).slice(0, 24)) + '</text>');
+      }
+    }else if(shape.type === 'text'){
+      const x = Number(shape.x) || 0, y = Number(shape.y) || 0, w = Number(shape.w) || 140;
+      const lines = vtWrapText(shape.label, Math.max(10, Math.floor(w / 8)));
+      lines.forEach((line, i) => {
+        parts.push('<text x="' + (x + w / 2) + '" y="' + (y + 14 + i * 16) + '" fill="' + tone.text + '" font-size="13" text-anchor="middle">' + esc(line) + '</text>');
+      });
+    }else if(shape.type === 'line' || shape.type === 'arrow'){
+      const arrow = shape.type === 'arrow' ? ' marker-end="url(#vtArrowHead)"' : '';
+      parts.push('<line x1="' + (Number(shape.x1) || 0) + '" y1="' + (Number(shape.y1) || 0) + '" x2="' + (Number(shape.x2) || 0) + '" y2="' + (Number(shape.y2) || 0) + '" stroke="rgba(200,168,75,.55)" stroke-width="1.6"' + arrow + '/>');
+    }
+  });
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+function vtVisibleCount(){
+  const spec = vtState.spec;
+  if(!spec || !Array.isArray(spec.steps) || !spec.steps.length) return spec && Array.isArray(spec.shapes) ? spec.shapes.length : 0;
+  const step = spec.steps[Math.max(0, Math.min(spec.steps.length - 1, vtState.index))];
+  return step ? Math.max(1, Number(step.reveal) || spec.shapes.length) : spec.shapes.length;
+}
+
+function vtRender(){
+  const stage = document.getElementById('vt-stage');
+  const caption = document.getElementById('vt-caption');
+  const narration = document.getElementById('vt-narration');
+  const counter = document.getElementById('vt-counter');
+  if(!stage) return;
+  const spec = vtState.spec;
+  if(!spec){
+    stage.innerHTML = '<div class="vt-empty">Generate a visual to see it here. Your diagram plays step by step.</div>';
+    if(caption) caption.textContent = '';
+    if(narration) narration.textContent = '';
+    if(counter) counter.textContent = '0 / 0';
+    return;
+  }
+  stage.innerHTML = vtSvgString(spec, vtVisibleCount());
+  const total = Array.isArray(spec.steps) ? spec.steps.length : 1;
+  const step = spec.steps && spec.steps[Math.min(vtState.index, total - 1)];
+  if(caption) caption.textContent = (step && step.caption) ? step.caption : ('Step ' + (vtState.index + 1));
+  if(narration) narration.textContent = (step && step.narration) ? step.narration : '';
+  if(counter) counter.textContent = (vtState.index + 1) + ' / ' + total;
+  const play = document.getElementById('vt-play');
+  if(play) play.textContent = vtState.playing ? 'Pause' : 'Play narration';
+}
+
+function vtStep(delta){
+  const spec = vtState.spec;
+  if(!spec || !Array.isArray(spec.steps) || !spec.steps.length) return;
+  vtState.index = Math.max(0, Math.min(spec.steps.length - 1, vtState.index + delta));
+  vtRender();
+  vtSpeak();
+}
+
+function vtTogglePlay(){
+  if(!vtState.spec) return;
+  if(vtState.playing){ vtStopPlay(); return; }
+  vtState.playing = true;
+  const play = document.getElementById('vt-play');
+  if(play) play.textContent = 'Pause';
+  vtSpeak();
+  vtState.timer = setInterval(() => {
+    if(!vtState.spec || vtState.index >= vtState.spec.steps.length - 1){ vtStopPlay(); return; }
+    vtState.index += 1;
+    vtRender();
+    vtSpeak();
+  }, 4200);
+}
+
+function vtStopPlay(){
+  vtState.playing = false;
+  if(vtState.timer){ clearInterval(vtState.timer); vtState.timer = null; }
+  const play = document.getElementById('vt-play');
+  if(play) play.textContent = 'Play narration';
+}
+
+function vtSpeak(){
+  if(typeof window.speechSynthesis === 'undefined' || !vtState.spec) return;
+  try{
+    window.speechSynthesis.cancel();
+    const step = vtState.spec.steps[vtState.index];
+    const text = step ? (step.narration || step.caption) : '';
+    if(!text) return;
+    const utter = new SpeechSynthesisUtterance(String(text).slice(0, 320));
+    window.speechSynthesis.speak(utter);
+  }catch{}
+}
+
+function vtUseLatestNote(){
+  const notes = readJSON('qf3_notes', []);
+  if(!Array.isArray(notes) || !notes.length){ toast('No notes found yet', 'warn'); return; }
+  const latest = notes.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  const source = document.getElementById('vt-source');
+  const topic = document.getElementById('vt-topic');
+  if(topic && (!topic.value || !topic.value.trim())) topic.value = latest.title || '';
+  if(source) source.value = latest.content || '';
+  toast('Loaded your latest note');
+}
+
+async function vtGenerate(){
+  const topic = (document.getElementById('vt-topic') || {}).value || '';
+  const text = (document.getElementById('vt-source') || {}).value || '';
+  const style = (document.getElementById('vt-style') || {}).value || 'flow';
+  const steps = parseInt((document.getElementById('vt-steps') || {}).value || '5', 10) || 5;
+  if(!topic.trim() && !text.trim()){ toast('Add a topic or some notes', 'warn'); return; }
+  const button = document.getElementById('vt-generate');
+  if(button) button.disabled = true;
+  vtStatus('Building your visual…');
+  try{
+    const data = await postJSON('/api/tools/visual', { topic, text, style, steps });
+    vtState.spec = data;
+    vtState.index = 0;
+    vtStopPlay();
+    vtRender();
+    vtSaveCurrent();
+    vtStatus(data.note ? data.note : ('Ready · ' + (data.provider || 'local')));
+    toast('Visual ready');
+  }catch(error){
+    vtStatus(error && error.message ? error.message : 'Could not build the visual', true);
+    toast('Could not build the visual', 'warn');
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function vtSaveCurrent(){
+  const spec = vtState.spec;
+  if(!spec) return;
+  const entry = { id: 'vis_' + Date.now().toString(36), title: spec.title || 'Visual', topic: (document.getElementById('vt-topic') || {}).value || '', spec, updatedAt: Date.now() };
+  vtState.saved = [entry].concat(vtState.saved.filter(row => row.id !== entry.id)).slice(0, 12);
+  storeJSON(VT_STORE, vtState.saved);
+  vtRenderSaved();
+}
+
+function vtRenderSaved(){
+  const wrap = document.getElementById('vt-saved');
+  if(!wrap) return;
+  if(!vtState.saved.length){
+    wrap.innerHTML = '<div class="vt-saved-empty">Saved visuals appear here.</div>';
+    return;
+  }
+  wrap.innerHTML = vtState.saved.map(row => '<div class="vt-saved-row">'
+    + '<button onclick="vtOpenSaved(\'' + row.id + '\')">' + esc(row.title || 'Visual') + '</button>'
+    + '<button class="btn btn-ghost btn-sm" onclick="vtDropSaved(\'' + row.id + '\')">✕</button>'
+    + '</div>').join('');
+}
+
+function vtOpenSaved(id){
+  const row = vtState.saved.find(item => item.id === id);
+  if(!row) return;
+  vtState.spec = row.spec;
+  vtState.index = 0;
+  vtStopPlay();
+  const topic = document.getElementById('vt-topic');
+  if(topic && row.topic) topic.value = row.topic;
+  vtRender();
+  vtStatus('Loaded saved visual');
+}
+
+function vtDropSaved(id){
+  vtState.saved = vtState.saved.filter(item => item.id !== id);
+  storeJSON(VT_STORE, vtState.saved);
+  vtRenderSaved();
+}
+
+function vtExport(kind){
+  if(!vtState.spec){ toast('Generate a visual first', 'warn'); return; }
+  const svg = vtSvgString(vtState.spec, vtState.spec.shapes ? vtState.spec.shapes.length : 0);
+  const name = slugifyTitle(vtState.spec.title, 'visual');
+  if(kind === 'png') downloadPNGFromSVG(svg, name + '.png');
+  else downloadSVGString(svg, name + '.svg');
+  toast('Exporting ' + kind.toUpperCase());
+}
+
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 9 · DEBATE WITH / WATCH AI
+═══════════════════════════════════════════════════════ */
+const DB_STORE = 'qf3_debates';
+let dbState = { debate: null, reveal: 0, playing: false, timer: null, saved: [] };
+
+function dbStatus(message, isError){
+  const el = document.getElementById('db-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function dbLoad(){
+  dbState.saved = readJSON(DB_STORE, []);
+  if(!Array.isArray(dbState.saved)) dbState.saved = [];
+  dbRenderSaved();
+  if(dbState.debate){ dbRender(); return; }
+  const motion = document.getElementById('db-motion');
+  if(motion) motion.textContent = 'Add a motion to begin.';
+  const rounds = document.getElementById('db-rounds');
+  if(rounds) rounds.innerHTML = '';
+  const verdict = document.getElementById('db-verdict');
+  if(verdict) verdict.innerHTML = '';
+  dbStatus('Write a motion, then run the debate.');
+}
+
+function dbWinnerLabel(debate, winner){
+  if(winner === 'for') return (debate.for_name || 'For') + ' wins';
+  if(winner === 'against') return (debate.against_name || 'Against') + ' wins';
+  return 'Draw';
+}
+
+function dbRender(){
+  const debate = dbState.debate;
+  const motion = document.getElementById('db-motion');
+  const roundsEl = document.getElementById('db-rounds');
+  const verdictEl = document.getElementById('db-verdict');
+  const progress = document.getElementById('db-progress');
+  const play = document.getElementById('db-play');
+  if(!debate){ if(roundsEl) roundsEl.innerHTML = ''; return; }
+  if(motion) motion.textContent = debate.motion || 'The motion';
+  const rounds = Array.isArray(debate.rounds) ? debate.rounds : [];
+  if(progress) progress.textContent = dbState.reveal + ' / ' + rounds.length + ' rounds';
+  if(play) play.textContent = dbState.playing ? 'Pause' : 'Watch debate';
+  const stance = (document.getElementById('db-side-pick') || {}).value || 'judge';
+  if(roundsEl){
+    roundsEl.innerHTML = rounds.map((row, index) => {
+      if(index >= dbState.reveal){
+        return '<div class="db-round"><div class="db-round-head"><span class="db-round-num">Round ' + (index + 1) + '</span><span class="db-round-lens">Waiting…</span></div><div class="db-hidden">Press next to hear this round.</div></div>';
+      }
+      const forName = debate.for_name || 'For';
+      const againstName = debate.against_name || 'Against';
+      const forBody = markdownToHTML(row.for && row.for.argument || '') + (row.for && row.for.rebuttal ? '<div class="db-rebuttal">' + markdownToHTML(row.for.rebuttal) + '</div>' : '');
+      const againstBody = markdownToHTML(row.against && row.against.argument || '') + (row.against && row.against.rebuttal ? '<div class="db-rebuttal">' + markdownToHTML(row.against.rebuttal) + '</div>' : '');
+      return '<div class="db-round">'
+        + '<div class="db-round-head"><span class="db-round-num">Round ' + (index + 1) + '</span><span class="db-round-lens">' + (stance === 'judge' ? 'Judge' : 'You: ' + (stance === 'for' ? forName : againstName)) + '</span></div>'
+        + '<div class="db-round-grid">'
+        + '<div class="db-col for"><div class="db-side-name">' + esc(forName) + '</div><div class="db-arg">' + forBody + '</div></div>'
+        + '<div class="db-col against"><div class="db-side-name">' + esc(againstName) + '</div><div class="db-arg">' + againstBody + '</div></div>'
+        + '</div></div>';
+    }).join('');
+  }
+  if(verdictEl){
+    if(dbState.reveal >= rounds.length && rounds.length){
+      const verdict = debate.verdict || {};
+      const points = Array.isArray(verdict.key_points) ? verdict.key_points : [];
+      verdictEl.innerHTML = '<div class="db-verdict">'
+        + '<div class="db-verdict-winner">Verdict · ' + esc(dbWinnerLabel(debate, verdict.winner)) + '</div>'
+        + '<div class="db-verdict-reason">' + markdownToHTML(verdict.reasoning || 'No verdict was given.') + '</div>'
+        + (points.length ? '<div class="db-key-points">' + points.map(point => '<div class="db-key-point">' + esc(point) + '</div>').join('') + '</div>' : '')
+        + '</div>';
+    }else{
+      verdictEl.innerHTML = '';
+    }
+  }
+}
+
+function dbNext(){
+  const rounds = dbState.debate && Array.isArray(dbState.debate.rounds) ? dbState.debate.rounds.length : 0;
+  if(!rounds) return;
+  if(dbState.reveal >= rounds){ dbStopPlay(); return; }
+  dbState.reveal += 1;
+  dbRender();
+}
+
+function dbRevealAll(){
+  const rounds = dbState.debate && Array.isArray(dbState.debate.rounds) ? dbState.debate.rounds.length : 0;
+  if(!rounds) return;
+  dbStopPlay();
+  dbState.reveal = rounds;
+  dbRender();
+}
+
+function dbTogglePlay(){
+  if(!dbState.debate){ toast('Run a debate first', 'warn'); return; }
+  if(dbState.playing){ dbStopPlay(); return; }
+  const total = Array.isArray(dbState.debate.rounds) ? dbState.debate.rounds.length : 0;
+  if(dbState.reveal >= total){ dbState.reveal = 0; dbRender(); }
+  dbState.playing = true;
+  dbRender();
+  dbState.timer = setInterval(() => {
+    const rounds = Array.isArray(dbState.debate.rounds) ? dbState.debate.rounds.length : 0;
+    if(dbState.reveal >= rounds){ dbStopPlay(); return; }
+    dbState.reveal += 1;
+    dbRender();
+  }, 2600);
+}
+
+function dbStopPlay(){
+  dbState.playing = false;
+  if(dbState.timer){ clearInterval(dbState.timer); dbState.timer = null; }
+  const play = document.getElementById('db-play');
+  if(play) play.textContent = 'Watch debate';
+}
+
+async function dbGenerate(){
+  const motion = ((document.getElementById('db-motion-input') || {}).value || '').trim();
+  const text = (document.getElementById('db-text') || {}).value || '';
+  const rounds = parseInt((document.getElementById('db-rounds-count') || {}).value || '3', 10) || 3;
+  if(!motion && !text.trim()){ toast('Add a motion or some notes', 'warn'); return; }
+  const button = document.getElementById('db-generate');
+  if(button) button.disabled = true;
+  dbStopPlay();
+  dbStatus('Preparing the debate…');
+  try{
+    const data = await postJSON('/api/tools/debate', { motion, text, rounds });
+    dbState.debate = data;
+    dbState.reveal = 0;
+    dbRender();
+    dbSaveCurrent();
+    dbStatus(data.note ? data.note : ('Ready · ' + (data.provider || 'local')));
+    toast('Debate ready');
+  }catch(error){
+    dbStatus(error && error.message ? error.message : 'Could not run the debate', true);
+    toast('Could not run the debate', 'warn');
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function dbSaveCurrent(){
+  const debate = dbState.debate;
+  if(!debate) return;
+  const entry = { id: 'deb_' + Date.now().toString(36), title: debate.motion || 'Debate', debate, updatedAt: Date.now() };
+  dbState.saved = [entry].concat(dbState.saved).slice(0, 12);
+  storeJSON(DB_STORE, dbState.saved);
+  dbRenderSaved();
+}
+
+function dbRenderSaved(){
+  const wrap = document.getElementById('db-saved');
+  if(!wrap) return;
+  if(!dbState.saved.length){
+    wrap.innerHTML = '<div class="db-saved-empty">Saved debates appear here.</div>';
+    return;
+  }
+  wrap.innerHTML = dbState.saved.map(row => '<div class="db-saved-row">'
+    + '<button onclick="dbOpenSaved(\'' + row.id + '\')">' + esc(row.title || 'Debate') + '</button>'
+    + '<button class="btn btn-ghost btn-sm" onclick="dbDropSaved(\'' + row.id + '\')">✕</button>'
+    + '</div>').join('');
+}
+
+function dbOpenSaved(id){
+  const row = dbState.saved.find(item => item.id === id);
+  if(!row) return;
+  dbState.debate = row.debate;
+  dbState.reveal = Array.isArray(row.debate.rounds) ? row.debate.rounds.length : 0;
+  dbStopPlay();
+  const motion = document.getElementById('db-motion-input');
+  if(motion) motion.value = row.debate.motion || '';
+  dbRender();
+  dbStatus('Loaded saved debate');
+}
+
+function dbDropSaved(id){
+  dbState.saved = dbState.saved.filter(item => item.id !== id);
+  storeJSON(DB_STORE, dbState.saved);
+  dbRenderSaved();
+}
+
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 9 · TIME TRAVELER INTERVIEW
+═══════════════════════════════════════════════════════ */
+const TT_STORE = 'qf3_interviews';
+let ttState = { interviews: [], currentId: '', busy: false, katexReady: false };
+
+function ttNewId(){
+  return 'itv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function ttBlank(){
+  const now = Date.now();
+  return { id: ttNewId(), figure: '', era: '', topic: '', messages: [], questions: [], createdAt: now, updatedAt: now, started: false };
+}
+
+function ttLoadStore(){
+  const rows = readJSON(TT_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id).map(row => ({
+    id: String(row.id),
+    figure: String(row.figure || ''),
+    era: String(row.era || ''),
+    topic: String(row.topic || ''),
+    messages: Array.isArray(row.messages) ? row.messages.filter(m => m && m.content).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content), confidence: m.confidence || '' })) : [],
+    questions: Array.isArray(row.questions) ? row.questions.map(q => String(q)).slice(0, 6) : [],
+    createdAt: Number(row.createdAt) || Date.now(),
+    updatedAt: Number(row.updatedAt) || Date.now(),
+    started: !!row.started
+  }));
+}
+
+function ttSaveStore(){
+  storeJSON(TT_STORE, ttState.interviews.slice(0, 40));
+}
+
+function ttCurrent(){
+  return ttState.interviews.find(row => row.id === ttState.currentId) || null;
+}
+
+function ttStatus(message, isError){
+  const el = document.getElementById('tt-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function ttLoad(){
+  ttLoadKatex();
+  ttState.interviews = ttLoadStore();
+  if(!ttState.interviews.length){
+    ttState.interviews = [ttBlank()];
+    ttSaveStore();
+  }
+  ttState.interviews.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  ttState.currentId = ttState.interviews[0].id;
+  ttRenderList();
+  ttOpen(ttState.currentId);
+  ttStatus('Name a figure, then start the interview.');
+}
+
+function ttLoadKatex(){
+  if(ttState.katexReady) return;
+  ttState.katexReady = true;
+  try{
+    const p = notesLoadKatex();
+    if(p && typeof p.then === 'function') p.then(() => ttRenderThread()).catch(() => {});
+  }catch{}
+}
+
+function ttRenderList(){
+  const wrap = document.getElementById('tt-list');
+  if(!wrap) return;
+  const search = (document.getElementById('tt-search') || {}).value || '';
+  const needle = search.trim().toLowerCase();
+  const rows = ttState.interviews.filter(row => !needle || (row.figure || 'Untitled interview').toLowerCase().includes(needle) || (row.topic || '').toLowerCase().includes(needle));
+  if(!rows.length){
+    wrap.innerHTML = '<div class="notes-list-empty">No interviews yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(row => {
+    const title = row.figure || 'Untitled interview';
+    const snippet = row.messages.length ? String(row.messages[row.messages.length - 1].content).replace(/\s+/g, ' ').slice(0, 54) : (row.topic || 'Not started');
+    return '<button class="chat-row' + (row.id === ttState.currentId ? ' active' : '') + '" onclick="ttOpen(\'' + row.id + '\')">'
+      + '<div class="chat-row-title">' + esc(title) + '</div>'
+      + '<div class="chat-row-snippet">' + esc(snippet) + '</div>'
+      + '<div class="chat-row-date">' + tutorWhen(row.updatedAt) + '</div>'
+      + '</button>';
+  }).join('');
+}
+
+function ttOpen(id){
+  const row = ttState.interviews.find(item => item.id === id);
+  if(!row) return;
+  ttState.currentId = id;
+  const figure = document.getElementById('tt-figure');
+  const era = document.getElementById('tt-era');
+  const topic = document.getElementById('tt-topic');
+  if(figure) figure.value = row.figure || '';
+  if(era) era.value = row.era || '';
+  if(topic) topic.value = row.topic || '';
+  ttRenderList();
+  ttRenderThread();
+  ttRenderSuggest();
+}
+
+function ttNew(){
+  const row = ttBlank();
+  ttState.interviews.unshift(row);
+  ttSaveStore();
+  ttOpen(row.id);
+  const figure = document.getElementById('tt-figure');
+  if(figure) figure.focus();
+  toast('New interview');
+}
+
+function ttTouch(){
+  const row = ttCurrent();
+  if(!row) return;
+  const figure = document.getElementById('tt-figure');
+  const era = document.getElementById('tt-era');
+  const topic = document.getElementById('tt-topic');
+  row.figure = figure ? figure.value.trim() : row.figure;
+  row.era = era ? era.value.trim() : row.era;
+  row.topic = topic ? topic.value.trim() : row.topic;
+  row.updatedAt = Date.now();
+  ttSaveStore();
+  ttRenderList();
+}
+
+function ttRenderThread(){
+  const thread = document.getElementById('tt-thread');
+  if(!thread) return;
+  const row = ttCurrent();
+  if(!row){ thread.innerHTML = ''; return; }
+  if(!row.messages.length){
+    thread.innerHTML = '<div class="chat-empty">Name a historical figure, set an era and topic, then press <b>Start interview</b>. Answers stay on the documented record.</div>';
+    return;
+  }
+  thread.innerHTML = row.messages.map((message, index) => {
+    const isUser = message.role === 'user';
+    if(isUser){
+      return '<div class="chat-msg user"><div class="chat-msg-role">You</div><div class="chat-msg-body">' + esc(message.content).replace(/\n/g, '<br>') + '</div></div>';
+    }
+    const badge = message.confidence ? '<span class="tt-badge' + (message.confidence === 'documented' ? '' : ' uncertain') + '">' + esc(message.confidence) + '</span>' : '';
+    const busy = ttState.busy && index === row.messages.length - 1;
+    return '<div class="chat-msg ai"><div class="chat-msg-role">' + esc(row.figure || 'Figure') + '</div><div class="chat-msg-body">' + markdownToHTML(message.content || '') + (busy ? '<span class="chat-caret"></span>' : '') + '</div>' + badge + '</div>';
+  }).join('');
+  if(window.renderMathInElement){ try{ notesRenderMath(thread); }catch{} }
+  try{ thread.scrollTop = thread.scrollHeight; }catch{}
+}
+
+function ttRenderSuggest(){
+  const wrap = document.getElementById('tt-suggest');
+  if(!wrap) return;
+  const row = ttCurrent();
+  const questions = row && Array.isArray(row.questions) ? row.questions : [];
+  if(!questions.length){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = '<div class="sum-block-title" style="width:100%">Ask next</div>'
+    + questions.map(question => '<button class="tt-q" onclick="ttUseSuggestion(this)">' + esc(question) + '</button>').join('');
+}
+
+function ttUseSuggestion(btn){
+  const input = document.getElementById('tt-input');
+  if(input){ input.value = btn ? btn.textContent : ''; input.focus(); }
+}
+
+function ttKey(event){
+  if(event.key === 'Enter' && !event.shiftKey){
+    event.preventDefault();
+    ttAsk();
+  }
+}
+
+async function ttStart(){
+  const row = ttCurrent();
+  if(!row) return;
+  ttTouch();
+  const figure = (row.figure || '').trim();
+  if(!figure){ toast('Name a figure first', 'warn'); ttStatus('Name a figure first', true); return; }
+  const button = document.getElementById('tt-start');
+  if(button) button.disabled = true;
+  ttStatus('Opening the interview…');
+  try{
+    const data = await postJSON('/api/tools/interview', { figure, era: row.era || '', topic: row.topic || '' });
+    row.messages = [{ role: 'assistant', content: data.intro || data.answer || ('I am ' + figure + '.'), confidence: data.confidence || '' }];
+    row.questions = Array.isArray(data.questions) ? data.questions.slice(0, 6) : [];
+    row.started = true;
+    row.updatedAt = Date.now();
+    ttSaveStore();
+    ttRenderList();
+    ttRenderThread();
+    ttRenderSuggest();
+    ttStatus(data.note ? data.note : 'Interview started. Ask a question.');
+  }catch(error){
+    ttStatus(error && error.message ? error.message : 'Could not start the interview', true);
+    toast('Could not start the interview', 'warn');
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+async function ttAsk(){
+  if(ttState.busy) return;
+  const row = ttCurrent();
+  if(!row) return;
+  ttTouch();
+  const figure = (row.figure || '').trim();
+  if(!figure){ toast('Name a figure first', 'warn'); return; }
+  const input = document.getElementById('tt-input');
+  const question = input ? input.value.trim() : '';
+  if(!question){ toast('Type a question first', 'warn'); return; }
+  if(input) input.value = '';
+  const history = row.messages.map(m => ({ role: m.role, content: m.content }));
+  row.messages.push({ role: 'user', content: question });
+  row.messages.push({ role: 'assistant', content: '' });
+  const lastIndex = row.messages.length - 1;
+  row.updatedAt = Date.now();
+  ttState.busy = true;
+  ttRenderThread();
+  ttStatus('Consulting the record…');
+  try{
+    const data = await postJSON('/api/tools/interview', { figure, era: row.era || '', topic: row.topic || '', question, history });
+    row.messages[lastIndex].content = data.answer || '(no answer)';
+    row.messages[lastIndex].confidence = data.confidence || '';
+    if(Array.isArray(data.questions) && data.questions.length) row.questions = data.questions.slice(0, 6);
+    row.updatedAt = Date.now();
+    ttSaveStore();
+    ttStatus(data.note ? data.note : 'Ready');
+  }catch(error){
+    row.messages[lastIndex].content = '⚠️ ' + (error && error.message ? error.message : 'Could not reach the archive.');
+    ttStatus(error && error.message ? error.message : 'Request failed', true);
+  }finally{
+    ttState.busy = false;
+    ttSaveStore();
+    ttRenderThread();
+    ttRenderList();
+    ttRenderSuggest();
+  }
+}
+
+function ttExport(){
+  const row = ttCurrent();
+  if(!row || !row.messages.length){ toast('Nothing to export yet', 'warn'); return; }
+  const title = 'Interview with ' + (row.figure || 'a historical figure');
+  const lines = ['# ' + title, '', '_' + (row.era ? row.era + ' · ' : '') + (row.topic || 'general') + ' · ' + new Date(row.updatedAt).toLocaleString() + '_', ''];
+  row.messages.forEach(message => {
+    lines.push(message.role === 'user' ? '## Interviewer' : '## ' + (row.figure || 'Figure'));
+    lines.push('');
+    lines.push(message.content + (message.confidence ? '  _(' + message.confidence + ')_' : ''));
+    lines.push('');
+  });
+  downloadTextFile(slugifyTitle(title, 'interview') + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+  toast('Exported interview');
 }
 
 

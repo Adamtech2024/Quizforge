@@ -2130,6 +2130,215 @@ Jun,86</textarea>
 </div>
 
 
+<!-- ══ AI TUTOR ═════════════════════════════════════════ -->
+<div id="view-tutor" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🦉 AI Tutor</h1>
+      <p class="view-sub">Chat with Socratic, gentle, or exam-coach modes. Attach your notes so answers stay grounded.</p>
+    </div>
+
+    <div class="chat-layout">
+      <aside class="chat-side">
+        <div class="notes-side-head">
+          <span class="sum-block-title">Chats</span>
+          <button class="btn btn-primary btn-sm" onclick="tutorNew()">+ New</button>
+        </div>
+        <input class="input notes-search" id="tutor-search" placeholder="Search chats..." oninput="tutorRenderList()"/>
+        <div class="chat-list" id="tutor-list"></div>
+      </aside>
+
+      <section class="chat-main">
+        <div class="chat-toolbar">
+          <label class="chat-inline">Mode
+            <select class="input chat-mode" id="tutor-mode" onchange="tutorSaveSettings()">
+              <option value="socratic" selected>Socratic</option>
+              <option value="gentle">Gentle</option>
+              <option value="challenging">Challenging</option>
+              <option value="exam">Exam coach</option>
+              <option value="explain">Explain simply</option>
+            </select>
+          </label>
+          <label class="chat-check"><input type="checkbox" id="tutor-deep" onchange="tutorSaveSettings()"/> Deep think</label>
+          <label class="chat-check"><input type="checkbox" id="tutor-use-material" onchange="tutorSaveSettings()"/> Use material</label>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="tutorExport()">Export .md</button>
+          <button class="btn btn-ghost btn-sm" onclick="tutorDelete()">Delete</button>
+        </div>
+        <div class="pres-status" id="tutor-status"></div>
+
+        <div class="chat-thread" id="tutor-thread"></div>
+
+        <div class="chat-starters" id="tutor-starters"></div>
+
+        <div class="chat-composer">
+          <textarea class="textarea chat-input" id="tutor-input" placeholder="Ask anything — Enter to send, Shift+Enter for a new line..." onkeydown="tutorKey(event)"></textarea>
+          <button class="btn btn-primary chat-send" id="tutor-send" onclick="tutorSend()">Send</button>
+        </div>
+
+        <label class="conv-field chat-material-wrap"><span>Attached material (used when “Use material” is on)</span>
+          <textarea class="textarea chat-material" id="tutor-material" placeholder="Paste notes, a definition, or a past-paper extract..." oninput="tutorSaveCurrent()"></textarea>
+        </label>
+      </section>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ VISUAL TUTOR ═════════════════════════════════════ -->
+<div id="view-visual-tutor" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎨 Visual Tutor</h1>
+      <p class="view-sub">Turn notes into a step-by-step sketch with narration. Step through it, or let it play.</p>
+    </div>
+
+    <div class="vt-layout">
+      <section class="vt-main">
+        <div class="vt-stage" id="vt-stage"></div>
+        <div class="vt-caption" id="vt-caption"></div>
+        <div class="vt-narration" id="vt-narration"></div>
+        <div class="vt-controls">
+          <button class="btn btn-secondary btn-sm" onclick="vtStep(-1)">← Prev</button>
+          <span class="vt-counter" id="vt-counter">0 / 0</span>
+          <button class="btn btn-secondary btn-sm" onclick="vtStep(1)">Next →</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-primary btn-sm" id="vt-play" onclick="vtTogglePlay()">Play narration</button>
+          <button class="btn btn-secondary btn-sm" onclick="vtExport('svg')">Export SVG</button>
+          <button class="btn btn-secondary btn-sm" onclick="vtExport('png')">Export PNG</button>
+        </div>
+        <div class="pres-status" id="vt-status"></div>
+      </section>
+
+      <aside class="vt-side">
+        <div class="sum-panel-title">Build a visual</div>
+        <label class="conv-field"><span>Topic</span><input class="input" id="vt-topic" placeholder="e.g. The water cycle"/></label>
+        <label class="conv-field" style="margin-top:10px"><span>Notes</span>
+          <textarea class="textarea vt-notes" id="vt-source" placeholder="# Heading&#10;- point one&#10;- point two"></textarea>
+        </label>
+        <div class="pres-grid">
+          <label class="conv-field"><span>Style</span>
+            <select class="input" id="vt-style"><option value="flow" selected>Flow</option><option value="diagram">Diagram</option><option value="timeline">Timeline</option></select>
+          </label>
+          <label class="conv-field"><span>Steps</span>
+            <select class="input" id="vt-steps"><option>4</option><option selected>5</option><option>6</option><option>7</option></select>
+          </label>
+        </div>
+        <button class="btn btn-primary pres-generate" id="vt-generate" onclick="vtGenerate()">Explain visually →</button>
+        <button class="btn btn-secondary pres-generate" style="margin-top:8px" onclick="vtUseLatestNote()">Use my latest note</button>
+        <div class="flow-saved-head" style="margin-top:22px">
+          <span class="sum-block-title">Saved visuals</span>
+        </div>
+        <div class="vt-saved" id="vt-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ DEBATE WITH / WATCH AI ═══════════════════════════ -->
+<div id="view-debate" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">⚖️ Debate with/watch AI</h1>
+      <p class="view-sub">Two AI advocates argue a motion, round by round. Watch it play, then judge the round or take a side.</p>
+    </div>
+
+    <div class="db-layout">
+      <section class="db-main">
+        <div class="db-motion" id="db-motion">Add a motion to begin.</div>
+        <div class="db-playbar">
+          <button class="btn btn-primary btn-sm" id="db-play" onclick="dbTogglePlay()">Watch debate</button>
+          <button class="btn btn-secondary btn-sm" onclick="dbNext()">Next round</button>
+          <button class="btn btn-secondary btn-sm" onclick="dbRevealAll()">Reveal all</button>
+          <span style="flex:1"></span>
+          <span class="db-progress" id="db-progress"></span>
+        </div>
+        <div class="db-rounds" id="db-rounds"></div>
+        <div class="db-verdict" id="db-verdict"></div>
+      </section>
+
+      <aside class="db-side">
+        <div class="sum-panel-title">Set the motion</div>
+        <label class="conv-field"><span>Motion</span>
+          <input class="input" id="db-motion-input" placeholder="e.g. Homework should be banned"/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Reference notes (optional)</span>
+          <textarea class="textarea db-text" id="db-text" placeholder="Paste facts or a text you want the debate grounded in..."></textarea>
+        </label>
+        <div class="pres-grid">
+          <label class="conv-field"><span>Rounds</span>
+            <select class="input" id="db-rounds-count"><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+          </label>
+          <label class="conv-field"><span>Your seat</span>
+            <select class="input" id="db-side-pick" onchange="dbRender()">
+              <option value="judge" selected>Judge</option>
+              <option value="for">For the motion</option>
+              <option value="against">Against the motion</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn btn-primary pres-generate" id="db-generate" onclick="dbGenerate()">Run debate →</button>
+        <div class="pres-status" id="db-status"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px">
+          <span class="sum-block-title">Saved debates</span>
+        </div>
+        <div class="db-saved" id="db-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ TIME TRAVELER INTERVIEW ══════════════════════════ -->
+<div id="view-time-traveler" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🕰️ Time Traveler Interview</h1>
+      <p class="view-sub">Interview a historical figure, grounded in the documented record. No invented quotes, ever.</p>
+    </div>
+
+    <div class="chat-layout">
+      <aside class="chat-side">
+        <div class="notes-side-head">
+          <span class="sum-block-title">Interviews</span>
+          <button class="btn btn-primary btn-sm" onclick="ttNew()">+ New</button>
+        </div>
+        <input class="input notes-search" id="tt-search" placeholder="Search interviews..." oninput="ttRenderList()"/>
+        <div class="chat-list" id="tt-list"></div>
+      </aside>
+
+      <section class="chat-main">
+        <div class="chat-toolbar">
+          <label class="conv-field tt-field"><span>Figure</span>
+            <input class="input" id="tt-figure" placeholder="e.g. Marie Curie" oninput="ttTouch()"/>
+          </label>
+          <label class="conv-field tt-field"><span>Era</span>
+            <input class="input" id="tt-era" placeholder="e.g. 1867–1934" oninput="ttTouch()"/>
+          </label>
+          <label class="conv-field tt-field"><span>Topic</span>
+            <input class="input" id="tt-topic" placeholder="e.g. radioactivity" oninput="ttTouch()"/>
+          </label>
+          <button class="btn btn-primary btn-sm" id="tt-start" onclick="ttStart()">Start interview</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="ttExport()">Export .md</button>
+        </div>
+        <div class="pres-status" id="tt-status"></div>
+
+        <div class="chat-thread" id="tt-thread"></div>
+
+        <div class="tt-suggest" id="tt-suggest"></div>
+
+        <div class="chat-composer">
+          <textarea class="textarea chat-input" id="tt-input" placeholder="Ask the figure a question — Enter to send..." onkeydown="ttKey(event)"></textarea>
+          <button class="btn btn-primary chat-send" id="tt-ask" onclick="ttAsk()">Ask</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

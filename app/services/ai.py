@@ -198,6 +198,69 @@ async def _ollama(prompt: str, system: str = "", temperature: float = 0.7) -> st
     return response.json().get("response", "")
 
 
+async def stream_openrouter(
+    prompt: str,
+    images: list[dict],
+    system: str = "",
+    temperature: float = 0.7,
+    max_tokens: int = 4096,
+):
+    """Yield text deltas from OpenRouter's streaming endpoint.
+
+    Raises ``AIUnavailable`` before the first token if the provider cannot be
+    reached, so callers can fall back to the non-streaming chain.
+    """
+    if not settings.openrouter_api_key or not settings.openrouter_model:
+        raise AIUnavailable("OpenRouter is not configured")
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for image in images:
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{image.get('mime', 'image/jpeg')};base64,{image.get('content', '')}"},
+            }
+        )
+    messages: list[dict] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": content if images else prompt})
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
+        async with client.stream(
+            "POST",
+            f"{settings.openrouter_base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {settings.openrouter_api_key}",
+                "HTTP-Referer": settings.openrouter_site_url or settings.app_base_url,
+                "X-Title": settings.openrouter_app_name,
+            },
+            json={
+                "model": settings.openrouter_model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "stream": True,
+            },
+        ) as response:
+            if response.status_code >= 300:
+                body = await response.aread()
+                raise AIUnavailable(f"OpenRouter error {response.status_code}: {body[:200]!r}")
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(payload)
+                except Exception:
+                    continue
+                choices = chunk.get("choices") or [{}]
+                delta = (choices[0].get("delta") or {}).get("content")
+                if delta:
+                    yield delta
+
+
 async def generate(
     prompt: str,
     images: list[dict],

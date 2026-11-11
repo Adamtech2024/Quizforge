@@ -116,3 +116,36 @@ class EssayIn(BaseModel):
     text: str = Field(min_length=1, max_length=60_000)
     question: str = Field(default="", max_length=1_000)
     level: str = Field(default="standard", max_length=40)
+
+
+class TutorMessage(BaseModel):
+    role: str = Field(default="user", max_length=20)
+    content: str = Field(default="", max_length=20_000)
+
+
+class TutorChatIn(BaseModel):
+    messages: list[TutorMessage] = Field(default_factory=list, max_length=40)
+    mode: str = Field(default="socratic", max_length=20)
+    deep: bool = False
+    material: str = Field(default="", max_length=60_000)
+
+
+class VisualIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=60_000)
+    style: str = Field(default="flow", max_length=20)
+    steps: int = Field(default=5, ge=3, le=8)
+
+
+class DebateIn(BaseModel):
+    motion: str = Field(default="", max_length=300)
+    text: str = Field(default="", max_length=60_000)
+    rounds: int = Field(default=3, ge=1, le=5)
+
+
+class InterviewIn(BaseModel):
+    figure: str = Field(min_length=1, max_length=120)
+    era: str = Field(default="", max_length=80)
+    topic: str = Field(default="", max_length=200)
+    question: str = Field(default="", max_length=4_000)
+    history: list[TutorMessage] = Field(default_factory=list, max_length=30)
