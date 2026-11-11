@@ -22,7 +22,7 @@ window.QF_TOOLS = [
 
   /* Read, write, research */
   { slug: "olearn", name: "OLearn", icon: "🎓", category: "Read & research", phase: 3, status: "live", route: "olearn", desc: "A personalised path through any quiz: diagnose, explain, practise, then prove mastery at 80%." },
-  { slug: "notes", name: "Notes", icon: "🗒️", category: "Read & research", phase: 3, status: "soon", desc: "Markdown, LaTeX, and code notes with an AI co-writer and shared notebooks." },
+  { slug: "notes", name: "Notes", icon: "🗒️", category: "Read & research", phase: 3, status: "live", route: "notes", desc: "Markdown, LaTeX, and code notes with an AI co-writer, local library, and read-only share links." },
   { slug: "summarize", name: "Note Summarization", icon: "📄", category: "Read & research", phase: 3, status: "live", route: "summarize", desc: "Summarise text, files, and public URLs. Every quote is checked against the source." },
   { slug: "real-sources", name: "AuTron Real Sources", icon: "🔎", category: "Read & research", phase: 3, status: "soon", desc: "Research with real, linked sources. No fabricated citations, ever." },
   { slug: "tutor", name: "AI Tutor", icon: "🦉", category: "Read & research", phase: 3, status: "soon", desc: "Streaming chat with Socratic, gentle, or challenging modes, attachments, and deep think." },
@@ -39,9 +39,9 @@ window.QF_TOOLS = [
   /* Visual & structured */
   { slug: "mindmap", name: "AI Mindmap", icon: "🧩", category: "Visual", phase: 3, status: "live", route: "mindmap", desc: "An expandable, exportable mind map from a topic, note, or outline." },
   { slug: "graph-maker", name: "Graph Maker", icon: "📈", category: "Visual", phase: 3, status: "live", route: "graph", desc: "Function and data graphs with a safe parser, CSV import, and SVG/PNG export." },
-  { slug: "flowchart", name: "Flowchart Maker", icon: "🔀", category: "Visual", phase: 3, status: "soon", desc: "Drag-and-drop flowcharts that export and embed anywhere." },
-  { slug: "whiteboard", name: "Whiteboard", icon: "🖼️", category: "Visual", phase: 3, status: "soon", desc: "An infinite canvas with shapes, text, and images; share or export it." },
-  { slug: "table-gen", name: "Table Gen", icon: "📊", category: "Visual", phase: 3, status: "soon", desc: "AI-built comparison and study tables with CSV export." },
+  { slug: "flowchart", name: "Flowchart Maker", icon: "🔀", category: "Visual", phase: 3, status: "live", route: "flowchart", desc: "Drag nodes, connect steps, tidy the layout, and export SVG or PNG." },
+  { slug: "whiteboard", name: "Whiteboard", icon: "🖼️", category: "Visual", phase: 3, status: "live", route: "whiteboard", desc: "A big scrollable canvas with pen, shapes, text, images, undo/redo, and PNG export." },
+  { slug: "table-gen", name: "Table Gen", icon: "📊", category: "Visual", phase: 3, status: "live", route: "table", desc: "AI-built comparison and study tables with manual editing, CSV import, and CSV/Markdown/PNG export." },
   { slug: "presentation", name: "Presentation Gen", icon: "📽️", category: "Visual", phase: 3, status: "soon", desc: "Slide decks from notes or a topic, with speaker notes and export." },
   { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "soon", desc: "Build surveys, polls, and questionnaires; collect and analyse responses." },
 

@@ -81,3 +81,8 @@ class MindmapIn(BaseModel):
     topic: str = Field(default="", max_length=200)
     text: str = Field(default="", max_length=80_000)
     depth: int = Field(default=3, ge=2, le=4)
+
+
+class ShareNoteIn(BaseModel):
+    title: str = Field(default="", max_length=160)
+    content: str = Field(min_length=1, max_length=200_000)

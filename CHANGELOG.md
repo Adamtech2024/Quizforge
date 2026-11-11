@@ -429,3 +429,107 @@ git reset --hard patch-4
 Reverting removes the four new workspaces and the three new API routes. Local
 study data (`qf3_olearn_*`, `qf3_summaries`, `qf3_mindmaps`, `qf3_graph_state`)
 is left untouched and simply unused until the patch is restored.
+
+---
+
+## Patch 6 — Notes, Flowchart Maker, Table Gen, Whiteboard (2026-11-11)
+
+Tag: `patch-6`
+
+### Added
+
+- **Notes** (`/notes`): a local-first Markdown notebook with a live preview.
+  - Markdown headings, bold/italic, lists, task lists, tables, code fences,
+    blockquotes, links, and images.
+  - LaTeX via a vendored KaTeX 0.16.22 (`static/vendor/katex`), lazy-loaded
+    only when Notes or a shared note opens.
+  - AI co-writer actions: summarise, expand, simplify, rewrite, academic tone,
+    outline, and exam questions, plus a free-form instruction box.
+  - Every AI result can replace the selection, insert at the cursor, copy, or
+    be discarded.
+  - Autosave to `qf3_notes` with a `qf3_notes_last` pointer, search, duplicate
+    protection, and `.md` export.
+  - HTML is escaped before Markdown formatting; `javascript:` URLs and other
+    unsafe link/image schemes are dropped.
+- **Shared notes** (`/n/<slug>`): anonymous read-only snapshots.
+  - `POST /api/notes/share` stores a snapshot and returns a random 12-character
+    slug and absolute URL.
+  - `GET /api/notes/shared/{slug}` returns the note and increments a view
+    counter.
+  - The front-end renders the shared note with the same Markdown/KaTeX
+    pipeline and can copy it into the reader's local notes.
+  - Snapshot content is immutable; editing the original never changes a link
+    that was already shared.
+- **Flowchart Maker** (`/flowchart`): draggable SVG flowcharts.
+  - Process, decision, start/end, and data nodes; connect any two nodes with a
+    directed arrow and optional label.
+  - Pointer dragging, click-to-select, inspector editing, duplicate/delete,
+    delete connections, and a tidy auto-layout by connection depth.
+  - Autosave to `qf3_flowchart_current`, saved charts in `qf3_flowcharts`, and
+    SVG/PNG export.
+- **Table Gen** (`/table`): editable study and comparison tables.
+  - Manual row/column editing with add/remove controls.
+  - AI generation from a topic and brief with configurable row/column counts;
+    the AI returns strict JSON, with a CSV/TSV parser as a second chance.
+  - CSV/TSV paste and file import, CSV and Markdown export, PNG export, and a
+    saved library in `qf3_tables`.
+  - A deterministic editable template is created when no AI provider is
+    available.
+- **Whiteboard** (`/whiteboard`): a 2000 × 1400 scrollable canvas.
+  - Pen, eraser, line, arrow, rectangle, ellipse, text, and image tools.
+  - Five-colour palette, size control, undo/redo, grid toggle, zoom, clear,
+    and PNG export.
+  - Actions are stored as compact JSON in `qf3_whiteboard_current`; saved
+    boards live in `qf3_whiteboards`. Images are downscaled before storage.
+- **Markdown engine**: one shared renderer used by Notes and shared notes,
+  covering headings, emphasis, lists, task lists, tables, blockquotes, code
+  fences, horizontal rules, safe links/images, and inline code.
+
+### Changed
+
+- The tools registry marks Notes, Flowchart Maker, Table Gen, and Whiteboard
+  live, bringing the live count to 15 of 41 tools.
+- Router hooks load all four workspaces directly, so refresh and back/forward
+  survive on `/notes`, `/flowchart`, `/table`, and `/whiteboard`.
+- `/n/<slug>` is routed before the generic view fallback on boot and popstate.
+- Version bumped to `2.0.0-alpha.6`.
+
+### Fixed
+
+- Whiteboard exposes a hidden image picker and a grid toggle instead of
+  referencing controls that did not exist.
+- Destructive new/clear/delete actions only prompt when `window.confirm`
+  exists, keeping the linkedom harness and non-browser contexts safe.
+- Flowchart node editing applies to the selected node rather than whichever
+  node was clicked last during a connection.
+
+### Tests
+
+- `60 passed` backend tests, including 4 shared-note tests.
+- `node --check static/js/app.js static/js/core/tools.js`.
+- linkedom DOM harness now covers Markdown escaping and unsafe links, Notes
+  save/preview/search/select, shared-note import, the full flowchart edit and
+  export flow, Table Gen editing/import/export, Whiteboard undo/redo/zoom/grid/
+  save/export, and the four new registry entries — all checks pass.
+- Async harness covers note sharing, shared-note fetching, and AI table
+  generation — all checks pass.
+- Smoke-tested `/notes`, `/flowchart`, `/table`, `/whiteboard`, `/n/<slug>`,
+  their `/tools/*` pages, and the share/read APIs; bad slugs return 404.
+
+### Revert
+
+```bash
+git revert patch-6
+```
+
+Or reset to Patch 5:
+
+```bash
+git reset --hard patch-5
+```
+
+Reverting removes the four workspaces, shared-note routes, and the vendored
+KaTeX assets. Local data (`qf3_notes*`, `qf3_flowchart*`, `qf3_tables`,
+`qf3_whiteboards`) is left untouched and simply unused until the patch is
+restored. Shared note rows remain in the database and become unreachable from
+the app if the API is removed.

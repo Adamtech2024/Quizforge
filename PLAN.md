@@ -475,11 +475,13 @@ P0/P1 audit items are closed.
 entirely offline after first load.
 
 ### Phase 2 — Content & AI tools (8–12 days) — P1
-- [ ] **Notes** (Markdown, LaTeX/KaTeX, code, images, audio) + AI co-writer:
-      summarize, expand, simplify, rewrite, translate selection.
+- [x] **Notes** (Markdown/LaTeX/KaTeX/code) + AI co-writer: summarize,
+      expand, simplify, rewrite, academic tone, outline, custom prompts.
+      Local library plus anonymous read-only share snapshots.
 - [x] **Note Summarization** (text/file/URL/YouTube, citations kept).
-- [ ] **AI Mindmap**, **Graph Maker**, **Flowchart Maker**, **Table Gen**,
-      **Whiteboard**, **Presentation Gen**.
+- [x] **AI Mindmap**, **Graph Maker**, **Flowchart Maker**, **Table Gen**,
+      **Whiteboard**.
+- [ ] **Presentation Gen**.
 - [ ] **Study Roadmaps** + calendar + syllabus date extraction.
 - [ ] **AuTron Dailys**: daily mastery curriculum, knowledge points, heatmap.
 - [ ] **Materials library**: folders, YouTube links/transcripts, web links,
@@ -587,13 +589,13 @@ Legend: ✅ exists · 🟡 partial · ⬜ to build · Phase = planned phase.
 | **AuTron Train Memory** | ✅ | blurt, reverse mastery, ladders | 1–2 |
 | **AuTron-Calc** | ✅ | scientific/units/grades | 1 |
 | **AI Pomodoro** | ⬜ | adaptive focus timer | 1 |
-| **Notes** + co-writer | ⬜ | full editor + AI co-writer | 2 |
+| **Notes** + co-writer | ✅ | editor + AI co-writer + share links | 2 |
 | **Note Summarization** | ✅ | text/file/URL/YouTube | 2 |
 | **AI Mindmap** | ✅ | SVG/expandable | 2 |
 | **Graph Maker** | ✅ | functions/data + export | 2 |
-| **Flowchart Maker** | ⬜ | drag-drop + export | 2 |
-| **Table Gen** | ⬜ | AI tables + CSV | 2 |
-| **Whiteboard** | ⬜ | infinite canvas | 2 |
+| **Flowchart Maker** | ✅ | drag nodes + connect + export | 2 |
+| **Table Gen** | ✅ | AI/manual tables + CSV import/export | 2 |
+| **Whiteboard** | ✅ | big canvas + shapes + PNG export | 2 |
 | **Presentation Gen** | ⬜ | deck + speaker notes | 2 |
 | **Study Roadmaps** | ⬜ | builder + syllabus extraction | 2 |
 | **AuTron Dailys** | ⬜ | mastery curriculum + heatmap | 2 |

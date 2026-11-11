@@ -1362,6 +1362,265 @@ Jun,86</textarea>
 </div>
 
 
+<!-- ══ NOTES ═══════════════════════════════════════════ -->
+<div id="view-notes" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🗒️ Notes</h1>
+      <p class="view-sub">Markdown, LaTeX, and code with an AI co-writer. Share a read-only snapshot when you're ready.</p>
+    </div>
+
+    <div class="notes-layout">
+      <aside class="notes-side">
+        <div class="notes-side-head">
+          <span class="sum-block-title">Notebooks</span>
+          <button class="btn btn-primary btn-sm" onclick="notesNew()">+ New</button>
+        </div>
+        <input class="input notes-search" id="notes-search" placeholder="Search notes…" oninput="notesRenderList()"/>
+        <div class="notes-list" id="notes-list"></div>
+      </aside>
+
+      <section class="notes-main">
+        <div class="notes-toolbar">
+          <input class="input notes-title" id="notes-title" placeholder="Untitled note" oninput="notesTouch()"/>
+          <div class="notes-toolbar-actions">
+            <button class="btn btn-secondary btn-sm" onclick="notesSave()">Save</button>
+            <button class="btn btn-secondary btn-sm" id="notes-preview-btn" onclick="notesTogglePreview()">Preview</button>
+            <button class="btn btn-secondary btn-sm" onclick="notesShare()">Share</button>
+            <button class="btn btn-secondary btn-sm" onclick="notesExport()">Export .md</button>
+            <button class="btn btn-ghost btn-sm" onclick="notesDelete()">Delete</button>
+          </div>
+        </div>
+        <div class="notes-status" id="notes-status"></div>
+
+        <div class="notes-editor-wrap" id="notes-editor-wrap">
+          <textarea class="notes-editor" id="notes-editor" placeholder="Write in Markdown…&#10;&#10;Use **bold**, # headings, `code`, and $E = mc^2$ for maths." oninput="notesTouch()"></textarea>
+          <div class="notes-preview markdown-body" id="notes-preview" style="display:none"></div>
+        </div>
+
+        <div class="notes-ai">
+          <div class="notes-ai-head">
+            <span class="sum-block-title">AI co-writer</span>
+            <span class="sum-hint">Uses your selection, or the whole note when nothing is selected.</span>
+          </div>
+          <div class="notes-ai-actions">
+            <button class="pill" onclick="notesAI('summarize')">Summarise</button>
+            <button class="pill" onclick="notesAI('expand')">Expand</button>
+            <button class="pill" onclick="notesAI('simplify')">Simplify</button>
+            <button class="pill" onclick="notesAI('rewrite')">Rewrite clearly</button>
+            <button class="pill" onclick="notesAI('academic')">Academic tone</button>
+            <button class="pill" onclick="notesAI('outline')">Outline</button>
+            <button class="pill" onclick="notesAI('questions')">Make questions</button>
+          </div>
+          <div class="notes-ai-custom">
+            <input class="input" id="notes-ai-prompt" placeholder="Or ask for something specific…" onkeydown="if(event.key==='Enter')notesAI('custom')"/>
+            <button class="btn btn-primary btn-sm" onclick="notesAI('custom')">Ask →</button>
+          </div>
+          <div class="notes-ai-status" id="notes-ai-status"></div>
+          <div class="notes-ai-result" id="notes-ai-result" style="display:none">
+            <div class="notes-ai-text" id="notes-ai-text"></div>
+            <div class="notes-ai-result-actions">
+              <button class="btn btn-primary btn-sm" onclick="notesApplyAI('replace')">Replace</button>
+              <button class="btn btn-secondary btn-sm" onclick="notesApplyAI('insert')">Insert at cursor</button>
+              <button class="btn btn-secondary btn-sm" onclick="notesCopyAI()">Copy</button>
+              <button class="btn btn-ghost btn-sm" onclick="notesDiscardAI()">Discard</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ SHARED NOTE ═════════════════════════════════════ -->
+<div id="view-shared-note" class="view">
+  <div class="toolpage">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📎 Shared note</h1>
+      <p class="view-sub" id="shared-note-meta">A read-only snapshot from QuizForge Notes.</p>
+    </div>
+    <article class="shared-note-card">
+      <h1 id="shared-note-title">Loading…</h1>
+      <div class="markdown-body" id="shared-note-body"></div>
+      <div class="shared-note-actions">
+        <button class="btn btn-primary btn-sm" onclick="sharedNoteImport()">Copy to my notes</button>
+        <button class="btn btn-secondary btn-sm" onclick="nav('notes')">Open Notes</button>
+      </div>
+      <div class="sum-status" id="shared-note-status"></div>
+    </article>
+  </div>
+</div>
+
+
+<!-- ══ FLOWCHART MAKER ═════════════════════════════════ -->
+<div id="view-flowchart" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🔀 Flowchart Maker</h1>
+      <p class="view-sub">Drag nodes, connect the steps, and export a clean SVG or PNG.</p>
+    </div>
+
+    <div class="flow-layout">
+      <section class="flow-main">
+        <div class="flow-toolbar">
+          <button class="pill" onclick="flowAddNode('process')">+ Process</button>
+          <button class="pill" onclick="flowAddNode('decision')">+ Decision</button>
+          <button class="pill" onclick="flowAddNode('terminator')">+ Start / End</button>
+          <button class="pill" onclick="flowAddNode('data')">+ Data</button>
+          <button class="btn btn-secondary btn-sm" id="flow-connect-btn" onclick="flowConnect()">Connect</button>
+          <button class="btn btn-secondary btn-sm" onclick="flowAutoLayout()">Tidy</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="flowExport('svg')">Export SVG</button>
+          <button class="btn btn-secondary btn-sm" onclick="flowExport('png')">Export PNG</button>
+          <button class="btn btn-primary btn-sm" onclick="flowSaveSnapshot()">Save chart</button>
+        </div>
+        <div class="flow-canvas-wrap" id="flow-wrap">
+          <div class="flow-canvas" id="flow-canvas"></div>
+        </div>
+        <div class="flow-status" id="flow-status">Drag a node to move it. Select a node, then press Connect and click a second node.</div>
+      </section>
+
+      <aside class="flow-side">
+        <label class="conv-field"><span>Chart title</span><input class="input" id="flow-title" value="Untitled flowchart" oninput="flowTouch()"/></label>
+        <div id="flow-inspector"></div>
+        <div class="flow-saved-head">
+          <span class="sum-block-title">Saved charts</span>
+          <button class="btn btn-ghost btn-sm" onclick="flowNew()">New</button>
+        </div>
+        <div class="flow-saved" id="flow-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ TABLE GEN ═══════════════════════════════════════ -->
+<div id="view-table" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📊 Table Gen</h1>
+      <p class="view-sub">Build comparison and study tables by hand or with AI. Export clean CSV or Markdown.</p>
+    </div>
+
+    <div class="table-layout">
+      <section class="table-main">
+        <div class="table-toolbar">
+          <input class="input table-title" id="table-title" value="Untitled table" oninput="tableTouch()"/>
+          <button class="btn btn-secondary btn-sm" onclick="tableAddRow()">+ Row</button>
+          <button class="btn btn-secondary btn-sm" onclick="tableAddCol()">+ Column</button>
+          <button class="btn btn-secondary btn-sm" onclick="tableRemoveRow()">− Row</button>
+          <button class="btn btn-secondary btn-sm" onclick="tableRemoveCol()">− Column</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-secondary btn-sm" onclick="tableExport('csv')">CSV</button>
+          <button class="btn btn-secondary btn-sm" onclick="tableExport('md')">Markdown</button>
+          <button class="btn btn-secondary btn-sm" onclick="tableExport('png')">PNG</button>
+          <button class="btn btn-primary btn-sm" onclick="tableSaveSnapshot()">Save table</button>
+        </div>
+        <div class="table-wrap" id="table-wrap"></div>
+        <div class="table-status" id="table-status"></div>
+        <div class="table-import">
+          <label class="label" for="table-import-text">Paste CSV or TSV to import</label>
+          <textarea class="textarea table-import-text" id="table-import-text" placeholder="Criterion,Option A,Option B&#10;Cost,Low,Medium&#10;Speed,Fast,Slow"></textarea>
+          <div class="table-import-actions">
+            <button class="btn btn-secondary btn-sm" onclick="tableImportText()">Import pasted data</button>
+            <label class="btn btn-secondary btn-sm table-file-btn">Import file<input type="file" id="table-file" accept=".csv,.tsv,.txt" onchange="tableImportFile(this)"/></label>
+          </div>
+        </div>
+      </section>
+
+      <aside class="table-side">
+        <div class="sum-panel-title">AI table</div>
+        <label class="conv-field"><span>Topic</span><input class="input" id="table-topic" placeholder="e.g. Plant vs animal cells"/></label>
+        <label class="conv-field" style="margin-top:10px"><span>What should it compare?</span>
+          <textarea class="textarea table-brief" id="table-brief" placeholder="Options, criteria, or the notes to turn into a table…"></textarea>
+        </label>
+        <div class="table-ai-row">
+          <label class="conv-field"><span>Rows</span>
+            <select class="input" id="table-rows"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+          </label>
+          <label class="conv-field"><span>Columns</span>
+            <select class="input" id="table-cols"><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+          </label>
+        </div>
+        <button class="btn btn-primary table-generate" id="table-generate" onclick="tableGenerate()">Generate table →</button>
+        <div class="table-ai-status" id="table-ai-status"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px">
+          <span class="sum-block-title">Saved tables</span>
+          <button class="btn btn-ghost btn-sm" onclick="tableNew()">New</button>
+        </div>
+        <div class="table-saved" id="table-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ WHITEBOARD ══════════════════════════════════════ -->
+<div id="view-whiteboard" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🖼️ Whiteboard</h1>
+      <p class="view-sub">A big, scrollable canvas for diagrams, sketches, and explanations. Export a PNG when it's ready.</p>
+    </div>
+
+    <div class="wb-layout">
+      <section class="wb-main">
+        <div class="wb-toolbar">
+          <div class="wb-tools">
+            <button class="pill active" data-wb-tool="pen" onclick="wbSetTool('pen',this)">✏️ Pen</button>
+            <button class="pill" data-wb-tool="eraser" onclick="wbSetTool('eraser',this)">◻ Eraser</button>
+            <button class="pill" data-wb-tool="line" onclick="wbSetTool('line',this)">／ Line</button>
+            <button class="pill" data-wb-tool="arrow" onclick="wbSetTool('arrow',this)">→ Arrow</button>
+            <button class="pill" data-wb-tool="rect" onclick="wbSetTool('rect',this)">▭ Rect</button>
+            <button class="pill" data-wb-tool="ellipse" onclick="wbSetTool('ellipse',this)">◯ Ellipse</button>
+            <button class="pill" data-wb-tool="text" onclick="wbSetTool('text',this)">T Text</button>
+            <button class="pill" data-wb-tool="image" onclick="wbPickImage()">🖼 Image</button>
+          </div>
+          <div class="wb-controls">
+            <div class="wb-colors" id="wb-colors">
+              <button class="wb-swatch active" data-wb-color="#f0ca55" style="background:#f0ca55" onclick="wbSetColor('#f0ca55',this)" aria-label="Gold"></button>
+              <button class="wb-swatch" data-wb-color="#f0ecde" style="background:#f0ecde" onclick="wbSetColor('#f0ecde',this)" aria-label="White"></button>
+              <button class="wb-swatch" data-wb-color="#7eda96" style="background:#7eda96" onclick="wbSetColor('#7eda96',this)" aria-label="Green"></button>
+              <button class="wb-swatch" data-wb-color="#8ab4ff" style="background:#8ab4ff" onclick="wbSetColor('#8ab4ff',this)" aria-label="Blue"></button>
+              <button class="wb-swatch" data-wb-color="#ff9999" style="background:#ff9999" onclick="wbSetColor('#ff9999',this)" aria-label="Red"></button>
+            </div>
+            <label class="wb-size-label" for="wb-size">Size <span id="wb-size-val">3</span></label>
+            <input class="wb-size" id="wb-size" type="range" min="1" max="18" value="3" oninput="wbSetSize(this.value)"/>
+            <button class="btn btn-secondary btn-sm" onclick="wbUndo()">Undo</button>
+            <button class="btn btn-secondary btn-sm" onclick="wbRedo()">Redo</button>
+            <button class="btn btn-ghost btn-sm" onclick="wbClear()">Clear</button>
+            <button class="btn btn-secondary btn-sm" onclick="wbToggleGrid()">Grid</button>
+            <span style="flex:1"></span>
+            <button class="btn btn-secondary btn-sm" onclick="wbZoom(-0.15)">−</button>
+            <span class="wb-zoom" id="wb-zoom">100%</span>
+            <button class="btn btn-secondary btn-sm" onclick="wbZoom(0.15)">+</button>
+            <button class="btn btn-primary btn-sm" onclick="wbExportPNG()">Export PNG</button>
+            <button class="btn btn-secondary btn-sm" onclick="wbSaveSnapshot()">Save board</button>
+          </div>
+        </div>
+        <div class="wb-canvas-wrap" id="wb-wrap">
+          <canvas id="wb-canvas" class="wb-canvas" width="2000" height="1400" onpointerdown="wbStart(event)" onpointermove="wbMove(event)" onpointerup="wbEnd()" onpointerleave="wbEnd()"></canvas>
+          <input id="wb-image-file" type="file" accept="image/*" style="display:none" onchange="wbImageChosen(this)"/>
+        </div>
+        <div class="wb-status" id="wb-status"></div>
+      </section>
+
+      <aside class="wb-side">
+        <label class="conv-field"><span>Board name</span><input class="input" id="wb-title" value="Untitled board" oninput="wbTouch()"/></label>
+        <div class="wb-tip">Tip: the board is 2000 × 1400 and scrolls. Use the zoom buttons to see more at once.</div>
+        <div class="flow-saved-head" style="margin-top:18px">
+          <span class="sum-block-title">Saved boards</span>
+          <button class="btn btn-ghost btn-sm" onclick="wbNew()">New</button>
+        </div>
+        <div class="wb-saved" id="wb-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">
