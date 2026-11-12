@@ -195,3 +195,59 @@ class LectureIn(BaseModel):
     transcript: str = Field(min_length=1, max_length=60_000)
     focus: str = Field(default="", max_length=200)
     style: str = Field(default="notes", max_length=20)
+
+
+# ── AuTron Mailings ──
+
+
+class MailDraftIn(BaseModel):
+    brief: str = Field(default="", max_length=4_000)
+    tone: str = Field(default="warm", max_length=20)
+    audience: str = Field(default="students", max_length=60)
+    kind: str = Field(default="email", max_length=20)
+    subject: str = Field(default="", max_length=200)
+
+
+class MailDigestIn(BaseModel):
+    period: str = Field(default="this week", max_length=40)
+    audience: str = Field(default="learners", max_length=60)
+    items: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+    note: str = Field(default="", max_length=1_000)
+
+
+class MailCampaignIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=60_000)
+    recipients: list[str] = Field(default_factory=list, max_length=500)
+    kind: str = Field(default="email", max_length=20)
+    scheduledAt: str | None = Field(default=None, max_length=40)
+
+
+# ── Survey & Questions ──
+
+
+class SurveyQuestionIn(BaseModel):
+    id: str = Field(default="", max_length=40)
+    type: str = Field(default="short", max_length=20)
+    prompt: str = Field(min_length=1, max_length=500)
+    options: list[str] = Field(default_factory=list, max_length=40)
+    required: bool = False
+    scaleMin: int = Field(default=1, ge=0, le=100)
+    scaleMax: int = Field(default=5, ge=1, le=100)
+
+
+class SurveyIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2_000)
+    questions: list[SurveyQuestionIn] = Field(default_factory=list, max_length=100)
+    anonymous: bool = True
+
+
+class SurveyGenerateIn(BaseModel):
+    brief: str = Field(min_length=2, max_length=4_000)
+    count: int = Field(default=6, ge=1, le=25)
+    kinds: list[str] = Field(default_factory=list, max_length=10)
+
+
+class SurveyRespondIn(BaseModel):
+    answers: dict[str, Any] = Field(default_factory=dict)

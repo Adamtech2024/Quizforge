@@ -1084,3 +1084,102 @@ git reset --hard patch-11
 Reverting restores Logout to the top bar, returns the hero CTA to Explore
 Quizzes and the Flashcards tool to the flashcard workspace, restores the
 `A.V5.1 BETA` label, and removes the mobile-fit CSS. No data or API changes.
+
+---
+
+## Patch 13 — AuTron Mailings, Survey & Questions (2026-11-12)
+
+Tag: `patch-13`
+
+Two new Phase-4 tools, both with a full local fallback so neither needs an AI
+key: **📬 AuTron Mailings** drafts, schedules, and sends study/class email and
+weekly digests, and **📋 Survey & Questions** builds surveys, shares a public
+fill link, and analyses responses. This also fixes a long-standing Speed Reader
+bug found while auditing the view.
+
+### Added
+
+- **AuTron Mailings** (`app/services/mailings.py`, `app/api/mailings.py`,
+  `mail_campaigns` table):
+  - `POST /api/tools/mailings/draft` and `/api/tools/mailings/digest` —
+    anonymous, rate-limited (30 / 20 per hour). Strict-JSON AI contract with a
+    deterministic local composer when no provider is set.
+  - `GET/POST /api/mailings/campaigns`, `PATCH/DELETE
+    /api/mailings/campaigns/{id}` — owner-scoped CRUD. Recipients are
+    validated and de-duplicated; a campaign becomes `scheduled` when a time is
+    given, otherwise `draft`.
+  - `POST /api/mailings/campaigns/{id}/send` and `POST /api/mailings/process`
+    (send every due campaign) deliver through the existing
+    `app.services.email.send_email`, so `EMAIL_PROVIDER=console` prints mail to
+    the server log and nothing leaves the box until SMTP is configured.
+  - Plain-text → safe HTML body (all user text escaped) for email clients.
+- **Survey & Questions** (`app/services/surveys.py`, `app/api/surveys.py`,
+  `surveys` + `survey_responses` tables):
+  - `POST /api/tools/surveys/generate` — suggest a starter survey from a brief
+    (anonymous, rate-limited, local fallback).
+  - `GET/POST /api/surveys`, `GET/PATCH/DELETE /api/surveys/{id}` — owner CRUD
+    with a public `slug` share link.
+  - `POST /api/surveys/{id}/publish` (returns `respondUrl`) and `/close`.
+  - `GET /api/surveys/{id}/results` — per-question aggregation: choice counts,
+    rating/number averages + distribution, and free-text lists with keyword
+    frequencies.
+  - `POST /api/surveys/{id}/questions/{qid}/summarize` — AI or local summary of
+    written answers.
+  - Public routes (declared before `/{id}`): `GET /api/surveys/public/{slug}`
+    and `POST /api/surveys/public/{slug}/respond`. Drafts are hidden, closed
+    surveys reject responses, and required/typed answers are validated.
+  - Seven question types: short, long, single, multi, rating, yes/no, number.
+- **Front end** (`templates/index.html`, `static/js/app.js`,
+  `static/css/app.css`): `view-mailings`, `view-surveys`, and a `view-survey-fill`
+  page, all in the existing gold/obsidian style. `nav()` dispatches `mailings`
+  and `surveys`; `/s/{slug}` deep-links the public fill page (boot + `popstate`).
+  Every handler is defined; the shared `apiJSON(url, method, body)` helper was
+  added for PATCH/DELETE.
+- Both tools flipped to `status: "live"` in `static/js/core/tools.js` (live
+  tools: 32 → 34 of 41; 7 still "soon" — Community, Public Courses, Study
+  Rooms, Live Quiz, Classrooms, Parent Portal, Academy Architect).
+
+### Fixed
+
+- **Speed Reader buttons now work.** The `view-speed-read` controls called
+  `srToggle()`, `srRestart()`, `srStep()`, `srSaveSettings()`, `srBuildCheck()`,
+  `srGradeCheck()`, `srLoadSample()`, `srSaveText()`, `srOpenFile()` and
+  `srUseCurrentNote()` — none of which exist. They now call the real
+  `reader*` functions already defined in `app.js`. The view was inert before
+  this patch.
+
+### Tests
+
+- `186 passed` backend tests (was 163): `tests/test_mailings.py` (12) and
+  `tests/test_surveys.py` (11) cover drafting/digests, campaign lifecycle +
+  send + ownership isolation, question normalisation, answer validation,
+  aggregation, publish/respond/results/summarize, and the public flow.
+- linkedom DOM harness (385 checks) and async harness (142 checks) both
+  all-pass, incl. the new `mail*`, `sv*`, and `svf*` flows.
+- `node --check` clean on `app.js` and `tools.js`; `css-tree` parses `app.css`;
+  740 element ids, no duplicates; every `onclick`/`onchange`/`oninput` handler
+  in `index.html` resolves to a defined function.
+- Live smoke (uvicorn): `/health` → `2.0.0-beta.1`; index and `/s/{slug}`
+  return 200; draft + generate fall back to `provider: "local"`; campaign
+  created, listed and sent (`sent: 2, failed: 0`); survey published, answered
+  anonymously, results aggregated (`q2` average `5.0`), `q3` summarised
+  locally; new tables `mail_campaigns`, `surveys`, `survey_responses`
+  auto-created; LAN `http://192.168.0.201:8000` returns 200, then the server
+  was stopped.
+
+### Revert
+
+```bash
+git revert patch-13
+```
+
+Or reset to Patch 12:
+
+```bash
+git reset --hard patch-12
+```
+
+Reverting removes both tools and their tables/endpoints, restores the two
+registry entries to `"soon"`, and re-breaks the Speed Reader buttons. The new
+tables are dropped only if you also remove them manually; existing users,
+quizzes, and attempts are untouched.

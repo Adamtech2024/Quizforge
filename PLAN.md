@@ -10,11 +10,11 @@
 
 ### Current status — 2.0.0-beta.1 (2026-11-12)
 
-- **Shipped:** Patches 1–11 (tagged `patch-1` … `patch-11`).
-- **Live tools:** 33 of 41 — all learning, research, visual, and utility tools.
+- **Shipped:** Patches 1–13 (tagged `patch-1` … `patch-13`).
+- **Live tools:** 34 of 41 — all learning, research, visual, and utility tools,
+  plus AuTron Mailings and Survey & Questions.
 - **Still `soon` (phase 4):** Community, Public Courses, Study Rooms, Live Quiz,
-  Classrooms, Parent Portal, AuTron Academy Architect, Survey & Questions,
-  AuTron Mailings.
+  Classrooms, Parent Portal, AuTron Academy Architect.
 - **Beta focus:** the full study loop (create → study → review → exam →
   progress) plus every content/AI tool, all free, no paywall.
 - See `CHANGELOG.md` for what each patch added and `BETA.md` for the release

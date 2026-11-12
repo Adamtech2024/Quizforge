@@ -1836,15 +1836,15 @@ Jun,86</textarea>
         </div>
         <div class="sr-progress-bar"><div class="sr-progress-fill" id="sr-progress-fill"></div></div>
         <div class="sr-controls">
-          <button class="btn btn-primary" id="sr-play" onclick="srToggle()">Start reading</button>
-          <button class="btn btn-secondary btn-sm" onclick="srRestart()">Restart</button>
-          <button class="btn btn-secondary btn-sm" onclick="srStep(-1)">←</button>
-          <button class="btn btn-secondary btn-sm" onclick="srStep(1)">→</button>
+          <button class="btn btn-primary" id="sr-play" onclick="readerToggle()">Start reading</button>
+          <button class="btn btn-secondary btn-sm" onclick="readerRestart()">Restart</button>
+          <button class="btn btn-secondary btn-sm" onclick="readerStep(-1)">←</button>
+          <button class="btn btn-secondary btn-sm" onclick="readerStep(1)">→</button>
           <span class="sr-counter" id="sr-counter">0 / 0</span>
           <span style="flex:1"></span>
-          <label class="sr-inline">WPM <input class="sr-wpm" id="sr-wpm" type="number" min="120" max="1000" step="10" value="300" oninput="srSaveSettings()"/></label>
+          <label class="sr-inline">WPM <input class="sr-wpm" id="sr-wpm" type="number" min="120" max="1000" step="10" value="300" oninput="readerSaveSettings()"/></label>
           <label class="sr-inline">Chunk
-            <select class="input sr-chunk-size" id="sr-chunk-size" onchange="srSaveSettings()"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+            <select class="input sr-chunk-size" id="sr-chunk-size" onchange="readerSaveSettings()"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
           </label>
         </div>
         <div class="sr-status" id="sr-status"></div>
@@ -1853,8 +1853,8 @@ Jun,86</textarea>
           <div class="sum-block-title">Comprehension check</div>
           <div class="sr-check-body" id="sr-check-body">Read some text, then run the check to prove what stuck.</div>
           <div class="sr-check-actions">
-            <button class="btn btn-primary btn-sm" onclick="srBuildCheck()">Build check</button>
-            <button class="btn btn-secondary btn-sm" onclick="srGradeCheck()">Grade</button>
+            <button class="btn btn-primary btn-sm" onclick="readerBuildCheck()">Build check</button>
+            <button class="btn btn-secondary btn-sm" onclick="readerGradeCheck()">Grade</button>
           </div>
         </div>
       </section>
@@ -1864,11 +1864,11 @@ Jun,86</textarea>
           <textarea class="textarea sr-text" id="sr-text" placeholder="Paste a paragraph, article extract, or notes..." oninput="readerTextChanged()"></textarea>
         </label>
         <div class="sr-source-actions">
-          <button class="btn btn-secondary btn-sm" onclick="srLoadSample()">Load sample</button>
-          <button class="btn btn-secondary btn-sm" onclick="srSaveText()">Save text</button>
-          <label class="btn btn-secondary btn-sm table-file-btn">Open .txt<input type="file" id="sr-file" accept=".txt,.md,text/plain" onchange="srOpenFile(this)"/></label>
+          <button class="btn btn-secondary btn-sm" onclick="readerLoadSample()">Load sample</button>
+          <button class="btn btn-secondary btn-sm" onclick="readerSaveText()">Save text</button>
+          <label class="btn btn-secondary btn-sm table-file-btn">Open .txt<input type="file" id="sr-file" accept=".txt,.md,text/plain" onchange="readerOpenFile(this)"/></label>
         </div>
-        <button class="btn btn-secondary btn-sm pres-generate" style="margin-top:8px" onclick="srUseCurrentNote()">Use my latest note</button>
+        <button class="btn btn-secondary btn-sm pres-generate" style="margin-top:8px" onclick="readerUseCurrentNote()">Use my latest note</button>
         <div class="sr-stats" id="sr-stats"></div>
 
         <div class="flow-saved-head" style="margin-top:18px">
@@ -2735,6 +2735,189 @@ Jun,86</textarea>
         <div class="lec-saved" id="lec-saved"></div>
       </aside>
     </div>
+  </div>
+</div>
+
+<!-- ══ AUTRON MAILINGS ═════════════════════════════════ -->
+<div id="view-mailings" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📬 AuTron Mailings</h1>
+      <p class="view-sub">Draft a class email or a weekly digest, save it, schedule it, and send it through your configured mail provider.</p>
+    </div>
+
+    <div class="mail-layout">
+      <section class="mail-main">
+        <div class="mail-tabs">
+          <button class="tab-btn active" id="mail-tab-email" onclick="mailMode('email')">✉️ Email</button>
+          <button class="tab-btn" id="mail-tab-digest" onclick="mailMode('digest')">📈 Weekly digest</button>
+        </div>
+
+        <div class="mail-panel" id="mail-compose">
+          <label class="conv-field"><span>What should it say? (brief)</span>
+            <textarea class="textarea" id="mail-brief" placeholder="e.g. Remind Year 10 that the biology mock is on Friday, and list the topics to revise."></textarea>
+          </label>
+          <div class="mail-row">
+            <label class="conv-field"><span>Tone</span>
+              <select class="input" id="mail-tone">
+                <option value="warm" selected>Warm</option>
+                <option value="friendly">Friendly</option>
+                <option value="formal">Formal</option>
+                <option value="encouraging">Encouraging</option>
+                <option value="concise">Concise</option>
+                <option value="apologetic">Apologetic</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </label>
+            <label class="conv-field"><span>Audience</span>
+              <input class="input" id="mail-audience" value="students" placeholder="students"/>
+            </label>
+            <label class="conv-field"><span>Kind</span>
+              <select class="input" id="mail-kind">
+                <option value="email" selected>Email</option>
+                <option value="announcement">Announcement</option>
+                <option value="invite">Invite</option>
+                <option value="reminder">Reminder</option>
+              </select>
+            </label>
+          </div>
+          <div class="mail-row">
+            <button class="btn btn-secondary btn-sm" id="mail-draft" onclick="mailDraft()">✨ Draft with AI</button>
+            <span class="mail-hint">Falls back to a local draft when no AI key is set.</span>
+          </div>
+
+          <label class="conv-field"><span>Subject</span>
+            <input class="input" id="mail-subject" placeholder="Subject line"/>
+          </label>
+          <label class="conv-field"><span>Message</span>
+            <textarea class="textarea mail-body" id="mail-body" placeholder="Write your message…"></textarea>
+          </label>
+          <label class="conv-field"><span>Recipients <small>(comma or newline separated)</small></span>
+            <textarea class="textarea mail-recip" id="mail-recipients" placeholder="parent1@example.com, parent2@example.com"></textarea>
+          </label>
+          <div class="mail-row">
+            <label class="conv-field"><span>Send</span>
+              <select class="input" id="mail-when-mode" onchange="mailWhenChange()">
+                <option value="now" selected>Save as draft</option>
+                <option value="later">Schedule for…</option>
+              </select>
+            </label>
+            <label class="conv-field" id="mail-when-wrap" style="display:none"><span>When</span>
+              <input type="datetime-local" class="input" id="mail-when"/>
+            </label>
+          </div>
+          <div class="mail-actions">
+            <button class="btn btn-primary btn-sm" id="mail-save" onclick="mailSaveCampaign()">Save campaign</button>
+            <button class="btn btn-secondary btn-sm" onclick="mailReset()">Clear</button>
+            <span style="flex:1"></span>
+            <span class="mail-status" id="mail-status"></span>
+          </div>
+        </div>
+
+        <div class="mail-panel" id="mail-digest" style="display:none">
+          <div class="mail-row">
+            <label class="conv-field"><span>Period</span><input class="input" id="dig-period" value="this week"/></label>
+            <label class="conv-field"><span>Audience</span><input class="input" id="dig-audience" value="learners"/></label>
+          </div>
+          <label class="conv-field"><span>Note (optional)</span>
+            <textarea class="textarea" id="dig-note" placeholder="Anything to add before the round-up?"></textarea>
+          </label>
+          <div class="mail-row">
+            <button class="btn btn-secondary btn-sm" id="dig-build" onclick="mailDigest()">✨ Build digest</button>
+            <label class="mail-check"><input type="checkbox" id="dig-include-local" checked/> Include my quizzes and recent scores</label>
+          </div>
+          <label class="conv-field"><span>Subject</span><input class="input" id="dig-subject"/></label>
+          <label class="conv-field"><span>Message</span><textarea class="textarea mail-body" id="dig-body"></textarea></label>
+          <div class="mail-actions">
+            <button class="btn btn-secondary btn-sm" onclick="mailDigestToEmail()">Use as email →</button>
+            <span style="flex:1"></span>
+            <span class="mail-status" id="dig-status"></span>
+          </div>
+          <div class="mail-result" id="dig-result" style="display:none">
+            <div class="sum-block-title">Highlights</div>
+            <ul class="sum-points" id="dig-highlights"></ul>
+          </div>
+        </div>
+      </section>
+
+      <aside class="mail-side">
+        <div class="mail-side-head">
+          <span class="sum-block-title">📤 Campaigns</span>
+          <button class="btn btn-ghost btn-sm" onclick="mailLoadCampaigns()">↻</button>
+        </div>
+        <div class="mail-list" id="mail-list"></div>
+        <div class="mail-tip">Delivery uses the server's <code>EMAIL_PROVIDER</code>. In console mode, mail is printed to the server log instead of sent.</div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SURVEY & QUESTIONS ══════════════════════════════ -->
+<div id="view-surveys" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">📋 Survey &amp; Questions</h1>
+      <p class="view-sub">Build surveys, polls, and questionnaires, share a link, then read the analysis.</p>
+    </div>
+
+    <div class="sv-layout">
+      <section class="sv-main">
+        <div class="sv-builder">
+          <label class="conv-field"><span>Title</span><input class="input" id="sv-title" placeholder="Course feedback"/></label>
+          <label class="conv-field"><span>Description</span><input class="input" id="sv-desc" placeholder="One line on what this survey is for"/></label>
+          <div class="conv-field">
+            <span>Generate from a brief (optional)</span>
+            <div class="sv-gen-row">
+              <input class="input" id="sv-brief" placeholder="e.g. student satisfaction with the library"/>
+              <button class="btn btn-secondary btn-sm" id="sv-gen" onclick="svGenerate()">✨ Suggest</button>
+            </div>
+          </div>
+          <div class="sv-q-head">
+            <span>Questions</span>
+            <button class="btn btn-ghost btn-sm" onclick="svAddQuestion()">+ Add question</button>
+          </div>
+          <div class="sv-questions" id="sv-questions"></div>
+          <div class="mail-actions">
+            <button class="btn btn-primary btn-sm" id="sv-save" onclick="svSave()">Save survey</button>
+            <button class="btn btn-secondary btn-sm" onclick="svReset()">New</button>
+            <span style="flex:1"></span>
+            <span class="mail-status" id="sv-status"></span>
+          </div>
+        </div>
+
+        <div class="sv-results" id="sv-results" style="display:none">
+          <div class="sv-results-head">
+            <h2 id="sv-res-title">Results</h2>
+            <span class="badge badge-gold" id="sv-res-count">0 responses</span>
+            <span style="flex:1"></span>
+            <button class="btn btn-ghost btn-sm" onclick="svLoadResults()">↻ Refresh</button>
+          </div>
+          <div id="sv-res-body"></div>
+        </div>
+      </section>
+
+      <aside class="sv-side">
+        <div class="mail-side-head"><span class="sum-block-title">🗂️ My surveys</span></div>
+        <div class="mail-list" id="sv-list"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PUBLIC SURVEY (/{slug fill}) ════════════════════ -->
+<div id="view-survey-fill" class="view">
+  <div class="toolpage">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title" id="svf-title">Survey</h1>
+      <p class="view-sub" id="svf-desc"></p>
+    </div>
+    <div class="svf-body" id="svf-questions"></div>
+    <div class="mail-actions">
+      <button class="btn btn-primary" id="svf-submit" onclick="svfSubmit()">Submit responses</button>
+      <span style="flex:1"></span>
+      <span class="mail-status" id="svf-status"></span>
+    </div>
+    <div class="svf-done" id="svf-done" style="display:none">✅ Thanks — your response was recorded.</div>
   </div>
 </div>
 

@@ -34,7 +34,7 @@ window.QF_TOOLS = [
   { slug: "lecture", name: "Lecture", icon: "🎙️", category: "Read & research", phase: 3, status: "live", route: "lecture", desc: "Live transcription and AI highlights that turn a lecture into notes, quizzes, and cards." },
   { slug: "podcast", name: "Podcast", icon: "🎧", category: "Read & research", phase: 3, status: "live", route: "podcast", desc: "Two-host audio episodes generated from any material, saved to your library." },
   { slug: "otranslator", name: "OTranslator", icon: "🌍", category: "Read & research", phase: 3, status: "live", route: "otranslator", desc: "Translate text and documents, plus an oral-exam mode with speech and a report." },
-  { slug: "mailings", name: "AuTron Mailings", icon: "📬", category: "Read & research", phase: 4, status: "soon", desc: "Draft, schedule, and send study or class emails and weekly digests." },
+  { slug: "mailings", name: "AuTron Mailings", icon: "📬", category: "Read & research", phase: 4, status: "live", route: "mailings", desc: "Draft, schedule, and send study or class emails and weekly digests, with a local send queue." },
 
   /* Visual & structured */
   { slug: "mindmap", name: "AI Mindmap", icon: "🧩", category: "Visual", phase: 3, status: "live", route: "mindmap", desc: "An expandable, exportable mind map from a topic, note, or outline." },
@@ -43,7 +43,7 @@ window.QF_TOOLS = [
   { slug: "whiteboard", name: "Whiteboard", icon: "🖼️", category: "Visual", phase: 3, status: "live", route: "whiteboard", desc: "A big scrollable canvas with pen, shapes, text, images, undo/redo, and PNG export." },
   { slug: "table-gen", name: "Table Gen", icon: "📊", category: "Visual", phase: 3, status: "live", route: "table", desc: "AI-built comparison and study tables with manual editing, CSV import, and CSV/Markdown/PNG export." },
   { slug: "presentation", name: "Presentation Gen", icon: "📽️", category: "Visual", phase: 3, status: "live", route: "presentation", desc: "Slide decks from notes or a topic, with speaker notes, present mode, and HTML/Markdown export." },
-  { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "soon", desc: "Build surveys, polls, and questionnaires; collect and analyse responses." },
+  { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "live", route: "surveys", desc: "Build surveys, polls, and questionnaires; share a link, collect responses, and read the analysis." },
 
   /* Social, teaching, groups */
   { slug: "community", name: "Community", icon: "💬", category: "Social", phase: 4, status: "soon", desc: "Posts, replies, polls, media, badges, and moderation in one feed." },

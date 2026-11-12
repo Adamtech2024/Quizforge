@@ -248,6 +248,8 @@ function nav(view,skipHash){
   else if(view==='otranslator')otLoad();
   else if(view==='podcast')pcLoad();
   else if(view==='lecture')lecLoad();
+  else if(view==='mailings')mailLoad();
+  else if(view==='surveys')svLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -12397,6 +12399,770 @@ function lecDelete(id){
 }
 
 /* ═══════════════════════════════════════════════════════
+   AUTRON MAILINGS
+═══════════════════════════════════════════════════════ */
+let mailState = { mode:'email', editingId:null, campaigns:[] };
+
+function mailStatus(message, isError){
+  const el = document.getElementById('mail-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+function digStatus(message, isError){
+  const el = document.getElementById('dig-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+
+function apiJSON(url, method, body){
+  return fetch(url, {
+    method: method || 'POST',
+    headers: authHeaders({'Content-Type':'application/json'}),
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }).then(async response => {
+    let data = {};
+    try{ data = await response.json(); }catch{}
+    if(!response.ok) throw new Error((data && data.detail) || ('Request failed (' + response.status + ')'));
+    return data;
+  });
+}
+
+function mailMode(mode){
+  mailState.mode = mode;
+  const compose = document.getElementById('mail-compose');
+  const digest = document.getElementById('mail-digest');
+  if(compose) compose.style.display = mode === 'email' ? 'block' : 'none';
+  if(digest) digest.style.display = mode === 'digest' ? 'block' : 'none';
+  const t1 = document.getElementById('mail-tab-email');
+  const t2 = document.getElementById('mail-tab-digest');
+  if(t1) t1.classList.toggle('active', mode === 'email');
+  if(t2) t2.classList.toggle('active', mode === 'digest');
+}
+
+function mailWhenChange(){
+  const sel = document.getElementById('mail-when-mode');
+  const wrap = document.getElementById('mail-when-wrap');
+  if(wrap) wrap.style.display = (sel && sel.value === 'later') ? 'flex' : 'none';
+}
+
+function mailLoad(){
+  mailMode(mailState.mode === 'digest' ? 'digest' : 'email');
+  mailWhenChange();
+  mailStatus(currentUser ? 'Compose an email, or build a weekly digest.' : 'Draft for free — sign in to save and send.');
+  mailLoadCampaigns();
+}
+
+function mailLocalItems(){
+  const out = [];
+  const since = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const attempts = (DB.get('attempts') || []).filter(a => (a.date || 0) >= since).slice(-10).reverse();
+  attempts.forEach(a => {
+    const pct = a.percentage != null ? a.percentage : (a.total ? Math.round((a.score / a.total) * 100) : null);
+    const score = pct != null ? (pct + '%') : ((a.score || 0) + '/' + (a.total || 0));
+    out.push({ text: 'Quiz "' + (a.quizTitle || 'Untitled') + '" — scored ' + score + (a.mode ? (' in ' + a.mode + ' mode') : '') });
+  });
+  const quizzes = (DB.get('quizzes') || []).filter(q => (q.updatedAt || q.createdAt || 0) >= since).slice(-5);
+  quizzes.forEach(q => out.push({ text: 'Created quiz "' + (q.title || 'Untitled') + '" with ' + ((q.questions && q.questions.length) || 0) + ' questions' }));
+  const notes = readJSON('qf3_notes', []);
+  if(Array.isArray(notes)){
+    notes.filter(n => (n.updatedAt || n.createdAt || 0) >= since).slice(-5)
+      .forEach(n => out.push({ text: 'Worked on note "' + (n.title || 'Untitled') + '"' }));
+  }
+  return out.slice(0, 30);
+}
+
+async function mailDraft(){
+  const brief = (document.getElementById('mail-brief') || {}).value || '';
+  if(brief.trim().length < 5){ mailStatus('Describe what the message should say first.', true); return; }
+  const tone = otSelectValue('mail-tone', 'warm');
+  const kind = otSelectValue('mail-kind', 'email');
+  const audience = ((document.getElementById('mail-audience') || {}).value || 'students').trim();
+  const subject = ((document.getElementById('mail-subject') || {}).value || '').trim();
+  const btn = document.getElementById('mail-draft');
+  if(btn){ btn.disabled = true; btn.textContent = '✨ Drafting...'; }
+  mailStatus('Drafting...');
+  try{
+    const data = await postJSON('/api/tools/mailings/draft', { brief, tone, audience, kind, subject });
+    const subjEl = document.getElementById('mail-subject');
+    const bodyEl = document.getElementById('mail-body');
+    if(subjEl) subjEl.value = data.subject || '';
+    if(bodyEl) bodyEl.value = data.body || '';
+    const via = data.provider && data.provider !== 'local' ? ('AI · ' + data.provider) : 'local draft';
+    mailStatus('Draft ready (' + via + ').');
+    if(data.tips && data.tips.length) toast('✨ ' + data.tips[0], 'info');
+  }catch(err){
+    mailStatus(err.message || 'Draft failed.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '✨ Draft with AI'; }
+  }
+}
+
+async function mailDigest(){
+  const period = ((document.getElementById('dig-period') || {}).value || 'this week').trim();
+  const audience = ((document.getElementById('dig-audience') || {}).value || 'learners').trim();
+  const note = ((document.getElementById('dig-note') || {}).value || '').trim();
+  const includeLocal = !!(document.getElementById('dig-include-local') || {}).checked;
+  const items = includeLocal ? mailLocalItems() : [];
+  if(!items.length && !note){ digStatus('Nothing to summarise yet — record some activity or add a note.', true); return; }
+  const btn = document.getElementById('dig-build');
+  if(btn){ btn.disabled = true; btn.textContent = '✨ Building...'; }
+  digStatus('Building digest...');
+  try{
+    const data = await postJSON('/api/tools/mailings/digest', { period, audience, items, note });
+    const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+    set('dig-subject', data.subject || '');
+    set('dig-body', data.body || '');
+    const hl = document.getElementById('dig-highlights');
+    const box = document.getElementById('dig-result');
+    if(hl) hl.innerHTML = (data.highlights || []).map(h => '<li>' + esc(h) + '</li>').join('');
+    if(box) box.style.display = (data.highlights && data.highlights.length) ? 'block' : 'none';
+    const via = data.provider && data.provider !== 'local' ? ('AI · ' + data.provider) : 'local';
+    digStatus('Digest ready (' + via + ').');
+  }catch(err){
+    digStatus(err.message || 'Digest failed.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '✨ Build digest'; }
+  }
+}
+
+function mailDigestToEmail(){
+  const subj = (document.getElementById('dig-subject') || {}).value || '';
+  const body = (document.getElementById('dig-body') || {}).value || '';
+  if(!subj && !body){ digStatus('Build a digest first.', true); return; }
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('mail-subject', subj);
+  set('mail-body', body);
+  mailMode('email');
+  mailStatus('Digest copied into the email composer.');
+}
+
+async function mailLoadCampaigns(){
+  const list = document.getElementById('mail-list');
+  if(!list) return;
+  if(!currentUser){ list.innerHTML = '<div class="mail-empty">Sign in to save and send campaigns.</div>'; return; }
+  list.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const res = await fetch('/api/mailings/campaigns', { headers: authHeaders() });
+    if(!res.ok) throw new Error(res.status === 401 ? 'Sign in required' : 'Could not load campaigns');
+    const data = await res.json();
+    mailState.campaigns = data.campaigns || [];
+    mailRenderCampaigns();
+  }catch(err){
+    list.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load campaigns') + '</div>';
+  }
+}
+
+function mailRenderCampaigns(){
+  const list = document.getElementById('mail-list');
+  if(!list) return;
+  if(!mailState.campaigns.length){ list.innerHTML = '<div class="mail-empty">No campaigns yet.</div>'; return; }
+  list.innerHTML = mailState.campaigns.map(mailCampaignHTML).join('');
+}
+
+function mailCampaignHTML(c){
+  const status = c.status || 'draft';
+  const badge = status === 'sent' ? 'badge-gold' : '';
+  const count = (c.recipients || []).length;
+  let meta;
+  if(status === 'sent') meta = 'Sent ' + (c.sentCount || 0) + ' · failed ' + (c.failedCount || 0);
+  else if(status === 'scheduled' && c.scheduledAt) meta = 'Scheduled ' + new Date(c.scheduledAt).toLocaleString();
+  else meta = count + ' recipient' + (count === 1 ? '' : 's');
+  let actions;
+  if(status === 'sent'){
+    actions = '<button class="btn btn-ghost btn-sm" onclick="mailDelete(\'' + c.id + '\')">🗑</button>';
+  }else{
+    actions = '<button class="btn btn-primary btn-sm" onclick="mailSend(\'' + c.id + '\')">Send now</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="mailEdit(\'' + c.id + '\')">Edit</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="mailDelete(\'' + c.id + '\')">🗑</button>';
+  }
+  return '<div class="mail-item">' +
+    '<div class="mail-item-top"><span class="mail-item-sub">' + esc(c.subject || '(no subject)') + '</span>' +
+      '<span class="badge ' + badge + '">' + esc(status) + '</span></div>' +
+    '<div class="mail-item-meta">' + esc(meta) + '</div>' +
+    '<div class="mail-item-body">' + esc((c.body || '').slice(0, 160)) + '</div>' +
+    '<div class="mail-item-actions">' + actions + '</div>' +
+  '</div>';
+}
+
+async function mailSaveCampaign(){
+  const subject = ((document.getElementById('mail-subject') || {}).value || '').trim();
+  const body = ((document.getElementById('mail-body') || {}).value || '').trim();
+  const recipientsRaw = ((document.getElementById('mail-recipients') || {}).value || '');
+  if(!subject){ mailStatus('Add a subject first.', true); return; }
+  if(!body){ mailStatus('Write the message first.', true); return; }
+  const recipients = recipientsRaw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  if(!recipients.length){ mailStatus('Add at least one recipient email.', true); return; }
+  if(!currentUser){ openModal('modal-login'); return; }
+  const mode = otSelectValue('mail-when-mode', 'now');
+  const whenEl = document.getElementById('mail-when');
+  const scheduledAt = (mode === 'later' && whenEl && whenEl.value) ? new Date(whenEl.value).toISOString() : null;
+  const payload = { subject, body, recipients, kind: otSelectValue('mail-kind', 'email'), scheduledAt };
+  const btn = document.getElementById('mail-save');
+  if(btn) btn.disabled = true;
+  mailStatus('Saving...');
+  try{
+    let data;
+    if(mailState.editingId){
+      data = await apiJSON('/api/mailings/campaigns/' + encodeURIComponent(mailState.editingId), 'PATCH', payload);
+    }else{
+      data = await postJSON('/api/mailings/campaigns', payload);
+    }
+    mailState.editingId = null;
+    if(btn) btn.textContent = 'Save campaign';
+    mailStatus('Saved as ' + (data.status || 'draft') + '.');
+    toast('Campaign saved');
+    await mailLoadCampaigns();
+  }catch(err){
+    mailStatus(err.message || 'Save failed.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function mailEdit(id){
+  const c = (mailState.campaigns || []).find(x => x.id === id);
+  if(!c) return;
+  mailState.editingId = id;
+  mailMode('email');
+  const set = (elId, v) => { const el = document.getElementById(elId); if(el) el.value = v; };
+  set('mail-subject', c.subject || '');
+  set('mail-body', c.body || '');
+  set('mail-recipients', (c.recipients || []).join(', '));
+  const modeSel = document.getElementById('mail-when-mode');
+  const whenEl = document.getElementById('mail-when');
+  if(c.scheduledAt && modeSel && whenEl){
+    modeSel.value = 'later';
+    const d = new Date(c.scheduledAt);
+    const pad = n => String(n).padStart(2, '0');
+    whenEl.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }else if(modeSel){
+    modeSel.value = 'now';
+  }
+  mailWhenChange();
+  const btn = document.getElementById('mail-save');
+  if(btn) btn.textContent = 'Update campaign';
+  mailStatus('Editing “' + (c.subject || 'campaign') + '”.');
+}
+
+function mailSend(id){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const c = (mailState.campaigns || []).find(x => x.id === id);
+  const who = (c && c.recipients && c.recipients.length) || 0;
+  confirm2('Send campaign?', 'Send “' + ((c && c.subject) || 'this email') + '” to ' + who + ' recipient(s) through the configured mail provider.', async () => {
+    try{
+      const data = await postJSON('/api/mailings/campaigns/' + encodeURIComponent(id) + '/send', {});
+      toast('Sent to ' + (data.sentCount || 0) + ' recipient(s)');
+      if(data.failedCount) toast(data.failedCount + ' failed', 'warn');
+      await mailLoadCampaigns();
+    }catch(err){ toast(err.message || 'Send failed', 'error'); }
+  });
+}
+
+function mailDelete(id){
+  if(!currentUser){ openModal('modal-login'); return; }
+  confirm2('Delete campaign?', 'This removes the saved campaign. Mail already sent cannot be recalled.', async () => {
+    try{
+      await apiJSON('/api/mailings/campaigns/' + encodeURIComponent(id), 'DELETE');
+      if(mailState.editingId === id) mailState.editingId = null;
+      toast('Deleted');
+      await mailLoadCampaigns();
+    }catch(err){ toast(err.message || 'Delete failed', 'error'); }
+  });
+}
+
+function mailReset(){
+  mailState.editingId = null;
+  ['mail-brief', 'mail-subject', 'mail-body', 'mail-recipients'].forEach(id => {
+    const el = document.getElementById(id); if(el) el.value = '';
+  });
+  const when = document.getElementById('mail-when'); if(when) when.value = '';
+  const modeSel = document.getElementById('mail-when-mode'); if(modeSel) modeSel.value = 'now';
+  const btn = document.getElementById('mail-save'); if(btn) btn.textContent = 'Save campaign';
+  mailWhenChange();
+  mailStatus('Cleared.');
+}
+
+/* ═══════════════════════════════════════════════════════
+   SURVEY & QUESTIONS
+═══════════════════════════════════════════════════════ */
+const SV_TYPES = [
+  ['short', 'Short answer'], ['long', 'Long answer'], ['single', 'Single choice'],
+  ['multi', 'Multiple choice'], ['rating', 'Rating scale'], ['yesno', 'Yes / No'], ['number', 'Number']
+];
+let svState = { id:null, resultsId:null, surveys:[], questions:[], results:null };
+let svSeq = 0;
+
+function svStatus(message, isError){
+  const el = document.getElementById('sv-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+
+function svNewQuestion(data){
+  const q = data || {};
+  return {
+    id: q.id || ('q' + (++svSeq)),
+    type: q.type || 'short',
+    prompt: q.prompt || '',
+    options: Array.isArray(q.options) ? q.options.slice() : [],
+    required: !!q.required,
+    scaleMin: q.scaleMin != null ? q.scaleMin : 1,
+    scaleMax: q.scaleMax != null ? q.scaleMax : 5
+  };
+}
+
+function svRenderQuestions(){
+  const wrap = document.getElementById('sv-questions');
+  if(!wrap) return;
+  if(!svState.questions.length){
+    wrap.innerHTML = '<div class="mail-empty">No questions yet. Add one, or generate a starter survey.</div>';
+    return;
+  }
+  wrap.innerHTML = svState.questions.map(svQuestionHTML).join('');
+}
+
+function svQuestionHTML(q, i){
+  const typeOpts = SV_TYPES.map(t => '<option value="' + t[0] + '"' + (q.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
+  let extra = '';
+  if(q.type === 'single' || q.type === 'multi'){
+    const opts = q.options.length ? q.options : ['', ''];
+    const rows = opts.map((opt, oi) =>
+      '<div class="sv-opt-row">' +
+        '<input class="input" value="' + esc(opt) + '" placeholder="Option ' + (oi + 1) + '" oninput="svPatch(' + i + ',\'options\',' + oi + ',this.value)"/>' +
+        '<button class="btn btn-ghost btn-sm" onclick="svRemoveOption(' + i + ',' + oi + ')">✕</button>' +
+      '</div>').join('');
+    extra = '<div class="sv-q-opts">' + rows + '</div>' +
+      '<div><button class="btn btn-ghost btn-sm" onclick="svAddOption(' + i + ')">+ Option</button></div>';
+  }else if(q.type === 'rating'){
+    extra = '<div class="sv-q-foot">Scale from ' +
+      '<input class="input" style="width:64px" type="number" value="' + q.scaleMin + '" oninput="svPatch(' + i + ',\'scaleMin\',null,this.value)"/> to ' +
+      '<input class="input" style="width:64px" type="number" value="' + q.scaleMax + '" oninput="svPatch(' + i + ',\'scaleMax\',null,this.value)"/></div>';
+  }
+  return '<div class="sv-q">' +
+    '<div class="sv-q-top">' +
+      '<span class="sv-q-num">' + (i + 1) + '</span>' +
+      '<input class="input" value="' + esc(q.prompt) + '" placeholder="Question text" oninput="svPatch(' + i + ',\'prompt\',null,this.value)"/>' +
+      '<select class="input" onchange="svTypeChange(' + i + ',this.value)">' + typeOpts + '</select>' +
+      '<button class="btn btn-ghost btn-sm" onclick="svRemoveQuestion(' + i + ')">✕</button>' +
+    '</div>' +
+    extra +
+    '<label class="sv-q-foot"><input type="checkbox"' + (q.required ? ' checked' : '') + ' onchange="svPatch(' + i + ',\'required\',null,this.checked)"/> Required</label>' +
+  '</div>';
+}
+
+function svPatch(i, field, optIndex, value){
+  const q = svState.questions[i];
+  if(!q) return;
+  if(field === 'options'){
+    q.options[optIndex] = String(value);
+  }else if(field === 'scaleMin' || field === 'scaleMax'){
+    const n = parseInt(value, 10);
+    q[field] = isNaN(n) ? (field === 'scaleMin' ? 1 : 5) : n;
+  }else if(field === 'required'){
+    q.required = !!value;
+  }else{
+    q[field] = String(value);
+  }
+}
+
+function svTypeChange(i, type){
+  const q = svState.questions[i];
+  if(!q) return;
+  q.type = type;
+  if(type === 'yesno'){ q.options = ['Yes', 'No']; }
+  else if(type === 'single' || type === 'multi'){ if(q.options.length < 2) q.options = ['', '']; }
+  else { q.options = []; }
+  svRenderQuestions();
+}
+
+function svAddOption(i){
+  const q = svState.questions[i];
+  if(!q) return;
+  q.options.push('');
+  svRenderQuestions();
+}
+
+function svRemoveOption(i, oi){
+  const q = svState.questions[i];
+  if(!q) return;
+  q.options.splice(oi, 1);
+  if(q.options.length < 2) q.options.push('');
+  svRenderQuestions();
+}
+
+function svRemoveQuestion(i){
+  svState.questions.splice(i, 1);
+  svRenderQuestions();
+}
+
+function svAddQuestion(data){
+  svState.questions.push(svNewQuestion(data));
+  svRenderQuestions();
+}
+
+function svCollect(){
+  return svState.questions.map((q, i) => {
+    const out = { id: q.id || ('q' + (i + 1)), type: q.type, prompt: (q.prompt || '').trim(), required: !!q.required };
+    if(q.type === 'single' || q.type === 'multi') out.options = q.options.map(o => String(o || '').trim()).filter(Boolean);
+    if(q.type === 'rating'){ out.scaleMin = q.scaleMin; out.scaleMax = q.scaleMax; }
+    return out;
+  }).filter(q => q.prompt);
+}
+
+function svLoadInto(data){
+  svState.id = data.id || null;
+  svState.results = null;
+  svState.resultsId = data.id || null;
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('sv-title', data.title || '');
+  set('sv-desc', data.description || '');
+  svState.questions = (data.questions || []).map(q => svNewQuestion(q));
+  svState.questions.forEach(q => {
+    const m = /^q(\d+)$/.exec(q.id);
+    if(m) svSeq = Math.max(svSeq, parseInt(m[1], 10));
+  });
+  svRenderQuestions();
+}
+
+function svLoad(){
+  if(!svState.questions.length && !svState.id) svState.questions.push(svNewQuestion({ type:'short' }));
+  svRenderQuestions();
+  svStatus(currentUser ? 'Build your survey, then publish it for a share link.' : 'Build for free — sign in to publish and collect responses.');
+  svLoadList();
+}
+
+function svReset(){
+  svState.id = null;
+  svState.results = null;
+  svState.resultsId = null;
+  svSeq = 0;
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('sv-title', ''); set('sv-desc', ''); set('sv-brief', '');
+  svState.questions = [];
+  svRenderQuestions();
+  const res = document.getElementById('sv-results'); if(res) res.style.display = 'none';
+  svStatus('New survey.');
+}
+
+async function svGenerate(){
+  const brief = ((document.getElementById('sv-brief') || {}).value || '').trim();
+  if(brief.length < 2){ svStatus('Describe what the survey is about first.', true); return; }
+  const btn = document.getElementById('sv-gen');
+  if(btn){ btn.disabled = true; btn.textContent = '✨ Thinking...'; }
+  svStatus('Generating...');
+  try{
+    const data = await postJSON('/api/tools/surveys/generate', { brief, count: 6 });
+    const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+    if(data.title) set('sv-title', data.title);
+    if(data.description) set('sv-desc', data.description);
+    svState.id = null;
+    svState.questions = (data.questions || []).map(q => svNewQuestion(q));
+    svRenderQuestions();
+    const via = data.provider && data.provider !== 'local' ? ('AI · ' + data.provider) : 'local starter';
+    svStatus('Suggested ' + svState.questions.length + ' questions (' + via + ').');
+    if(data.note) toast(data.note, 'info');
+  }catch(err){
+    svStatus(err.message || 'Generation failed.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '✨ Suggest'; }
+  }
+}
+
+async function svSave(){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const title = ((document.getElementById('sv-title') || {}).value || '').trim();
+  const description = ((document.getElementById('sv-desc') || {}).value || '').trim();
+  if(!title){ svStatus('Give the survey a title first.', true); return; }
+  const questions = svCollect();
+  if(!questions.length){ svStatus('Add at least one question with text.', true); return; }
+  const btn = document.getElementById('sv-save');
+  if(btn) btn.disabled = true;
+  svStatus('Saving...');
+  try{
+    const payload = { title, description, questions, anonymous: true };
+    const data = svState.id
+      ? await apiJSON('/api/surveys/' + encodeURIComponent(svState.id), 'PATCH', payload)
+      : await postJSON('/api/surveys', payload);
+    svLoadInto(data);
+    svStatus('Saved · ' + (data.status || 'draft') + '.');
+    toast('Survey saved');
+    await svLoadList();
+  }catch(err){
+    svStatus(err.message || 'Save failed.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function svLoadList(){
+  const list = document.getElementById('sv-list');
+  if(!list) return;
+  if(!currentUser){ list.innerHTML = '<div class="mail-empty">Sign in to save surveys.</div>'; return; }
+  list.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const res = await fetch('/api/surveys', { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not load surveys');
+    const data = await res.json();
+    svState.surveys = data.surveys || [];
+    svRenderList();
+  }catch(err){
+    list.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load surveys') + '</div>';
+  }
+}
+
+function svRenderList(){
+  const list = document.getElementById('sv-list');
+  if(!list) return;
+  if(!svState.surveys.length){ list.innerHTML = '<div class="mail-empty">No surveys yet.</div>'; return; }
+  list.innerHTML = svState.surveys.map(svItemHTML).join('');
+}
+
+function svItemHTML(s){
+  const status = s.status || 'draft';
+  const badge = status === 'open' ? 'badge-gold' : '';
+  let actions = '';
+  if(status === 'open'){
+    actions = '<button class="btn btn-ghost btn-sm" onclick="svShare(\'' + s.id + '\')">🔗 Link</button>';
+  }else if(status === 'draft'){
+    actions = '<button class="btn btn-primary btn-sm" onclick="svPublish(\'' + s.id + '\')">Publish</button>';
+  }
+  actions += '<button class="btn btn-ghost btn-sm" onclick="svOpen(\'' + s.id + '\')">Open</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="svLoadResultsFor(\'' + s.id + '\')">📊</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="svDelete(\'' + s.id + '\')">🗑</button>';
+  const n = s.questionCount || 0;
+  return '<div class="mail-item">' +
+    '<div class="mail-item-top"><span class="mail-item-sub">' + esc(s.title || '(untitled)') + '</span>' +
+      '<span class="badge ' + badge + '">' + esc(status) + '</span></div>' +
+    '<div class="mail-item-meta">' + n + ' question' + (n === 1 ? '' : 's') + '</div>' +
+    '<div class="mail-item-actions">' + actions + '</div>' +
+  '</div>';
+}
+
+function svShare(id){
+  const s = (svState.surveys || []).find(x => x.id === id);
+  if(!s) return;
+  const url = window.location.origin + '/s/' + s.slug;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(() => toast('Share link copied')).catch(() => toast(url, 'info'));
+  }else{ toast(url, 'info'); }
+}
+
+async function svPublish(id){
+  try{
+    const data = await postJSON('/api/surveys/' + encodeURIComponent(id) + '/publish', {});
+    toast('Published — share link ready');
+    if(data.respondUrl) toast(window.location.origin + data.respondUrl, 'info');
+    await svLoadList();
+  }catch(err){ toast(err.message || 'Publish failed', 'error'); }
+}
+
+async function svOpen(id){
+  try{
+    const res = await fetch('/api/surveys/' + encodeURIComponent(id), { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not open survey');
+    const data = await res.json();
+    svLoadInto(data);
+    svStatus('Editing “' + (data.title || '') + '”.');
+  }catch(err){ svStatus(err.message || 'Could not open survey', true); }
+}
+
+function svDelete(id){
+  confirm2('Delete survey?', 'This removes the survey and all of its responses.', async () => {
+    try{
+      await apiJSON('/api/surveys/' + encodeURIComponent(id), 'DELETE');
+      if(svState.id === id) svReset();
+      toast('Deleted');
+      await svLoadList();
+    }catch(err){ toast(err.message || 'Delete failed', 'error'); }
+  });
+}
+
+function svLoadResults(){ if(svState.resultsId || svState.id) svLoadResultsFor(svState.resultsId || svState.id); else toast('Open a survey first', 'warn'); }
+
+async function svLoadResultsFor(id){
+  try{
+    const res = await fetch('/api/surveys/' + encodeURIComponent(id) + '/results', { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not load results');
+    svRenderResults(await res.json());
+  }catch(err){ toast(err.message || 'Could not load results', 'error'); }
+}
+
+function svRenderResults(data){
+  svState.results = data;
+  svState.resultsId = (data.survey && data.survey.id) || svState.resultsId;
+  const box = document.getElementById('sv-results');
+  const body = document.getElementById('sv-res-body');
+  const titleEl = document.getElementById('sv-res-title');
+  const countEl = document.getElementById('sv-res-count');
+  if(!box || !body) return;
+  box.style.display = 'block';
+  if(titleEl) titleEl.textContent = (data.survey && data.survey.title) || 'Results';
+  if(countEl) countEl.textContent = (data.count || 0) + ' response' + (data.count === 1 ? '' : 's');
+  if(!data.questions || !data.questions.length){ body.innerHTML = '<div class="mail-empty">No questions.</div>'; return; }
+  body.innerHTML = data.questions.map(svResultHTML).join('');
+  if(box.scrollIntoView) box.scrollIntoView({ block:'start' });
+}
+
+function svResultHTML(q){
+  const head = '<div class="sv-res-q">' + esc(q.prompt || '') + '</div>' +
+    '<div class="sv-res-type">' + esc(q.type) + ' · ' + (q.answered || 0) + ' answered</div>';
+  if(q.counts){
+    const total = q.counts.reduce((s, c) => s + (c.count || 0), 0) || 1;
+    const bars = q.counts.map(c => {
+      const pct = Math.round(((c.count || 0) / total) * 100);
+      return '<div class="sv-bar-row"><span>' + esc(c.option) + '</span>' +
+        '<span class="sv-bar-track"><span class="sv-bar-fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="sv-bar-count">' + c.count + '</span></div>';
+    }).join('');
+    return '<div class="sv-res-item">' + head + '<div class="sv-bars">' + bars + '</div></div>';
+  }
+  if(q.average !== undefined && q.average !== null){
+    const dist = (q.distribution || []).map(d => '<span>' + d.value + ' → <b>' + d.count + '</b></span>').join('');
+    return '<div class="sv-res-item">' + head +
+      '<div class="sv-num-stats"><span>Average <b>' + q.average + '</b></span>' +
+      '<span>Min <b>' + q.min + '</b></span><span>Max <b>' + q.max + '</b></span></div>' +
+      (dist ? '<div class="sv-num-stats">' + dist + '</div>' : '') + '</div>';
+  }
+  const answers = (q.responses || []).map(t => '<div class="sv-answer">' + esc(t) + '</div>').join('');
+  return '<div class="sv-res-item">' + head +
+    (answers ? '<div class="sv-answers">' + answers + '</div>' : '<div class="mail-empty">No written answers yet.</div>') +
+    '<div style="margin-top:8px"><button class="btn btn-secondary btn-sm" onclick="svSummarize(\'' + q.id + '\')">✨ Summarise answers</button></div>' +
+    '<div class="sv-answer" id="sv-sum-' + esc(q.id) + '" style="display:none"></div></div>';
+}
+
+async function svSummarize(qid){
+  const surveyId = svState.resultsId || svState.id;
+  if(!surveyId){ toast('Open a survey first', 'warn'); return; }
+  const box = document.getElementById('sv-sum-' + qid);
+  if(box){ box.style.display = 'block'; box.textContent = 'Summarising...'; }
+  try{
+    const data = await postJSON('/api/surveys/' + encodeURIComponent(surveyId) + '/questions/' + encodeURIComponent(qid) + '/summarize', {});
+    if(box){
+      const themes = (data.themes || []).map(t => esc(t.label) + ' (' + t.count + ')').join(' · ');
+      box.innerHTML = '<b>' + esc(data.summary) + '</b>' + (themes ? ('<br><span style="color:var(--dim)">Themes: ' + themes + '</span>') : '');
+    }
+  }catch(err){ if(box) box.textContent = err.message || 'Summarise failed'; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   PUBLIC SURVEY (SHARE LINK)
+═══════════════════════════════════════════════════════ */
+let svfState = { slug:null, survey:null, questions:[] };
+
+function svfStatus(message, isError){
+  const el = document.getElementById('svf-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+
+async function svfLoad(slug){
+  svfState.slug = slug;
+  svfState.survey = null;
+  svfState.questions = [];
+  const titleEl = document.getElementById('svf-title');
+  const descEl = document.getElementById('svf-desc');
+  const wrap = document.getElementById('svf-questions');
+  const done = document.getElementById('svf-done');
+  const btn = document.getElementById('svf-submit');
+  if(done) done.style.display = 'none';
+  if(btn) btn.style.display = 'inline-flex';
+  if(titleEl) titleEl.textContent = 'Survey';
+  if(descEl) descEl.textContent = '';
+  if(wrap) wrap.innerHTML = '<div class="mail-empty">Loading...</div>';
+  svfStatus('');
+  try{
+    const res = await fetch('/api/surveys/public/' + encodeURIComponent(slug));
+    if(res.status === 404){
+      if(wrap) wrap.innerHTML = '<div class="mail-empty">This survey is not available. Check the link, or ask the owner to publish it.</div>';
+      return;
+    }
+    if(!res.ok) throw new Error('Could not load survey');
+    const data = await res.json();
+    svfState.survey = data;
+    svfState.questions = data.questions || [];
+    if(titleEl) titleEl.textContent = data.title || 'Survey';
+    if(descEl) descEl.textContent = data.description || '';
+    if(data.status === 'closed'){
+      if(wrap) wrap.innerHTML = '<div class="mail-empty">This survey is closed and no longer accepting responses.</div>';
+      if(btn) btn.style.display = 'none';
+      return;
+    }
+    svfRender();
+  }catch(err){
+    if(wrap) wrap.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load survey') + '</div>';
+  }
+}
+
+function svfRender(){
+  const wrap = document.getElementById('svf-questions');
+  if(!wrap) return;
+  wrap.innerHTML = svfState.questions.map(svfFieldHTML).join('');
+}
+
+function svfFieldHTML(q){
+  const name = 'svf-' + q.id;
+  const label = '<div class="svf-q-label">' + esc(q.prompt) + (q.required ? '<span class="req">*</span>' : '') + '</div>';
+  let field = '';
+  if(q.type === 'long'){
+    field = '<textarea class="textarea" data-qid="' + esc(q.id) + '" data-qtype="long" placeholder="Your answer"></textarea>';
+  }else if(q.type === 'short'){
+    field = '<input class="input" data-qid="' + esc(q.id) + '" data-qtype="short" placeholder="Your answer"/>';
+  }else if(q.type === 'number'){
+    field = '<input class="input" type="number" data-qid="' + esc(q.id) + '" data-qtype="number" placeholder="0"/>';
+  }else if(q.type === 'single' || q.type === 'yesno'){
+    field = '<div class="svf-choices">' + (q.options || []).map(opt =>
+      '<label class="svf-choice"><input type="radio" name="' + esc(name) + '" data-qid="' + esc(q.id) + '" data-qtype="single" value="' + esc(opt) + '"/> ' + esc(opt) + '</label>').join('') + '</div>';
+  }else if(q.type === 'multi'){
+    field = '<div class="svf-choices">' + (q.options || []).map(opt =>
+      '<label class="svf-choice"><input type="checkbox" data-qid="' + esc(q.id) + '" data-qtype="multi" value="' + esc(opt) + '"/> ' + esc(opt) + '</label>').join('') + '</div>';
+  }else if(q.type === 'rating'){
+    const min = q.scaleMin || 1, max = q.scaleMax || 5;
+    let scale = '';
+    for(let n = min; n <= max; n++){
+      scale += '<label><input type="radio" name="' + esc(name) + '" data-qid="' + esc(q.id) + '" data-qtype="rating" value="' + n + '"/> ' + n + '</label>';
+    }
+    field = '<div class="svf-scale">' + scale + '</div>';
+  }
+  return '<div class="svf-q">' + label + field + '</div>';
+}
+
+function svfCollect(){
+  const answers = {};
+  svfState.questions.forEach(q => {
+    if(q.type === 'single' || q.type === 'yesno' || q.type === 'rating'){
+      const sel = document.querySelector('input[name="svf-' + q.id + '"]:checked');
+      if(sel) answers[q.id] = (q.type === 'rating') ? parseInt(sel.value, 10) : sel.value;
+    }else if(q.type === 'multi'){
+      const picked = Array.prototype.slice.call(document.querySelectorAll('input[data-qid="' + q.id + '"][data-qtype="multi"]:checked')).map(el => el.value);
+      if(picked.length) answers[q.id] = picked;
+    }else{
+      const el = document.querySelector('[data-qid="' + q.id + '"][data-qtype="' + q.type + '"]');
+      if(el && String(el.value || '').trim()) answers[q.id] = q.type === 'number' ? Number(el.value) : String(el.value);
+    }
+  });
+  return answers;
+}
+
+async function svfSubmit(){
+  if(!svfState.slug) return;
+  const answers = svfCollect();
+  const missing = svfState.questions.filter(q => q.required && answers[q.id] === undefined).map(q => q.prompt);
+  if(missing.length){ svfStatus('Please answer: ' + missing.slice(0, 2).join('; '), true); return; }
+  const btn = document.getElementById('svf-submit');
+  if(btn) btn.disabled = true;
+  svfStatus('Submitting...');
+  try{
+    await postJSON('/api/surveys/public/' + encodeURIComponent(svfState.slug) + '/respond', { answers });
+    const done = document.getElementById('svf-done');
+    const wrap = document.getElementById('svf-questions');
+    if(done) done.style.display = 'block';
+    if(wrap) wrap.innerHTML = '';
+    if(btn) btn.style.display = 'none';
+    svfStatus('Submitted.');
+  }catch(err){
+    svfStatus(err.message || 'Could not submit.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    BOOT
 ═══════════════════════════════════════════════════════ */
 (function(){
@@ -12422,6 +13188,7 @@ function lecDelete(id){
   else if(pth==='/'||pth==='/login'){ animateStats(); }
   else if(pth==='/tools'){ nav('tools', true); }
   else if(pth.startsWith('/tools/')){ openTool(decodeURIComponent(pth.slice(7)), true); }
+  else if(pth.startsWith('/s/')){ nav('survey-fill', true); svfLoad(decodeURIComponent(pth.slice(3))); }
   else {
     var viewName = pth.slice(1);
     if(document.getElementById('view-'+viewName)) nav(viewName, true);
@@ -12433,6 +13200,7 @@ function lecDelete(id){
     if(p2.startsWith('/n/')){ nav('shared-note', true); loadSharedNote(decodeURIComponent(p2.slice(3))); return; }
     if(p2==='/tools'){ nav('tools', true); return; }
     if(p2.startsWith('/tools/')){ openTool(decodeURIComponent(p2.slice(7)), true); return; }
+    if(p2.startsWith('/s/')){ nav('survey-fill', true); svfLoad(decodeURIComponent(p2.slice(3))); return; }
     var v2 = p2==='/'?'home':p2.slice(1);
     if(document.getElementById('view-'+v2)) nav(v2, true);
   });
