@@ -1423,3 +1423,123 @@ git reset --hard patch-14
 Reverting removes both tools, their endpoints, views, and scripts, and restores
 the two registry entries to `"soon"`. The eight new tables remain until dropped
 manually; existing users, quizzes, attempts, courses, and surveys are untouched.
+
+---
+
+## Patch 16 — Community (2026-11-12)
+
+Tag: `patch-16`
+
+One social space for the whole site, with no AI key and no external service:
+**💬 Community** gives every visitor a public feed of discussions, links, images
+and polls, signed-in posting and voting, one level of threaded replies, derived
+badges, reports, and a moderator queue. Reading is public; writing is free for
+any signed-in account.
+
+### Added
+
+- **Community data** (`community_posts`, `community_replies`,
+  `community_likes`, `community_poll_votes`, `community_reports` tables):
+  new tables only, so existing users, quizzes, attempts, classrooms, and courses
+  are untouched. Likes and poll votes are unique per user; reply counts are
+  recomputed from visible replies after every write.
+- **Public reads** (`app/api/community.py`):
+  - `GET /api/community/feed` — newest or top, optional `tag` and `kind`
+    (`text` / `poll`) filters, offset/limit paging, pinned posts first.
+  - `GET /api/community/tags` — top 20 tags with counts.
+  - `GET /api/community/profile/{username}` — post/reply/like/poll stats,
+    derived badges, and the five most recent posts.
+  - `GET /api/community/posts/{id}` — the post plus every visible reply;
+    authors and moderators can still open hidden or removed posts.
+- **Writing**:
+  - `POST /api/community/posts` — discussion or poll, title/body, up to 8
+    normalised tags, optional link and image URL, and 2–6 poll options.
+  - `PATCH/DELETE /api/community/posts/{id}` — author edit and soft delete;
+    moderators can delete any post.
+  - `POST .../like`, `POST .../vote` — toggle likes, one vote per user with
+    vote changing; `POST .../replies`, `DELETE /api/community/replies/{id}`,
+    `POST /api/community/replies/{id}/like` — one-level threads (a reply to a
+    reply attaches to the top-level parent).
+  - `POST /api/community/report` — report a post or reply with a reason and
+    note; repeated open reports return `alreadyReported: true` instead of
+    duplicating.
+- **Moderation**:
+  - `GET /api/community/moderation` — open reports with a target preview, plus
+    hidden/removed posts.
+  - `POST /api/community/moderation/{report_id}` — `hide`, `remove`, `restore`,
+    or `dismiss`; resolves the report with who/when.
+  - `POST /api/community/posts/{id}/pin` — toggle pinned (pinned posts sort
+    first in every feed).
+  - `POST /api/community/posts/{id}/status` — moderator `hide`/`remove`/
+    `restore` for posts that have no open report (e.g. cleaned up directly
+    from the hidden list).
+- **Front end** (`templates/index.html`, `static/js/app.js`,
+  `static/css/app.css`):
+  - `view-community` — New/Top and All/Discussions/Polls toolbars, tag cloud
+    and tag filter, composer with discussion/poll tabs, up to six poll options,
+    tags, link and image fields, edit mode, and a load-more feed.
+  - Post cards show author/profile links, relative time, pinned/status badges,
+    tag chips, images, links, poll bars with live percentages, like/reply
+    counts, report, edit/delete, and moderator pin controls.
+  - Post detail with nested replies, reply-to targeting, reply likes, and a
+    sign-in note for visitors.
+  - Profile panel with derived badges and stats; moderator panel with report
+    actions and a restore list for hidden posts.
+  - Flipped `community` to `status: "live"` with `route: "community"` (live
+    tools: 38 → 39 of 41; 2 still “soon” — Study Rooms, Live Quiz).
+- **Safety**: tags are slugged (`#Bad Tag!` → `bad-tag`), duplicate tags and
+  poll options are removed, text is length-capped, and media URLs accept only
+  `http(s)` (no `javascript:`/`data:`). Posts 30/hour, replies 60/hour, and
+  reports 30/hour per IP.
+
+### Fixed
+
+- **Deleting a parent reply left orphaned children.** Soft-deleting a reply
+  now removes its one level of children too, so a thread never shows a nested
+  reply whose parent has disappeared. The same cascade applies when a
+  moderator hides or removes a reply; restore brings the branch back.
+- **Reply counts lagged behind moderation.** The session has `autoflush=False`,
+  so recomputing counts before a flush saw the old statuses. Reply create,
+  delete, and moderation now flush before recounting.
+- **Moderators could not restore a post with no open report.** The queue listed
+  hidden posts but every action required a report id. Added the admin
+  `POST /posts/{id}/status` endpoint and wired Restore/Remove in the hidden
+  list.
+
+### Tests
+
+- `230 passed` backend tests (was 222): `tests/test_community.py` (8) covers
+  public reads vs. auth writes, post/feed/tag/pagination, likes and reply
+  threading (including parent deletion), poll creation/vote/change, edit and
+  delete permissions, reports, duplicate reports, hide/restore/dismiss/pin,
+  the direct status endpoint, profile badges, and media/tag cleanup.
+- linkedom DOM harness (518 checks) and async harness (228 checks) both
+  all-pass, including the new `com*` feed, poll, detail, profile, moderation,
+  composer, and edit flows.
+- `node --check` clean on `app.js` and `tools.js`; `css-tree` parses
+  `app.css`; 834 element ids, no duplicates; every inline handler in
+  `index.html` resolves.
+- Live smoke (uvicorn): admin + user created text and poll posts, tags were
+  cleaned, an unsafe image URL was dropped, public feed/tag/kind/pagination
+  reads worked, anonymous writes returned 401, likes toggled, replies nested,
+  poll votes changed, a report appeared in the admin queue, hide removed the
+  post from public view (404) while the moderator could still read it, restore
+  and pin worked, the direct status endpoint removed/restored a post, profile
+  badges appeared, deletion returned 404 afterwards, and LAN
+  `http://192.168.0.201:8000` returned 200. Smoke users and rows were deleted.
+
+### Revert
+
+```bash
+git revert patch-16
+```
+
+Or reset to Patch 15:
+
+```bash
+git reset --hard patch-15
+```
+
+Reverting removes the feed, endpoints, views, and scripts, and restores the
+registry entry to `"soon"`. The five new tables remain until dropped manually;
+existing users, quizzes, classrooms, courses, and surveys are untouched.

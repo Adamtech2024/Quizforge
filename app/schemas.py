@@ -384,3 +384,44 @@ class ParentLinkStatusIn(BaseModel):
 
 class ParentMessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=4_000)
+
+
+# ────────────────────────── Patch 16: community ──────────────────────────
+
+
+class CommunityPostIn(BaseModel):
+    kind: str = Field(default="text", max_length=20)
+    title: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=20_000)
+    tags: list[str] = Field(default_factory=list, max_length=8)
+    linkUrl: str = Field(default="", max_length=500)
+    imageUrl: str = Field(default="", max_length=500)
+    pollOptions: list[str] = Field(default_factory=list, max_length=6)
+
+
+class CommunityPostPatchIn(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    body: str | None = Field(default=None, max_length=20_000)
+    tags: list[str] | None = Field(default=None, max_length=8)
+    linkUrl: str | None = Field(default=None, max_length=500)
+    imageUrl: str | None = Field(default=None, max_length=500)
+
+
+class CommunityReplyIn(BaseModel):
+    body: str = Field(min_length=1, max_length=10_000)
+    parentId: int | None = Field(default=None, ge=1)
+
+
+class CommunityVoteIn(BaseModel):
+    optionIndex: int = Field(ge=0, le=5)
+
+
+class CommunityReportIn(BaseModel):
+    targetType: str = Field(default="post", max_length=10)
+    targetId: str = Field(min_length=1, max_length=80)
+    reason: str = Field(default="other", max_length=40)
+    note: str = Field(default="", max_length=1_000)
+
+
+class CommunityModerationIn(BaseModel):
+    action: str = Field(min_length=3, max_length=20)

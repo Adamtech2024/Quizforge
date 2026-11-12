@@ -254,6 +254,7 @@ function nav(view,skipHash){
   else if(view==='courses')crLoad();
   else if(view==='classrooms')clsLoad();
   else if(view==='parent-portal')parLoad();
+  else if(view==='community')comLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -14651,6 +14652,752 @@ async function parSend(){
     parState.messages = (await apiJSON('/api/parent/children/' + encodeURIComponent(c.id) + '/messages','GET')).messages || [];
     parRenderChild();
   }catch(err){ toast(err.message || 'Could not send the message','error'); }
+}
+
+/* ═══════════════════════════════════════════════════════
+   COMMUNITY
+═══════════════════════════════════════════════════════ */
+let comState = {
+  mode:'feed', sort:'new', kind:'', tag:'', offset:0, limit:12,
+  posts:[], total:0, hasMore:false, tags:[], detail:null, replies:[],
+  profile:null, moderation:null, composeKind:'text', editing:null, replyTo:null
+};
+
+function comIsAdmin(){
+  return !!(currentUser && currentUser.isAdmin);
+}
+
+function comAuth(){
+  const note = document.getElementById('com-auth-note');
+  const btn = document.getElementById('com-new-btn');
+  const adm = document.getElementById('com-admin-btn');
+  if(note) note.style.display = currentUser ? 'none' : 'block';
+  if(btn) btn.style.display = 'inline-flex';
+  if(adm) adm.style.display = comIsAdmin() ? 'inline-flex' : 'none';
+  return !!currentUser;
+}
+
+function comShowMode(mode){
+  comState.mode = mode;
+  const map = {feed:'com-feed-wrap', detail:'com-detail', profile:'com-profile', moderation:'com-moderation'};
+  Object.keys(map).forEach(key => {
+    const el = document.getElementById(map[key]);
+    if(el) el.style.display = key === mode ? 'block' : 'none';
+  });
+  if(mode !== 'feed'){
+    const form = document.getElementById('com-compose');
+    if(form) form.style.display = 'none';
+  }
+}
+
+function comLoad(){
+  comAuth();
+  comShowMode('feed');
+  comToggleCompose(false);
+  comLoadFeed(true);
+  comLoadTags();
+}
+
+async function comLoadFeed(reset){
+  const feed = document.getElementById('com-feed');
+  const more = document.getElementById('com-more');
+  if(reset){
+    comState.offset = 0;
+    comState.posts = [];
+    comState.hasMore = false;
+    if(feed) feed.innerHTML = '<div class="mail-empty">Loading the feed...</div>';
+    if(more) more.innerHTML = '';
+  }
+  try{
+    const params = new URLSearchParams();
+    params.set('sort', comState.sort);
+    params.set('offset', String(comState.offset));
+    params.set('limit', String(comState.limit));
+    if(comState.kind) params.set('kind', comState.kind);
+    if(comState.tag) params.set('tag', comState.tag);
+    const data = await apiJSON('/api/community/feed?' + params.toString(), 'GET');
+    const posts = data.posts || [];
+    comState.posts = reset ? posts : comState.posts.concat(posts);
+    comState.total = data.total || 0;
+    comState.hasMore = !!data.hasMore;
+    comState.offset = (data.offset || 0) + posts.length;
+    comRenderFeed();
+  }catch(err){
+    if(feed) feed.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the feed') + '</div>';
+  }
+}
+
+function comMore(){
+  return comLoadFeed(false);
+}
+
+async function comLoadTags(){
+  try{
+    const data = await apiJSON('/api/community/tags', 'GET');
+    comState.tags = data.tags || [];
+    comRenderTags();
+  }catch{}
+}
+
+function comRenderTags(){
+  const bar = document.getElementById('com-tagbar');
+  const side = document.getElementById('com-side-tags');
+  const tags = comState.tags || [];
+  const chips = tags.map(t =>
+    '<button class="com-tag' + (comState.tag === t.tag ? ' active' : '') + '" onclick="comSetTag(\'' + esc(t.tag) + '\')">#' +
+      esc(t.tag) + ' <span>' + (t.count || 0) + '</span></button>').join('');
+  if(bar){
+    bar.innerHTML = (comState.tag
+      ? '<button class="com-tag active" onclick="comSetTag(\'\')">✕ #' + esc(comState.tag) + '</button>'
+      : '') + chips;
+  }
+  if(side){
+    side.innerHTML = chips || '<div class="com-side-text">No tags yet — add one to your first post.</div>';
+  }
+}
+
+function comSetTag(tag){
+  comState.tag = (tag && comState.tag !== tag) ? tag : '';
+  comRenderTags();
+  comShowMode('feed');
+  return comLoadFeed(true);
+}
+
+function comSetSort(sort){
+  comState.sort = sort === 'top' ? 'top' : 'new';
+  const n = document.getElementById('com-sort-new');
+  const t = document.getElementById('com-sort-top');
+  if(n) n.classList.toggle('active', comState.sort === 'new');
+  if(t) t.classList.toggle('active', comState.sort === 'top');
+  return comLoadFeed(true);
+}
+
+function comSetKind(kind){
+  comState.kind = (kind === 'text' || kind === 'poll') ? kind : '';
+  const all = document.getElementById('com-kind-all');
+  const txt = document.getElementById('com-kind-text');
+  const pol = document.getElementById('com-kind-poll');
+  if(all) all.classList.toggle('active', comState.kind === '');
+  if(txt) txt.classList.toggle('active', comState.kind === 'text');
+  if(pol) pol.classList.toggle('active', comState.kind === 'poll');
+  return comLoadFeed(true);
+}
+
+function comTimeAgo(value){
+  if(!value) return '';
+  const d = new Date(value);
+  if(isNaN(d.getTime())) return String(value).slice(0, 10);
+  const seconds = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if(seconds < 60) return 'just now';
+  if(seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+  if(seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
+  if(seconds < 604800) return Math.floor(seconds / 86400) + 'd ago';
+  return d.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'});
+}
+
+function comExcerpt(text, limit){
+  const value = String(text || '').trim();
+  if(value.length <= limit) return value;
+  return value.slice(0, limit - 1).trimEnd() + '…';
+}
+
+function comLinkLabel(url){
+  try{
+    const parsed = new URL(url);
+    const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+    return parsed.hostname + path;
+  }catch{
+    return url;
+  }
+}
+
+function comFindPost(id){
+  const found = (comState.posts || []).find(p => p.id === id);
+  if(found) return found;
+  if(comState.detail && comState.detail.id === id) return comState.detail;
+  const recent = (comState.profile && comState.profile.recentPosts) || [];
+  return recent.find(p => p.id === id) || null;
+}
+
+function comAuthor(author){
+  if(!author || !author.username){
+    return '<span class="com-author"><span class="com-av">?</span><span class="com-author-name">Deleted user</span></span>';
+  }
+  const name = author.displayName || author.username;
+  return '<button class="com-author" onclick="comOpenProfile(\'' + esc(author.username) + '\')">' +
+    '<span class="com-av">' + esc(String(name).charAt(0).toUpperCase()) + '</span>' +
+    '<span class="com-author-name">' + esc(name) + '</span>' +
+    '<span class="com-author-handle">@' + esc(author.username) + '</span>' +
+  '</button>';
+}
+
+function comTagChips(tags){
+  return (tags || []).map(tag =>
+    '<button class="com-tag" onclick="comSetTag(\'' + esc(tag) + '\')">#' + esc(tag) + '</button>').join('');
+}
+
+function comPollHTML(post){
+  const votes = post.pollVotes || [];
+  const total = post.pollTotal || 0;
+  const options = (post.pollOptions || []).map((option, index) => {
+    const count = votes[index] || 0;
+    const percent = total ? Math.round(count * 100 / total) : 0;
+    return '<button class="com-poll-opt' + (post.myVote === index ? ' voted' : '') + '" onclick="comVote(\'' +
+      esc(post.id) + '\',' + index + ')">' +
+      '<span class="com-poll-fill" style="width:' + percent + '%"></span>' +
+      '<span class="com-poll-label">' + esc(option) + '</span>' +
+      '<span class="com-poll-count">' + count + ' · ' + percent + '%</span>' +
+    '</button>';
+  }).join('');
+  return '<div class="com-poll">' + options +
+    '<div class="com-poll-total">' + total + ' vote' + (total === 1 ? '' : 's') +
+      (post.myVote != null ? ' · you voted' : '') + '</div></div>';
+}
+
+function comPostActions(post, inDetail){
+  const admin = comIsAdmin();
+  let html = '<button class="com-act' + (post.likedByMe ? ' active' : '') + '" onclick="comToggleLike(\'' +
+    esc(post.id) + '\')">' + (post.likedByMe ? '❤️' : '🤍') + ' ' + (post.likeCount || 0) + '</button>';
+  if(!inDetail){
+    html += '<button class="com-act" onclick="comOpenPost(\'' + esc(post.id) + '\')">💬 ' + (post.replyCount || 0) + '</button>';
+  }
+  if(!post.mine){
+    html += '<button class="com-act" onclick="comReport(\'post\',\'' + esc(post.id) + '\')">⚑ Report</button>';
+  }
+  if(post.mine){
+    html += '<button class="com-act" onclick="comEditPost(\'' + esc(post.id) + '\')">✏️ Edit</button>';
+  }
+  if(post.mine || admin){
+    html += '<button class="com-act" onclick="comDeletePost(\'' + esc(post.id) + '\')">🗑 Delete</button>';
+  }
+  if(admin){
+    html += '<button class="com-act" onclick="comPinPost(\'' + esc(post.id) + '\')">' +
+      (post.pinned ? '📌 Unpin' : '📌 Pin') + '</button>';
+  }
+  return html;
+}
+
+function comPostCard(post, inDetail){
+  const pinned = post.pinned ? '<span class="badge badge-gold">📌 pinned</span>' : '';
+  const status = post.status && post.status !== 'visible'
+    ? '<span class="badge badge-red">' + esc(post.status) + '</span>' : '';
+  const title = post.title
+    ? '<div class="com-post-title" onclick="comOpenPost(\'' + esc(post.id) + '\')">' + esc(post.title) + '</div>' : '';
+  const body = post.body
+    ? '<div class="com-post-body">' + esc(comExcerpt(post.body, inDetail ? 20000 : 520)) + '</div>' : '';
+  const poll = post.kind === 'poll' ? comPollHTML(post) : '';
+  const image = post.imageUrl
+    ? '<div class="com-media"><img src="' + esc(post.imageUrl) + '" alt="Post image" loading="lazy"/></div>' : '';
+  const link = post.linkUrl
+    ? '<a class="com-link" href="' + esc(post.linkUrl) + '" target="_blank" rel="noopener noreferrer">🔗 ' +
+      esc(comLinkLabel(post.linkUrl)) + '</a>' : '';
+  return '<article class="com-post' + (post.pinned ? ' pinned' : '') + '">' +
+    '<div class="com-post-top">' + comAuthor(post.author) +
+      '<span class="com-time">' + esc(comTimeAgo(post.createdAt)) + '</span>' + pinned + status +
+    '</div>' + title + body + poll + image + link +
+    '<div class="com-post-foot"><div class="com-tags">' + comTagChips(post.tags) + '</div>' +
+      '<div class="com-actions">' + comPostActions(post, inDetail) + '</div></div>' +
+  '</article>';
+}
+
+function comRenderFeed(){
+  const feed = document.getElementById('com-feed');
+  const more = document.getElementById('com-more');
+  if(!feed) return;
+  feed.innerHTML = comState.posts.length
+    ? comState.posts.map(post => comPostCard(post, false)).join('')
+    : '<div class="mail-empty">' + (comState.tag
+        ? 'No posts tagged #' + esc(comState.tag) + ' yet.'
+        : 'No posts yet. Start the conversation with the first one.') + '</div>';
+  if(more){
+    more.innerHTML = comState.hasMore
+      ? '<button class="btn btn-secondary btn-sm" onclick="comMore()">Load more posts</button>'
+      : (comState.posts.length ? '<div class="com-end">You are all caught up.</div>' : '');
+  }
+}
+
+async function comOpenPost(id){
+  comShowMode('detail');
+  const box = document.getElementById('com-detail');
+  if(box) box.innerHTML = '<div class="mail-empty">Loading the thread...</div>';
+  try{
+    const data = await apiJSON('/api/community/posts/' + encodeURIComponent(id), 'GET');
+    comState.detail = data.post;
+    comState.replies = data.replies || [];
+    comState.replyTo = null;
+    comRenderDetail();
+  }catch(err){
+    if(box) box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the post') + '</div>';
+  }
+}
+
+function comBackToFeed(){
+  comState.detail = null;
+  comState.replies = [];
+  comState.replyTo = null;
+  comShowMode('feed');
+  return comLoadFeed(true);
+}
+
+function comReplyHTML(reply, child){
+  const status = reply.status && reply.status !== 'visible'
+    ? '<span class="badge badge-red">' + esc(reply.status) + '</span>' : '';
+  return '<div class="com-reply' + (child ? ' child' : '') + '">' +
+    '<div class="com-post-top">' + comAuthor(reply.author) +
+      '<span class="com-time">' + esc(comTimeAgo(reply.createdAt)) + '</span>' + status +
+    '</div>' +
+    '<div class="com-reply-body">' + esc(reply.body) + '</div>' +
+    '<div class="com-reply-actions">' +
+      '<button class="com-act' + (reply.likedByMe ? ' active' : '') + '" onclick="comToggleReplyLike(' + reply.id + ')">' +
+        (reply.likedByMe ? '❤️' : '🤍') + ' ' + (reply.likeCount || 0) + '</button>' +
+      '<button class="com-act" onclick="comReplyTo(' + reply.id + ')">↩ Reply</button>' +
+      (reply.mine || comIsAdmin()
+        ? '<button class="com-act" onclick="comDeleteReply(' + reply.id + ')">🗑 Delete</button>' : '') +
+      (!reply.mine
+        ? '<button class="com-act" onclick="comReport(\'reply\',\'' + reply.id + '\')">⚑ Report</button>' : '') +
+    '</div>' +
+  '</div>';
+}
+
+function comRenderDetail(){
+  const box = document.getElementById('com-detail');
+  const post = comState.detail;
+  if(!box || !post) return;
+  const replies = comState.replies || [];
+  const tops = replies.filter(reply => !reply.parentId);
+  const childrenOf = id => replies.filter(reply => reply.parentId === id);
+  const thread = tops.length
+    ? tops.map(reply => {
+        const children = childrenOf(reply.id);
+        return '<div class="com-thread">' + comReplyHTML(reply, false) +
+          (children.length
+            ? '<div class="com-children">' + children.map(child => comReplyHTML(child, true)).join('') + '</div>'
+            : '') + '</div>';
+      }).join('')
+    : '<div class="mail-empty">No replies yet. Start the conversation.</div>';
+  const composer = currentUser
+    ? '<div class="com-reply-form">' +
+        '<div class="com-reply-to" id="com-reply-to"></div>' +
+        '<textarea class="textarea" id="com-reply-input" maxlength="10000" placeholder="Write a reply..."></textarea>' +
+        '<div class="mail-actions">' +
+          '<button class="btn btn-primary btn-sm" onclick="comSubmitReply()">Reply</button>' +
+          '<button class="btn btn-ghost btn-sm" id="com-cancel-reply" style="display:none" onclick="comCancelReplyTo()">Cancel reply</button>' +
+        '</div>' +
+      '</div>'
+    : '<div class="mail-empty">Sign in to join the conversation.</div>';
+  box.innerHTML = '<div class="com-detail-head">' +
+      '<button class="btn btn-ghost btn-sm" onclick="comBackToFeed()">← Back to feed</button>' +
+      '<span style="flex:1"></span>' +
+      (comIsAdmin()
+        ? '<button class="btn btn-ghost btn-sm" onclick="comPinPost(\'' + esc(post.id) + '\')">' +
+          (post.pinned ? '📌 Unpin' : '📌 Pin') + '</button>' : '') +
+    '</div>' +
+    comPostCard(post, true) +
+    '<div class="com-replies-sec"><div class="com-side-title">Replies (' + replies.length + ')</div>' +
+      thread + '</div>' + composer;
+  if(comState.replyTo) comShowReplyTo();
+}
+
+function comShowReplyTo(){
+  const el = document.getElementById('com-reply-to');
+  const cancel = document.getElementById('com-cancel-reply');
+  if(comState.replyTo == null){
+    if(el) el.innerHTML = '';
+    if(cancel) cancel.style.display = 'none';
+    return;
+  }
+  const reply = (comState.replies || []).find(item => item.id === comState.replyTo);
+  const name = reply ? ((reply.author && (reply.author.displayName || reply.author.username)) || 'this reply') : 'this reply';
+  if(el) el.innerHTML = 'Replying to <b>' + esc(name) + '</b>';
+  if(cancel) cancel.style.display = 'inline-flex';
+  const input = document.getElementById('com-reply-input');
+  if(input && input.focus) input.focus();
+}
+
+function comReplyTo(id){
+  comState.replyTo = id;
+  comShowReplyTo();
+}
+
+function comCancelReplyTo(){
+  comState.replyTo = null;
+  comShowReplyTo();
+}
+
+async function comSubmitReply(){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const post = comState.detail;
+  const input = document.getElementById('com-reply-input');
+  const body = ((input && input.value) || '').trim();
+  if(!post) return;
+  if(!body){ toast('Write a reply first', 'warn'); return; }
+  try{
+    await postJSON('/api/community/posts/' + encodeURIComponent(post.id) + '/replies',
+      {body, parentId: comState.replyTo});
+    toast('Reply posted');
+    await comOpenPost(post.id);
+  }catch(err){ toast(err.message || 'Could not post the reply', 'error'); }
+}
+
+async function comToggleReplyLike(replyId){
+  if(!currentUser){ openModal('modal-login'); return; }
+  try{
+    const res = await postJSON('/api/community/replies/' + replyId + '/like', {});
+    const reply = (comState.replies || []).find(item => item.id === replyId);
+    if(reply){ reply.likedByMe = res.liked; reply.likeCount = res.likeCount; }
+    comRenderDetail();
+  }catch(err){ toast(err.message || 'Could not update the like', 'error'); }
+}
+
+function comDeleteReply(replyId){
+  if(!currentUser) return;
+  confirm2('Delete reply', 'Delete this reply? Nested replies under it will disappear too.', async () => {
+    try{
+      await apiJSON('/api/community/replies/' + replyId, 'DELETE');
+      toast('Reply deleted');
+      if(comState.detail) await comOpenPost(comState.detail.id);
+    }catch(err){ toast(err.message || 'Could not delete the reply', 'error'); }
+  });
+}
+
+async function comToggleLike(postId){
+  if(!currentUser){ openModal('modal-login'); return; }
+  try{
+    const res = await postJSON('/api/community/posts/' + encodeURIComponent(postId) + '/like', {});
+    const post = comFindPost(postId);
+    if(post){ post.likedByMe = res.liked; post.likeCount = res.likeCount; }
+    if(comState.detail && comState.detail.id === postId){
+      comState.detail.likedByMe = res.liked;
+      comState.detail.likeCount = res.likeCount;
+    }
+    if(comState.mode === 'detail') comRenderDetail();
+    else if(comState.mode === 'profile') comRenderProfile();
+    else comRenderFeed();
+  }catch(err){ toast(err.message || 'Could not update the like', 'error'); }
+}
+
+async function comVote(postId, optionIndex){
+  if(!currentUser){ openModal('modal-login'); return; }
+  try{
+    const res = await postJSON('/api/community/posts/' + encodeURIComponent(postId) + '/vote',
+      {optionIndex});
+    const post = comFindPost(postId);
+    if(post){
+      post.pollVotes = res.pollVotes;
+      post.pollTotal = res.pollTotal;
+      post.myVote = res.myVote;
+    }
+    if(comState.detail && comState.detail.id === postId){
+      comState.detail.pollVotes = res.pollVotes;
+      comState.detail.pollTotal = res.pollTotal;
+      comState.detail.myVote = res.myVote;
+    }
+    if(comState.mode === 'detail') comRenderDetail();
+    else if(comState.mode === 'profile') comRenderProfile();
+    else comRenderFeed();
+  }catch(err){ toast(err.message || 'Could not save the vote', 'error'); }
+}
+
+function comToggleCompose(show){
+  const form = document.getElementById('com-compose');
+  if(!form) return;
+  const next = typeof show === 'boolean' ? show : form.style.display === 'none';
+  if(next && !currentUser){ openModal('modal-login'); return; }
+  if(next && !comState.editing && form.style.display === 'none') comResetComposer();
+  form.style.display = next ? 'grid' : 'none';
+  if(next && form.scrollIntoView) form.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function comSetComposeKind(kind){
+  if(comState.editing) kind = comState.composeKind;
+  comState.composeKind = kind === 'poll' ? 'poll' : 'text';
+  const txt = document.getElementById('com-compose-text');
+  const pol = document.getElementById('com-compose-poll');
+  if(txt) txt.classList.toggle('active', comState.composeKind === 'text');
+  if(pol) pol.classList.toggle('active', comState.composeKind === 'poll');
+  const wrap = document.getElementById('com-poll-wrap');
+  if(wrap) wrap.style.display = (comState.composeKind === 'poll' && !comState.editing) ? 'block' : 'none';
+}
+
+function comResetPollOptions(){
+  const box = document.getElementById('com-poll-options');
+  if(!box) return;
+  box.innerHTML = '';
+  comAddPollOption();
+  comAddPollOption();
+}
+
+function comAddPollOption(value){
+  const box = document.getElementById('com-poll-options');
+  if(!box) return;
+  if(box.querySelectorAll('.com-poll-row').length >= 6){ toast('Up to six poll options', 'warn'); return; }
+  const row = document.createElement('div');
+  row.className = 'com-poll-row';
+  row.innerHTML = '<input class="input com-poll-option" maxlength="120" placeholder="Option ' +
+    (box.querySelectorAll('.com-poll-row').length + 1) + '"/>' +
+    '<button class="btn btn-ghost btn-sm" onclick="comRemovePollOption(this)">✕</button>';
+  box.appendChild(row);
+  const input = row.querySelector('input');
+  if(input && value) input.value = value;
+}
+
+function comRemovePollOption(button){
+  const box = document.getElementById('com-poll-options');
+  if(!box) return;
+  if(box.querySelectorAll('.com-poll-row').length <= 2){ toast('Keep at least two options', 'warn'); return; }
+  const row = button && button.parentNode;
+  if(row) row.remove();
+}
+
+function comResetComposer(){
+  comState.editing = null;
+  comState.composeKind = 'text';
+  const set = (id, value) => { const el = document.getElementById(id); if(el) el.value = value; };
+  set('com-title', '');
+  set('com-body', '');
+  set('com-tags', '');
+  set('com-link', '');
+  set('com-image', '');
+  comResetPollOptions();
+  comSetComposeKind('text');
+  const hint = document.getElementById('com-compose-hint');
+  const submit = document.getElementById('com-submit-btn');
+  if(hint) hint.textContent = '';
+  if(submit) submit.textContent = 'Post';
+}
+
+function comEditPost(id){
+  const post = comFindPost(id);
+  if(!post) return;
+  comState.editing = id;
+  comState.composeKind = post.kind === 'poll' ? 'poll' : 'text';
+  const set = (elId, value) => { const el = document.getElementById(elId); if(el) el.value = value || ''; };
+  set('com-title', post.title);
+  set('com-body', post.body);
+  set('com-tags', (post.tags || []).join(', '));
+  set('com-link', post.linkUrl);
+  set('com-image', post.imageUrl);
+  comResetPollOptions();
+  comSetComposeKind(comState.composeKind);
+  const hint = document.getElementById('com-compose-hint');
+  const submit = document.getElementById('com-submit-btn');
+  if(hint) hint.textContent = comState.composeKind === 'poll'
+    ? 'Poll options cannot be changed after posting.' : '';
+  if(submit) submit.textContent = 'Save changes';
+  comToggleCompose(true);
+}
+
+async function comSubmitPost(){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const value = id => ((document.getElementById(id) || {}).value || '').trim();
+  const title = value('com-title');
+  const body = value('com-body');
+  const tags = value('com-tags').split(',').map(tag => tag.trim()).filter(Boolean);
+  const linkUrl = value('com-link');
+  const imageUrl = value('com-image');
+  const kind = comState.composeKind;
+  const editing = comState.editing;
+  const pollOptions = Array.from(document.querySelectorAll('.com-poll-option'))
+    .map(input => (input.value || '').trim()).filter(Boolean);
+  if(!title && !body){ toast('Write something first', 'warn'); return; }
+  if(kind === 'poll' && !editing && pollOptions.length < 2){ toast('Add at least two poll options', 'warn'); return; }
+  try{
+    if(editing){
+      await apiJSON('/api/community/posts/' + encodeURIComponent(editing), 'PATCH',
+        {title, body, tags, linkUrl, imageUrl});
+      toast('Post updated');
+      comResetComposer();
+      comToggleCompose(false);
+      if(comState.detail && comState.detail.id === editing) await comOpenPost(editing);
+      else { comShowMode('feed'); await comLoadFeed(true); }
+      comLoadTags();
+    }else{
+      const created = await postJSON('/api/community/posts',
+        {kind, title, body, tags, linkUrl, imageUrl, pollOptions});
+      toast(kind === 'poll' ? 'Poll posted' : 'Post published');
+      comResetComposer();
+      comToggleCompose(false);
+      await comLoadFeed(true);
+      comLoadTags();
+      await comOpenPost(created.id);
+    }
+  }catch(err){ toast(err.message || 'Could not publish the post', 'error'); }
+}
+
+async function comPinPost(id){
+  if(!comIsAdmin()) return;
+  try{
+    const res = await postJSON('/api/community/posts/' + encodeURIComponent(id) + '/pin', {});
+    const post = comFindPost(id);
+    if(post) post.pinned = res.pinned;
+    if(comState.detail && comState.detail.id === id) comState.detail.pinned = res.pinned;
+    toast(res.pinned ? 'Post pinned' : 'Post unpinned');
+    if(comState.mode === 'detail') comRenderDetail();
+    else { comLoadFeed(true); }
+  }catch(err){ toast(err.message || 'Could not pin the post', 'error'); }
+}
+
+function comDeletePost(id){
+  if(!currentUser) return;
+  confirm2('Delete post', 'Delete this post? Its replies will disappear from the feed. This cannot be undone.', async () => {
+    try{
+      await apiJSON('/api/community/posts/' + encodeURIComponent(id), 'DELETE');
+      comState.posts = (comState.posts || []).filter(post => post.id !== id);
+      if(comState.detail && comState.detail.id === id){
+        comState.detail = null;
+        comState.replies = [];
+        comShowMode('feed');
+      }
+      toast('Post deleted');
+      if(comState.mode === 'feed') await comLoadFeed(true);
+    }catch(err){ toast(err.message || 'Could not delete the post', 'error'); }
+  });
+}
+
+function comReport(targetType, targetId){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const label = targetType === 'reply' ? 'reply' : 'post';
+  confirm2('Report ' + label, 'Send this ' + label + ' to the moderators for review?',
+    async () => {
+      try{
+        const res = await postJSON('/api/community/report',
+          {targetType, targetId: String(targetId), reason: 'other'});
+        toast(res.alreadyReported
+          ? 'Already reported — moderators will review it'
+          : 'Report sent to the moderators');
+      }catch(err){ toast(err.message || 'Could not send the report', 'error'); }
+    });
+}
+
+async function comOpenProfile(username){
+  if(!username) return;
+  comShowMode('profile');
+  const box = document.getElementById('com-profile');
+  if(box) box.innerHTML = '<div class="mail-empty">Loading profile...</div>';
+  try{
+    const data = await apiJSON('/api/community/profile/' + encodeURIComponent(username), 'GET');
+    comState.profile = data;
+    comRenderProfile();
+  }catch(err){
+    if(box) box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the profile') + '</div>';
+  }
+}
+
+function comRenderProfile(){
+  const box = document.getElementById('com-profile');
+  const data = comState.profile;
+  if(!box || !data) return;
+  const person = data.user || {};
+  const stats = data.stats || {};
+  const name = person.displayName || person.username || 'User';
+  const badges = (data.badges || []).map(badge =>
+    '<span class="badge badge-gold">' + esc(badge.icon) + ' ' + esc(badge.label) + '</span>').join(' ');
+  const posts = (data.recentPosts || []).map(post => comPostCard(post, true)).join('');
+  box.innerHTML = '<div class="com-detail-head">' +
+      '<button class="btn btn-ghost btn-sm" onclick="comBackToFeed()">← Back to feed</button>' +
+    '</div>' +
+    '<div class="com-profile-card">' +
+      '<div class="com-profile-av">' + esc(String(name).charAt(0).toUpperCase()) + '</div>' +
+      '<div class="com-profile-name">' + esc(name) + '</div>' +
+      '<div class="com-profile-handle">@' + esc(person.username || '') + '</div>' +
+      '<div class="com-badges">' + (badges || '<span class="com-side-text">No badges yet.</span>') + '</div>' +
+      '<div class="cls-stats com-profile-stats">' +
+        '<div class="cls-stat"><span>Posts</span><b>' + (stats.posts || 0) + '</b></div>' +
+        '<div class="cls-stat"><span>Replies</span><b>' + (stats.replies || 0) + '</b></div>' +
+        '<div class="cls-stat"><span>Likes received</span><b>' + (stats.likesReceived || 0) + '</b></div>' +
+        '<div class="cls-stat"><span>Polls</span><b>' + (stats.polls || 0) + '</b></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="com-side-title">Recent posts</div>' +
+    '<div class="com-feed">' + (posts || '<div class="mail-empty">No posts yet.</div>') + '</div>';
+}
+
+async function comToggleModeration(){
+  if(!comIsAdmin()){ toast('Moderators only', 'warn'); return; }
+  if(comState.mode === 'moderation'){ comShowMode('feed'); return; }
+  comShowMode('moderation');
+  await comLoadModeration();
+}
+
+async function comLoadModeration(){
+  const box = document.getElementById('com-moderation');
+  if(box) box.innerHTML = '<div class="mail-empty">Loading the moderation queue...</div>';
+  try{
+    const data = await apiJSON('/api/community/moderation', 'GET');
+    comState.moderation = data;
+    comRenderModeration();
+  }catch(err){
+    if(box) box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load moderation') + '</div>';
+  }
+}
+
+function comRenderModeration(){
+  const box = document.getElementById('com-moderation');
+  const data = comState.moderation;
+  if(!box || !data) return;
+  const reports = (data.reports || []).map(report => {
+    const target = report.target || null;
+    const targetHTML = target
+      ? '<div class="com-mod-target"><b>' + esc(target.title || ('Reply #' + target.id)) + '</b>' +
+        '<div>' + esc(target.body || '') + '</div>' +
+        '<div class="com-muted">by ' +
+          esc((target.author && (target.author.displayName || target.author.username)) || 'unknown') +
+          ' · status ' + esc(target.status || '') + '</div></div>'
+      : '<div class="com-muted">Content unavailable</div>';
+    return '<div class="com-mod-item">' +
+      '<div class="com-post-top"><span class="badge badge-gold">' + esc(report.reasonLabel || report.reason) + '</span>' +
+        '<span class="com-time">' + esc(comTimeAgo(report.createdAt)) + '</span>' +
+        '<span class="com-muted">reported by @' + esc((report.reporter && report.reporter.username) || '?') + '</span>' +
+      '</div>' + targetHTML +
+      (report.note ? '<div class="com-mod-note">“' + esc(report.note) + '”</div>' : '') +
+      '<div class="com-actions">' +
+        '<button class="btn btn-secondary btn-sm" onclick="comModerate(' + report.id + ',\'hide\')">Hide</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="comModerate(' + report.id + ',\'remove\')">Remove</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="comModerate(' + report.id + ',\'restore\')">Restore</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="comModerate(' + report.id + ',\'dismiss\')">Dismiss</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+  const hidden = (data.hiddenPosts || []).map(post =>
+    '<div class="com-mod-item">' +
+      '<div class="com-post-top"><span class="badge badge-red">' + esc(post.status) + '</span>' +
+        '<span class="com-time">' + esc(comTimeAgo(post.createdAt)) + '</span>' +
+        '<span class="com-muted">@' + esc((post.author && post.author.username) || '?') + '</span>' +
+      '</div>' +
+      '<b>' + esc(post.title || 'Untitled post') + '</b>' +
+      '<div class="com-mod-target">' + esc(post.body || '') + '</div>' +
+      '<div class="com-actions">' +
+        '<button class="btn btn-secondary btn-sm" onclick="comSetPostStatus(\'' + esc(post.id) + '\',\'restore\')">Restore</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="comSetPostStatus(\'' + esc(post.id) + '\',\'remove\')">Remove</button>' +
+      '</div>' +
+    '</div>').join('');
+  box.innerHTML = '<div class="com-detail-head">' +
+      '<button class="btn btn-ghost btn-sm" onclick="comBackToFeed()">← Back to feed</button>' +
+      '<span style="flex:1"></span>' +
+      '<button class="btn btn-ghost btn-sm" onclick="comLoadModeration()">↻ Refresh</button>' +
+    '</div>' +
+    '<div class="com-side-title">Open reports (' + (data.reports || []).length + ')</div>' +
+    (reports || '<div class="mail-empty">No open reports.</div>') +
+    '<div class="com-side-title">Hidden or removed posts</div>' +
+    (hidden || '<div class="mail-empty">Nothing hidden right now.</div>');
+}
+
+async function comModerate(reportId, action){
+  try{
+    await postJSON('/api/community/moderation/' + reportId, {action});
+    toast('Moderation action applied');
+    await comLoadModeration();
+    comLoadFeed(true);
+  }catch(err){ toast(err.message || 'Could not moderate this report', 'error'); }
+}
+
+async function comSetPostStatus(id, action){
+  try{
+    await postJSON('/api/community/posts/' + encodeURIComponent(id) + '/status', {action});
+    toast(action === 'restore' ? 'Post restored' : 'Post updated');
+    await comLoadModeration();
+    comLoadFeed(true);
+  }catch(err){ toast(err.message || 'Could not update the post', 'error'); }
 }
 
 /* ═══════════════════════════════════════════════════════

@@ -3134,6 +3134,84 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ COMMUNITY ═══════════════════════════════════════ -->
+<div id="view-community" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">💬 Community</h1>
+      <p class="view-sub">Ask questions, share study wins, run polls and help each other. Reading is open to everyone; posting needs a free account.</p>
+    </div>
+
+    <div id="com-auth-note" class="mail-empty" style="display:none">You can read everything without an account. Sign in to post, reply, vote and like.</div>
+
+    <div class="com-toolbar">
+      <div class="com-toolbar-group">
+        <button class="pill active" id="com-sort-new" onclick="comSetSort('new')">🆕 New</button>
+        <button class="pill" id="com-sort-top" onclick="comSetSort('top')">🔥 Top</button>
+      </div>
+      <div class="com-toolbar-group">
+        <button class="pill active" id="com-kind-all" onclick="comSetKind('')">All</button>
+        <button class="pill" id="com-kind-text" onclick="comSetKind('text')">💬 Discussions</button>
+        <button class="pill" id="com-kind-poll" onclick="comSetKind('poll')">📊 Polls</button>
+      </div>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm" id="com-admin-btn" style="display:none" onclick="comToggleModeration()">🛡️ Moderation</button>
+      <button class="btn btn-primary btn-sm" id="com-new-btn" onclick="comToggleCompose()">✍️ New post</button>
+    </div>
+
+    <div class="com-tagbar" id="com-tagbar"></div>
+
+    <div class="com-compose" id="com-compose" style="display:none">
+      <div class="com-compose-head">
+        <div class="mail-tabs com-compose-tabs">
+          <button class="tab-btn active" id="com-compose-text" onclick="comSetComposeKind('text')">💬 Discussion</button>
+          <button class="tab-btn" id="com-compose-poll" onclick="comSetComposeKind('poll')">📊 Poll</button>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="comToggleCompose(false)">✕</button>
+      </div>
+      <input class="input" id="com-title" maxlength="200" placeholder="Title (optional)"/>
+      <textarea class="textarea" id="com-body" maxlength="20000" placeholder="What's on your mind? Share a question, a study tip, or a win..."></textarea>
+      <div id="com-poll-wrap" style="display:none">
+        <div class="com-poll-options" id="com-poll-options"></div>
+        <button class="btn btn-ghost btn-sm" onclick="comAddPollOption()">+ Add option</button>
+      </div>
+      <div class="com-compose-fields">
+        <input class="input" id="com-tags" placeholder="tags, comma separated"/>
+        <input class="input" id="com-link" placeholder="Link URL (optional)"/>
+        <input class="input" id="com-image" placeholder="Image URL (optional)"/>
+      </div>
+      <div class="mail-actions">
+        <button class="btn btn-primary btn-sm" id="com-submit-btn" onclick="comSubmitPost()">Post</button>
+        <button class="btn btn-ghost btn-sm" onclick="comToggleCompose(false)">Cancel</button>
+        <span class="com-hint" id="com-compose-hint"></span>
+      </div>
+    </div>
+
+    <div id="com-feed-wrap">
+      <div class="com-layout">
+        <div class="com-main">
+          <div class="com-feed" id="com-feed"></div>
+          <div class="com-more" id="com-more"></div>
+        </div>
+        <aside class="com-side">
+          <div class="com-side-card">
+            <div class="com-side-title">Popular tags</div>
+            <div class="com-tag-cloud" id="com-side-tags"></div>
+          </div>
+          <div class="com-side-card">
+            <div class="com-side-title">House rules</div>
+            <p class="com-side-text">Be kind, stay on topic, and report anything that breaks the rules. Moderators can hide or remove posts and replies.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div id="com-detail" style="display:none"></div>
+    <div id="com-profile" style="display:none"></div>
+    <div id="com-moderation" style="display:none"></div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

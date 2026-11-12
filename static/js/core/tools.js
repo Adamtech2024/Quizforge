@@ -46,7 +46,7 @@ window.QF_TOOLS = [
   { slug: "surveys", name: "Survey & Questions", icon: "📋", category: "Visual", phase: 4, status: "live", route: "surveys", desc: "Build surveys, polls, and questionnaires; share a link, collect responses, and read the analysis." },
 
   /* Social, teaching, groups */
-  { slug: "community", name: "Community", icon: "💬", category: "Social", phase: 4, status: "soon", desc: "Posts, replies, polls, media, badges, and moderation in one feed." },
+  { slug: "community", name: "Community", icon: "💬", category: "Social", phase: 4, status: "live", route: "community", desc: "Posts, replies, polls, media, badges, and moderation in one feed." },
   { slug: "courses", name: "Public Courses", icon: "🏫", category: "Social", phase: 4, status: "live", route: "courses", desc: "Publish a course of quizzes and decks; enrol learners and issue certificates." },
   { slug: "study-rooms", name: "Study Rooms", icon: "👥", category: "Social", phase: 4, status: "soon", desc: "Realtime chat, presence, shared files, and co-study sessions." },
   { slug: "live-quiz", name: "Live Quiz", icon: "🎯", category: "Social", phase: 4, status: "soon", desc: "A join-code quiz game with a live scoreboard, built for classes." },
