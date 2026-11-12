@@ -1740,3 +1740,105 @@ nav{background:var(--bg2);backdrop-filter:none}
 
 @media(max-width:960px){.mail-layout{grid-template-columns:1fr}.mail-side{position:static}.sv-layout{grid-template-columns:1fr}.sv-side{position:static}}
 @media(max-width:640px){.mail-row .conv-field{min-width:100%}.sv-q-top{flex-wrap:wrap}.sv-q-top select{max-width:none}.sv-bar-row{grid-template-columns:minmax(70px,40%) 1fr auto}}
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON ACADEMY ARCHITECT + PUBLIC COURSES
+═══════════════════════════════════════════════════════ */
+.aca-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px;margin-bottom:16px;display:grid;gap:13px}
+.aca-outline-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.aca-stats{font-family:var(--mono);font-size:11.5px;color:var(--gold3);letter-spacing:.02em}
+.aca-tree{display:grid;gap:14px}
+.aca-module{border:1px solid var(--border);border-radius:var(--r);padding:14px;background:var(--bg2);display:grid;gap:10px}
+.aca-mod-head{display:flex;align-items:center;gap:9px}
+.aca-mod-num{width:24px;height:24px;flex:0 0 24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#12100a;font-family:var(--mono);font-size:11.5px;font-weight:700}
+.aca-title-input{flex:1;min-width:0;background:transparent;border:none;border-bottom:1px dashed transparent;color:var(--text);font-family:var(--head);font-size:17px;font-weight:700;padding:3px 2px}
+.aca-title-input:focus{outline:none;border-bottom-color:var(--border2)}
+.aca-mod-sum{width:100%;background:transparent;border:none;border-bottom:1px dashed transparent;color:var(--muted);font-size:12.5px;padding:2px}
+.aca-mod-sum:focus{outline:none;border-bottom-color:var(--border2)}
+.aca-lessons{display:grid;gap:8px}
+.aca-lesson{border:1px solid var(--border);border-radius:var(--rs);background:var(--surface);overflow:hidden}
+.aca-lesson.open{border-color:var(--border2)}
+.aca-les-head{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.aca-chev{background:none;border:none;color:var(--gold);cursor:pointer;font-size:13px;width:20px;padding:0}
+.aca-les-title{flex:1;min-width:0;background:transparent;border:none;color:var(--text);font-size:13.5px;font-weight:600;padding:2px}
+.aca-les-title:focus{outline:none;border-bottom:1px solid var(--border2)}
+.aca-les-meta{font-family:var(--mono);font-size:10.5px;color:var(--dim);white-space:nowrap}
+.aca-les-body{padding:4px 14px 16px;display:grid;gap:12px;border-top:1px solid var(--border)}
+.aca-content{font-size:13.5px;line-height:1.7;color:var(--muted);white-space:pre-wrap;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rs);padding:13px 15px}
+.aca-terms{display:grid;gap:7px}
+.aca-term{display:grid;gap:2px;font-size:12.5px;line-height:1.55;padding:8px 11px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg2)}
+.aca-term b{color:var(--gold3);font-family:var(--mono);font-size:11.5px}
+.aca-term span{color:var(--muted)}
+.aca-quiz{display:grid;gap:12px}
+.aca-quiz-q{border:1px solid var(--border);border-radius:var(--rs);padding:11px 13px;background:var(--bg2)}
+.aca-quiz-prompt{font-size:13px;font-weight:600;margin-bottom:7px}
+.aca-quiz-prompt .badge{margin-left:5px}
+.aca-options{list-style:none;display:grid;gap:5px;margin-bottom:6px}
+.aca-options li{font-size:12.5px;color:var(--muted);padding:5px 10px;border:1px solid var(--border);border-radius:var(--rs)}
+.aca-options li.correct{border-color:var(--gold);color:var(--gold3);background:var(--surface2)}
+.aca-options li.correct::after{content:' ✓';color:var(--gold)}
+.aca-ans-fill{font-size:12.5px;color:var(--gold3);font-family:var(--mono)}
+.aca-quiz-exp{font-size:11.5px;color:var(--dim);margin-top:6px;font-style:italic}
+.aca-obj{min-height:64px;font-size:12.5px}
+.aca-min{max-width:110px}
+.aca-outline-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
+.aca-saved{font-size:11.5px;color:var(--gold3);font-family:var(--mono)}
+
+.cr-panel{margin-top:16px}
+.cr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.cr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;display:grid;gap:8px}
+.cr-card-top{display:flex;gap:7px;flex-wrap:wrap}
+.cr-card-title{font-family:var(--head);font-size:18px;font-weight:700}
+.cr-card-desc{font-size:12.5px;line-height:1.6;color:var(--muted);min-height:38px}
+.cr-card-meta{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.cr-card-foot{margin-top:4px}
+.cr-roster{margin-top:11px;border-top:1px solid var(--border);padding-top:11px;display:grid;gap:8px}
+.cr-roster-head{font-size:11.5px;color:var(--gold3);font-family:var(--mono)}
+.cr-roster-list{display:grid;gap:6px}
+.cr-roster-row{display:grid;grid-template-columns:minmax(80px,1fr) 1fr auto auto;gap:9px;align-items:center;font-size:12.5px}
+.cr-roster-bar{height:7px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.cr-roster-bar span{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.cr-roster-pct{font-family:var(--mono);font-size:11px;color:var(--muted);min-width:34px;text-align:right}
+
+.crs-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:10px}
+.crs-meta-txt{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.crs-progress{display:flex;align-items:center;gap:12px;margin:6px 0 20px}
+.crs-progress-track{flex:1;height:9px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.crs-progress-fill{height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));border-radius:5px;transition:width var(--ease)}
+.crs-progress-label{font-family:var(--mono);font-size:12px;color:var(--gold3);min-width:40px;text-align:right}
+.crs-body{display:grid;gap:20px}
+.crs-module{display:grid;gap:11px}
+.crs-mod-head{display:flex;align-items:center;gap:10px}
+.crs-mod-head h2{font-family:var(--head);font-size:19px;font-weight:700}
+.crs-mod-sum{font-size:12.5px;color:var(--muted)}
+.crs-lessons{display:grid;gap:10px}
+.crs-lesson{border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;background:var(--surface)}
+.crs-lesson.done{border-color:var(--border2)}
+.crs-les-head{display:flex;align-items:flex-start;gap:11px}
+.crs-check{position:relative;flex:0 0 22px;width:22px;height:22px;margin-top:1px}
+.crs-check input{position:absolute;opacity:0;width:0;height:0}
+.crs-check span{display:block;width:22px;height:22px;border:1.5px solid var(--border2);border-radius:6px;cursor:pointer}
+.crs-check input:checked + span{background:linear-gradient(135deg,var(--gold),var(--gold2));border-color:var(--gold)}
+.crs-check input:checked + span::after{content:'✓';display:block;text-align:center;line-height:19px;color:#12100a;font-weight:700;font-size:13px}
+.crs-les-title{flex:1;font-size:14.5px;font-weight:600;line-height:1.45}
+.crs-lesson.done .crs-les-title{color:var(--muted)}
+.crs-les-body{display:grid;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.crs-content{font-size:13.5px;line-height:1.75;color:var(--text);white-space:pre-wrap}
+.crs-objectives{list-style:none;display:grid;gap:5px}
+.crs-objectives li{font-size:12.5px;color:var(--muted);padding-left:18px;position:relative}
+.crs-objectives li::before{content:'→';position:absolute;left:0;color:var(--gold)}
+.crs-quiz{display:grid;gap:12px}
+.crs-name-field{max-width:340px;flex:1}
+.crs-foot{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:22px}
+.crs-cert{margin-top:18px}
+.crs-cert-card{background:var(--surface);border:1px solid var(--gold);border-radius:var(--r);padding:22px;text-align:center;display:grid;gap:7px;max-width:460px;margin:0 auto}
+.crs-cert-badge{font-size:34px}
+.crs-cert-title{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.crs-cert-name{font-family:var(--head);font-size:24px;font-weight:700;color:var(--gold3)}
+.crs-cert-course{font-size:13.5px;color:var(--muted)}
+.crs-cert-code{font-size:12px;color:var(--dim)}
+.crs-cert-code b{font-family:var(--mono);color:var(--gold3)}
+.crs-cert-actions{margin-top:8px}
+
+@media(max-width:960px){.aca-outline-bar{gap:8px}.crs-foot{align-items:stretch}}
+@media(max-width:640px){.aca-mod-head{flex-wrap:wrap}.cr-roster-row{grid-template-columns:1fr auto auto}.crs-progress{gap:8px}}

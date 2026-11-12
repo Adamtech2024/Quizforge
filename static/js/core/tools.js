@@ -47,12 +47,12 @@ window.QF_TOOLS = [
 
   /* Social, teaching, groups */
   { slug: "community", name: "Community", icon: "💬", category: "Social", phase: 4, status: "soon", desc: "Posts, replies, polls, media, badges, and moderation in one feed." },
-  { slug: "courses", name: "Public Courses", icon: "🏫", category: "Social", phase: 4, status: "soon", desc: "Publish a course of quizzes and decks; enrol learners and issue certificates." },
+  { slug: "courses", name: "Public Courses", icon: "🏫", category: "Social", phase: 4, status: "live", route: "courses", desc: "Publish a course of quizzes and decks; enrol learners and issue certificates." },
   { slug: "study-rooms", name: "Study Rooms", icon: "👥", category: "Social", phase: 4, status: "soon", desc: "Realtime chat, presence, shared files, and co-study sessions." },
   { slug: "live-quiz", name: "Live Quiz", icon: "🎯", category: "Social", phase: 4, status: "soon", desc: "A join-code quiz game with a live scoreboard, built for classes." },
   { slug: "classrooms", name: "Classrooms", icon: "🧑‍🏫", category: "Social", phase: 4, status: "soon", desc: "Classes, join codes, assignments, attendance, and report cards." },
   { slug: "parent-portal", name: "Parent Portal", icon: "👨‍👩‍👧", category: "Social", phase: 4, status: "soon", desc: "Link a student, follow progress, view grades, pause access, and message teachers." },
-  { slug: "academy-architect", name: "AuTron Academy Architect", icon: "🏛️", category: "Social", phase: 4, status: "soon", desc: "Generate a full course: syllabus, lessons, quizzes, decks, and a schedule." },
+  { slug: "academy-architect", name: "AuTron Academy Architect", icon: "🏛️", category: "Social", phase: 4, status: "live", route: "academy", desc: "Generate a full course: syllabus, lessons, quizzes, decks, and a schedule." },
 
   /* Utilities */
   { slug: "templates", name: "Template Hub", icon: "📁", category: "Utilities", phase: 3, status: "live", route: "templates", desc: "Ready-made study and business templates that open directly in Notes, Essay Feedback, Presentation Gen, or Roadmaps." },

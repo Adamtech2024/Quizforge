@@ -1,10 +1,10 @@
 # QuizForge 2 — Beta release checklist
 
 Target release: **2.0.0-beta.1**
-Scope: all **learning, research, visual, and utility** tools are live. Social and
-classroom tools (Community, Public Courses, Study Rooms, Live Quiz, Classrooms,
-Parent Portal, AuTron Academy Architect, Survey & Questions, AuTron Mailings)
-stay `soon`.
+Scope: all **learning, research, visual, utility, and teaching** tools are live
+(AuTron Academy Architect, Public Courses, Survey & Questions, AuTron Mailings,
+and the rest). Only the remaining social/classroom tools (Community, Study
+Rooms, Live Quiz, Classrooms, Parent Portal) stay `soon`.
 
 ---
 
@@ -83,8 +83,10 @@ cp var/backups/quizforge-<date>.db var/quizforge.db
 - **Ollama** is wired but untested on this machine; OpenRouter and Gemini are the
   supported AI providers today.
 - **SQLite** is the only supported database. Postgres comes later.
-- Social and classroom tools are not implemented; their workspaces show a
-  "soon" placeholder.
+- Social and classroom tools are not implemented yet; their workspaces show a
+  "soon" placeholder. Live today: AuTron Academy Architect, Public Courses,
+  Survey & Questions, and AuTron Mailings. Still `soon`: Community, Study
+  Rooms, Live Quiz, Classrooms, Parent Portal.
 
 ## Reporting
 

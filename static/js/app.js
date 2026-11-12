@@ -250,6 +250,8 @@ function nav(view,skipHash){
   else if(view==='lecture')lecLoad();
   else if(view==='mailings')mailLoad();
   else if(view==='surveys')svLoad();
+  else if(view==='academy')acaLoad();
+  else if(view==='courses')crLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -470,68 +472,6 @@ function renderExplore(){
   const list=exploreFilter==='all'?exploreAll:exploreAll.filter(q=>(q.category||'general').toLowerCase()===exploreFilter);
   if(!list.length){grid.innerHTML='<div class="empty"><div class="empty-icon">🔍</div><div style="font-family:var(--head);font-size:22px;margin-bottom:7px">No quizzes</div><p>Try a different filter or create your own!</p></div>';return}
   grid.innerHTML=list.map(q=>quizCardHTML(q)).join('');
-}
-const catEmoji={science:'🔬',history:'📜',tech:'💻',language:'🌍',maths:'📐',general:'🎯'};
-function quizCardHTML(q){
-  const em=catEmoji[(q.category||'general').toLowerCase()]||'📚';
-  return`<div class="quiz-card" onclick="openDetail('${q.id}')">
-    <div class="quiz-banner"></div>
-    <div class="quiz-body">
-      <div class="quiz-meta"><span class="badge badge-gold">${em} ${q.category||'General'}</span><span class="badge badge-${q.difficulty==='Easy'?'green':q.difficulty==='Hard'?'red':'gold'}">${q.difficulty||'Medium'}</span></div>
-      <div class="quiz-title">${esc(q.title)}</div>
-      <div class="quiz-desc">${esc((q.desc||'').slice(0,90))}${(q.desc||'').length>90?'…':''}</div>
-      <div class="quiz-foot">
-        <div class="quiz-author"><div class="avatar" style="width:19px;height:19px;font-size:9px;border-radius:5px">${(q.author||'A')[0].toUpperCase()}</div>${esc(q.author||'Anonymous')}</div>
-        <div class="quiz-stats"><span class="qstat">▶ ${(q.plays||0).toLocaleString()}</span><span class="qstat">❤ ${(q.likes||0).toLocaleString()}</span>${q.questions?`<span class="qstat">${q.questions.length}Q</span>`:''}</div>
-      </div>
-    </div>
-  </div>`;
-}
-
-/* ═══════════════════════════════════════════════════════
-   DASHBOARD
-═══════════════════════════════════════════════════════ */
-function loadDashboard(){
-  if(!currentUser){openModal('modal-login');return}
-  const u=currentUser;
-  document.getElementById('dash-av').textContent=(u.displayName||u.username)[0].toUpperCase();
-  document.getElementById('dash-name').textContent=u.displayName||u.username;
-  document.getElementById('dash-user').textContent='@'+u.username;
-  const quizzes=(DB.get('quizzes')||[]).map(normalizeQuiz).filter(q=>q.author===u.username);
-  const plays=quizzes.reduce((a,q)=>a+(q.plays||0),0);
-  const likes=quizzes.reduce((a,q)=>a+(q.likes||0),0);
-  const scores=DB.get('scores')||[];
-  const avg=scores.length?Math.round(scores.slice(-10).reduce((a,s)=>a+s,0)/Math.min(scores.length,10))+'%':'—';
-  animN('ds-cr',quizzes.length);animN('ds-pl',plays);animN('ds-li',likes);
-  document.getElementById('ds-sc').textContent=avg;
-  const ql=document.getElementById('my-q-list');
-  ql.innerHTML=quizzes.length?quizzes.map(q=>`
-    <div class="dash-row">
-      <div class="dash-row-icon">📝</div>
-      <div class="dash-row-info" onclick="openDetail('${q.id}')">
-        <div class="dash-row-name">${esc(q.title)}</div>
-        <div class="dash-row-meta">${(q.questions||[]).length}Q · ${q.public?'🌐 Public':'🔒 Draft'} · ${q.plays||0} plays</div>
-      </div>
-      <div style="display:flex;gap:6px;flex-shrink:0">
-        <button class="btn btn-ghost btn-icon btn-sm" onclick="editQuiz('${q.id}')" title="Edit">✏️</button>
-        <button class="btn btn-ghost btn-icon btn-sm" onclick="deleteQuiz('${q.id}')" title="Delete">🗑</button>
-      </div>
-    </div>`).join('')
-    :'<p style="color:var(--dim);font-size:13.5px;padding:14px 0">No quizzes yet.</p>';
-  const activity=DB.get('activity')||[];
-  const al=document.getElementById('act-list');
-  al.innerHTML=activity.length?activity.slice(-5).reverse().map(a=>`
-    <div class="act-item">
-      <div class="act-dot">${{play:'▶️',create:'✨',like:'❤️'}[a.type]||'•'}</div>
-      <div><div class="act-text">${a.text}</div><div class="act-time">${timeAgo(a.ts)}</div></div>
-    </div>`).join('')
-    :'<p style="color:var(--dim);font-size:13.5px">No activity yet.</p>';
-}
-function timeAgo(ts){
-  const d=Date.now()-ts,m=Math.floor(d/60000);
-  if(m<1)return'just now';if(m<60)return m+'m ago';
-  const h=Math.floor(m/60);if(h<24)return h+'h ago';
-  return Math.floor(h/24)+'d ago';
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -799,26 +739,6 @@ function saveQuiz(publish){
 /* ═══════════════════════════════════════════════════════
    DETAIL
 ═══════════════════════════════════════════════════════ */
-function openDetail(id){
-  const all=[...(DB.get('quizzes')||[]),...exploreAll];
-  const q=all.find(q=>q.id===id);if(!q){toast('⚠️ Not found','warn');return}
-  currentQuiz=q;
-  document.getElementById('d-title').textContent=q.title;
-  document.getElementById('d-desc').textContent=q.desc||'';
-  document.getElementById('d-cat').textContent=q.category||'General';
-  document.getElementById('d-diff').textContent=q.difficulty||'Medium';
-  document.getElementById('d-type').textContent=q.type||'Mixed';
-  document.getElementById('d-qc').textContent=(q.questions||[]).length+' questions';
-  document.getElementById('d-auth').textContent=q.author||'Anonymous';
-  document.getElementById('d-plays').textContent=(q.plays||0).toLocaleString()+' plays';
-  document.getElementById('d-likes').textContent=(q.likes||0).toLocaleString();
-  document.getElementById('d-edit-btn').style.display=(currentUser&&currentUser.username===q.author)?'flex':'none';
-  const prev=document.getElementById('d-preview');
-  const qs=(q.questions||[]).slice(0,3);
-  prev.innerHTML=qs.length?qs.map((qu,i)=>`<div class="prev-q"><span class="prev-num">Q${i+1}</span><span>${esc(qu.q)}</span></div>`).join('')
-    :'<p style="color:var(--muted);font-size:13.5px">No preview.</p>';
-  nav('detail');
-}
 function editCurrent(){if(currentQuiz)editQuiz(currentQuiz.id)}
 function remixQuiz(){
   if(!currentUser){openModal('modal-login');return}
@@ -13163,6 +13083,800 @@ async function svfSubmit(){
 }
 
 /* ═══════════════════════════════════════════════════════
+   AUTRON ACADEMY ARCHITECT
+═══════════════════════════════════════════════════════ */
+let acaState = {
+  courseId:null, slug:null, status:'draft',
+  title:'', description:'', level:'beginner', category:'', tags:[],
+  modules:[], certificateEnabled:true, expanded:{}, provider:null
+};
+let acaSeq = 0;
+
+function acaStatus(message, isError){
+  const el = document.getElementById('aca-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+function acaMarkSaved(message){
+  const el = document.getElementById('aca-saved');
+  if(el){ el.textContent = message || ''; }
+}
+
+function acaStats(){
+  let lessons = 0, minutes = 0, questions = 0;
+  acaState.modules.forEach(m => {
+    (m.lessons || []).forEach(l => {
+      lessons++;
+      minutes += parseInt(l.minutes, 10) || 0;
+      questions += (l.quiz || []).length;
+    });
+  });
+  return { modules: acaState.modules.length, lessons, minutes, questions, hours: minutes ? Math.round(minutes / 60 * 10) / 10 : 0 };
+}
+
+function acaUpdateStats(){
+  const el = document.getElementById('aca-stats');
+  if(!el) return;
+  const s = acaStats();
+  el.textContent = s.modules + ' modules · ' + s.lessons + ' lessons · ' + s.questions + ' quiz questions · ' + (s.hours || 0) + 'h';
+}
+
+function acaLoad(){
+  acaStatus(currentUser
+    ? 'Describe a course to generate one, or open a saved course from Public Courses → My courses to edit it.'
+    : 'Generate a course for free — sign in to save and publish it.');
+  if(acaState.modules.length) acaRender();
+}
+
+function acaReset(){
+  acaSeq = 0;
+  acaState = { courseId:null, slug:null, status:'draft', title:'', description:'', level:'beginner', category:'', tags:[], modules:[], certificateEnabled:true, expanded:{}, provider:null };
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('aca-brief', '');
+  set('aca-title', ''); set('aca-desc', ''); set('aca-category', '');
+  const out = document.getElementById('aca-outline');
+  if(out) out.style.display = 'none';
+  acaMarkSaved('');
+  acaStatus('Cleared.');
+}
+
+function acaSetField(key, value){
+  acaState[key] = value;
+  if(key === 'title' || key === 'description') acaMarkSaved('');
+}
+
+function acaFillHeader(){
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('aca-title', acaState.title);
+  set('aca-desc', acaState.description);
+  const cert = document.getElementById('aca-cert');
+  if(cert) cert.checked = !!acaState.certificateEnabled;
+  const lvl = document.getElementById('aca-level');
+  if(lvl) lvl.value = acaState.level;
+}
+
+function acaRender(){
+  const out = document.getElementById('aca-outline');
+  const tree = document.getElementById('aca-tree');
+  if(!tree) return;
+  if(out) out.style.display = 'block';
+  acaUpdateStats();
+  if(!acaState.modules.length){
+    tree.innerHTML = '<div class="mail-empty">No modules yet — add one to start building.</div>';
+    return;
+  }
+  tree.innerHTML = acaState.modules.map((m, mi) => acaModuleHTML(m, mi)).join('');
+}
+
+function acaModuleHTML(m, mi){
+  const lessons = (m.lessons || []).map(l => acaLessonHTML(m, l)).join('');
+  const count = (m.lessons || []).length;
+  return '<div class="aca-module">' +
+    '<div class="aca-mod-head">' +
+      '<span class="aca-mod-num">' + (mi + 1) + '</span>' +
+      '<input class="aca-title-input" value="' + esc(m.title || '') + '" oninput="acaEditModule(\'' + esc(m.id) + '\',\'title\',this.value)" placeholder="Module title"/>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaAddLesson(\'' + esc(m.id) + '\')">+ Lesson</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveModule(\'' + esc(m.id) + '\')" title="Remove module">🗑</button>' +
+    '</div>' +
+    '<input class="aca-mod-sum" value="' + esc(m.summary || '') + '" oninput="acaEditModule(\'' + esc(m.id) + '\',\'summary\',this.value)" placeholder="One-line module summary"/>' +
+    '<div class="aca-lessons">' + (count ? lessons : '<div class="mail-empty">No lessons in this module yet.</div>') + '</div>' +
+  '</div>';
+}
+
+function acaLessonHTML(m, l){
+  const open = !!acaState.expanded[l.id];
+  const quizCount = (l.quiz || []).length;
+  const body = open ? acaLessonBodyHTML(m, l) : '';
+  return '<div class="aca-lesson' + (open ? ' open' : '') + '">' +
+    '<div class="aca-les-head">' +
+      '<button class="aca-chev" onclick="acaToggleLesson(\'' + esc(l.id) + '\')" aria-label="Toggle lesson">' + (open ? '▾' : '▸') + '</button>' +
+      '<input class="aca-les-title" value="' + esc(l.title || '') + '" oninput="acaEditLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',\'title\',this.value)" placeholder="Lesson title"/>' +
+      '<span class="aca-les-meta">' + (parseInt(l.minutes, 10) || 20) + ' min · ' + quizCount + ' Q' + (l.content ? ' · ✓' : '') + '</span>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\')" title="Remove lesson">🗑</button>' +
+    '</div>' + body +
+  '</div>';
+}
+
+function acaLessonBodyHTML(m, l){
+  const terms = (l.keyTerms || []).map(t => '<div class="aca-term"><b>' + esc(t.term) + '</b><span>' + esc(t.definition) + '</span></div>').join('');
+  const practice = (l.practice || []).map(p => '<li>' + esc(p) + '</li>').join('');
+  const content = l.content
+    ? '<div class="aca-content">' + esc(l.content) + '</div>'
+    : '<div class="mail-empty">This lesson has no written content yet. Use “✨ Write lesson” to generate it.</div>';
+  const write = '<button class="btn btn-secondary btn-sm" onclick="acaWriteLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\')">✨ ' + (l.content ? 'Rewrite lesson' : 'Write lesson') + '</button>';
+  return '<div class="aca-les-body">' +
+    '<label class="conv-field"><span>Objectives (one per line)</span>' +
+      '<textarea class="textarea aca-obj" oninput="acaEditObjectives(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',this.value)">' + esc((l.objectives || []).join('\n')) + '</textarea></label>' +
+    '<label class="conv-field"><span>Minutes</span><input class="input aca-min" type="number" min="1" max="600" value="' + (parseInt(l.minutes, 10) || 20) + '" oninput="acaEditLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',\'minutes\',this.value)"/></label>' +
+    content +
+    (terms ? '<div class="sum-block-title">Key terms</div><div class="aca-terms">' + terms + '</div>' : '') +
+    (practice ? '<div class="sum-block-title">Practice</div><ul class="sum-points">' + practice + '</ul>' : '') +
+    ((l.quiz || []).length ? '<div class="sum-block-title">Quiz</div>' + acaQuizHTML(l.quiz) : '') +
+    '<div class="mail-row">' + write + '</div>' +
+  '</div>';
+}
+
+function acaQuizHTML(quiz){
+  return '<div class="aca-quiz">' + quiz.map((q, qi) => {
+    let opts = '';
+    if(q.type === 'fill'){
+      opts = '<div class="aca-ans-fill">Answer: <b>' + esc(q.correct) + '</b></div>';
+    }else{
+      const correct = String(q.correct).split(',').map(x => parseInt(x, 10));
+      opts = '<ul class="aca-options">' + (q.options || []).map((o, oi) =>
+        '<li' + (correct.indexOf(oi) >= 0 ? ' class="correct"' : '') + '>' + esc(o) + '</li>').join('') + '</ul>';
+    }
+    return '<div class="aca-quiz-q"><div class="aca-quiz-prompt">' + (qi + 1) + '. ' + esc(q.q) + ' <span class="badge">' + esc(q.type) + '</span></div>' + opts +
+      (q.explanation ? '<div class="aca-quiz-exp">' + esc(q.explanation) + '</div>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
+function acaFindLesson(mid, lid){
+  const m = acaState.modules.find(x => x.id === mid);
+  if(!m) return {};
+  const l = (m.lessons || []).find(x => x.id === lid);
+  return { m, l };
+}
+
+function acaSyncSeq(){
+  let max = 0;
+  const bump = id => String(id || '').replace(/\d+/g, n => { const v = parseInt(n, 10) || 0; if(v > max) max = v; return ''; });
+  acaState.modules.forEach(m => {
+    bump(m.id);
+    (m.lessons || []).forEach(l => bump(l.id));
+  });
+  acaSeq = Math.max(acaSeq, max);
+}
+
+function acaUniqueId(prefix){
+  const taken = {};
+  acaState.modules.forEach(m => {
+    taken[m.id] = 1;
+    (m.lessons || []).forEach(l => { taken[l.id] = 1; });
+  });
+  let id;
+  do { acaSeq++; id = prefix + acaSeq; } while(taken[id]);
+  return id;
+}
+
+function acaToggleLesson(lid){
+  acaState.expanded[lid] = !acaState.expanded[lid];
+  acaRender();
+}
+
+function acaEditModule(mid, field, value){
+  const m = acaState.modules.find(x => x.id === mid);
+  if(m) m[field] = value;
+}
+
+function acaEditLesson(mid, lid, field, value){
+  const found = acaFindLesson(mid, lid);
+  if(!found.l) return;
+  found.l[field] = field === 'minutes' ? (parseInt(value, 10) || 20) : value;
+  acaUpdateStats();
+}
+
+function acaEditObjectives(mid, lid, value){
+  const found = acaFindLesson(mid, lid);
+  if(!found.l) return;
+  found.l.objectives = String(value || '').split('\n').map(s => s.trim()).filter(Boolean);
+}
+
+function acaAddModule(){
+  acaState.modules.push({ id:acaUniqueId('m'), title:'New module', summary:'', lessons:[] });
+  acaRender();
+}
+
+function acaAddLesson(mid){
+  const m = acaState.modules.find(x => x.id === mid);
+  if(!m) return;
+  m.lessons = m.lessons || [];
+  m.lessons.push({ id:acaUniqueId('l'), title:'New lesson', summary:'', objectives:[], content:'', keyTerms:[], quiz:[], practice:[], minutes:20 });
+  acaRender();
+}
+
+function acaRemoveModule(mid){
+  acaState.modules = acaState.modules.filter(m => m.id !== mid);
+  acaRender();
+}
+
+function acaRemoveLesson(mid, lid){
+  const m = acaState.modules.find(x => x.id === mid);
+  if(m){ m.lessons = (m.lessons || []).filter(l => l.id !== lid); }
+  acaRender();
+}
+
+async function acaGenerate(){
+  const brief = ((document.getElementById('aca-brief') || {}).value || '').trim();
+  if(brief.length < 3){ acaStatus('Describe what the course should cover first.', true); return; }
+  const level = otSelectValue('aca-level', 'beginner');
+  const modules = parseInt((document.getElementById('aca-modules') || {}).value, 10) || 4;
+  const lessons = parseInt((document.getElementById('aca-lessons') || {}).value, 10) || 3;
+  const category = ((document.getElementById('aca-category') || {}).value || '').trim();
+  const btn = document.getElementById('aca-generate');
+  if(btn){ btn.disabled = true; btn.textContent = '✨ Designing...'; }
+  acaStatus('Generating an outline...');
+  try{
+    const data = await postJSON('/api/tools/academy/generate', { brief, level, modules, lessonsPerModule: lessons, category });
+    acaState.courseId = null; acaState.slug = null; acaState.status = 'draft';
+    acaState.title = data.title || '';
+    acaState.description = data.description || '';
+    acaState.level = data.level || level;
+    acaState.category = data.category || category;
+    acaState.tags = data.tags || [];
+    acaState.modules = data.modules || [];
+    acaState.expanded = {};
+    acaState.provider = data.provider || null;
+    acaSeq = 0; acaSyncSeq();
+    acaFillHeader();
+    acaRender();
+    acaMarkSaved('');
+    const via = data.provider && data.provider !== 'local' ? ('AI · ' + data.provider) : 'local outline';
+    const s = acaStats();
+    acaStatus('Outline ready (' + via + ') · ' + s.modules + ' modules, ' + s.lessons + ' lessons. Now write the lessons.');
+  }catch(err){
+    acaStatus(err.message || 'Generation failed.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '✨ Generate outline'; }
+  }
+}
+
+async function acaWriteLesson(mid, lid){
+  const found = acaFindLesson(mid, lid);
+  if(!found.l){ return; }
+  const lesson = found.l;
+  const btn = document.getElementById('aca-btn-' + lid);
+  acaStatus('Writing lesson...');
+  try{
+    const data = await postJSON('/api/tools/academy/lesson', {
+      title: lesson.title || '',
+      courseTitle: acaState.title || '',
+      level: acaState.level || 'beginner',
+      objectives: lesson.objectives || []
+    });
+    lesson.content = data.content || '';
+    lesson.keyTerms = data.keyTerms || [];
+    lesson.quiz = data.quiz || [];
+    lesson.practice = data.practice || [];
+    if(data.title) lesson.title = data.title;
+    acaState.expanded[lid] = true;
+    acaRender();
+    const via = data.provider && data.provider !== 'local' ? ('AI · ' + data.provider) : 'local draft';
+    acaStatus('Lesson written (' + via + ').');
+  }catch(err){
+    acaStatus(err.message || 'Could not write the lesson.', true);
+  }
+}
+
+async function acaSaveCourse(publish){
+  if(!currentUser){ openModal('modal-login'); return; }
+  const title = (acaState.title || '').trim();
+  if(!title){ acaStatus('Give the course a title first.', true); return; }
+  if(!acaState.modules.some(m => (m.lessons || []).length)){ acaStatus('Add at least one lesson before saving.', true); return; }
+  const btn = document.getElementById(publish ? 'aca-publish' : 'aca-save');
+  const label = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = '💾 Saving...'; }
+  acaStatus('Saving course...');
+  try{
+    const payload = {
+      title, description: acaState.description || '', level: acaState.level || 'beginner',
+      category: acaState.category || '', tags: acaState.tags || [],
+      modules: acaState.modules, certificateEnabled: !!acaState.certificateEnabled
+    };
+    const data = acaState.courseId
+      ? await apiJSON('/api/courses/' + encodeURIComponent(acaState.courseId), 'PATCH', payload)
+      : await postJSON('/api/courses', payload);
+    acaState.courseId = data.id;
+    acaState.slug = data.slug;
+    acaState.status = data.status || 'draft';
+    let message = 'Saved as ' + acaState.status + '.';
+    if(publish){
+      const pub = await postJSON('/api/courses/' + encodeURIComponent(data.id) + '/publish', {});
+      acaState.status = pub.status || 'published';
+      acaState.slug = pub.slug || acaState.slug;
+      message = 'Published — share link ready.';
+      crState.mine = [];
+      toast('Course published');
+    }else{
+      toast('Course saved');
+    }
+    acaMarkSaved(message + (acaState.slug ? (' · /c/' + acaState.slug) : ''));
+    acaStatus(message);
+  }catch(err){
+    acaStatus(err.message || 'Save failed.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+function acaPublish(){ return acaSaveCourse(true); }
+
+function acaLoadCourse(data){
+  acaState.courseId = data.id || null;
+  acaState.slug = data.slug || null;
+  acaState.status = data.status || 'draft';
+  acaState.title = data.title || '';
+  acaState.description = data.description || '';
+  acaState.level = data.level || 'beginner';
+  acaState.category = data.category || '';
+  acaState.tags = data.tags || [];
+  acaState.modules = data.modules || [];
+  acaState.certificateEnabled = data.certificateEnabled !== false;
+  acaState.expanded = {};
+  acaState.provider = null;
+  acaSeq = 0; acaSyncSeq();
+  acaFillHeader();
+  acaRender();
+  acaMarkSaved('Editing “' + acaState.title + '” (' + acaState.status + ').');
+}
+
+/* ═══════════════════════════════════════════════════════
+   PUBLIC COURSES (CATALOG + MINE)
+═══════════════════════════════════════════════════════ */
+let crState = { tab:'catalog', catalog:[], mine:[], roster:{} };
+
+function crTab(tab){
+  crState.tab = tab;
+  const cat = document.getElementById('cr-catalog');
+  const mine = document.getElementById('cr-mine');
+  if(cat) cat.style.display = tab === 'catalog' ? 'block' : 'none';
+  if(mine) mine.style.display = tab === 'mine' ? 'block' : 'none';
+  const t1 = document.getElementById('cr-tab-catalog');
+  const t2 = document.getElementById('cr-tab-mine');
+  if(t1) t1.classList.toggle('active', tab === 'catalog');
+  if(t2) t2.classList.toggle('active', tab === 'mine');
+  if(tab === 'mine' && !currentUser){
+    const list = document.getElementById('cr-mine-list');
+    if(list) list.innerHTML = '<div class="mail-empty">Sign in to build and manage your own courses.</div>';
+  }
+}
+
+function crLoad(){
+  crTab(crState.tab);
+  crLoadCatalog();
+  if(currentUser) crLoadMine();
+  else crState.mine = [];
+}
+
+function crOpen(slug){
+  history.pushState(null, '', '/c/' + encodeURIComponent(slug));
+  nav('course', true);
+  crsLoad(slug);
+}
+
+async function crLoadCatalog(){
+  const grid = document.getElementById('cr-catalog-grid');
+  if(!grid) return;
+  grid.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const res = await fetch('/api/courses/public');
+    if(!res.ok) throw new Error('Could not load the catalog');
+    const data = await res.json();
+    crState.catalog = data.courses || [];
+    grid.innerHTML = crState.catalog.length
+      ? crState.catalog.map(crCardHTML).join('')
+      : '<div class="mail-empty">No published courses yet. Build one with the Academy Architect.</div>';
+  }catch(err){
+    grid.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the catalog') + '</div>';
+  }
+}
+
+function crLevelBadge(level){
+  const map = { beginner:'badge-green', intermediate:'badge-gold', advanced:'badge-red' };
+  return '<span class="badge ' + (map[level] || 'badge-gold') + '">' + esc(level || 'beginner') + '</span>';
+}
+
+function crCardHTML(c){
+  const s = c.stats || {};
+  return '<div class="cr-card">' +
+    '<div class="cr-card-top">' + crLevelBadge(c.level) + (c.category ? '<span class="badge">' + esc(c.category) + '</span>' : '') + '</div>' +
+    '<div class="cr-card-title">' + esc(c.title) + '</div>' +
+    '<div class="cr-card-desc">' + esc((c.description || '').slice(0, 140)) + '</div>' +
+    '<div class="cr-card-meta">' + (s.lessons || 0) + ' lessons · ' + (s.hours || 0) + 'h · ' + (s.questions || 0) + ' quiz Q · ' + (c.enrollCount || 0) + ' enrolled</div>' +
+    '<div class="cr-card-foot"><button class="btn btn-primary btn-sm" onclick="crOpen(\'' + esc(c.slug) + '\')">Open course →</button></div>' +
+  '</div>';
+}
+
+async function crLoadMine(){
+  const list = document.getElementById('cr-mine-list');
+  if(!list) return;
+  if(!currentUser){ list.innerHTML = '<div class="mail-empty">Sign in to manage your courses.</div>'; return; }
+  list.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const res = await fetch('/api/courses', { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not load your courses');
+    const data = await res.json();
+    crState.mine = data.courses || [];
+    list.innerHTML = crState.mine.length
+      ? crState.mine.map(crItemHTML).join('')
+      : '<div class="mail-empty">No courses yet — build one in the Academy Architect.</div>';
+  }catch(err){
+    list.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load your courses') + '</div>';
+  }
+}
+
+function crItemHTML(c){
+  const s = c.stats || {};
+  const status = c.status || 'draft';
+  const badge = status === 'published' ? 'badge-gold' : '';
+  let actions = '';
+  if(status === 'published'){
+    actions += '<button class="btn btn-ghost btn-sm" onclick="crOpen(\'' + esc(c.slug) + '\')">Open</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="crCopyLink(\'' + esc(c.slug) + '\')">🔗 Link</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="crUnpublish(\'' + esc(c.id) + '\')">Unpublish</button>';
+  }else{
+    actions += '<button class="btn btn-primary btn-sm" onclick="crPublish(\'' + esc(c.id) + '\')">Publish</button>';
+  }
+  actions += '<button class="btn btn-ghost btn-sm" onclick="crEdit(\'' + esc(c.id) + '\')">✏️ Edit</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="crRoster(\'' + esc(c.id) + '\')">👥 Roster</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="crDelete(\'' + esc(c.id) + '\')">🗑</button>';
+  return '<div class="mail-item">' +
+    '<div class="mail-item-top"><span class="mail-item-sub">' + esc(c.title) + '</span><span class="badge ' + badge + '">' + esc(status) + '</span></div>' +
+    '<div class="mail-item-meta">' + (s.modules || 0) + ' modules · ' + (s.lessons || 0) + ' lessons · ' + (c.enrollCount || 0) + ' enrolled</div>' +
+    '<div class="mail-item-actions">' + actions + '</div>' +
+    '<div class="cr-roster" id="cr-roster-' + esc(c.id) + '" style="display:none"></div>' +
+  '</div>';
+}
+
+function crCopyLink(slug){
+  const url = window.location.origin + '/c/' + slug;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(() => toast('Course link copied')).catch(() => toast(url, 'info'));
+  }else{ toast(url, 'info'); }
+}
+
+async function crPublish(id){
+  try{
+    const data = await postJSON('/api/courses/' + encodeURIComponent(id) + '/publish', {});
+    toast('Published — share link ready');
+    if(data.learnUrl) toast(window.location.origin + data.learnUrl, 'info');
+    if(acaState.courseId === id) acaState.status = 'published';
+    await crLoadMine();
+    await crLoadCatalog();
+  }catch(err){ toast(err.message || 'Publish failed', 'error'); }
+}
+
+async function crUnpublish(id){
+  try{
+    await postJSON('/api/courses/' + encodeURIComponent(id) + '/unpublish', {});
+    if(acaState.courseId === id) acaState.status = 'draft';
+    toast('Moved back to draft');
+    await crLoadMine();
+    await crLoadCatalog();
+  }catch(err){ toast(err.message || 'Could not unpublish', 'error'); }
+}
+
+function crDelete(id){
+  confirm2('Delete course?', 'This removes the course, its lessons and every enrolment.', async () => {
+    try{
+      await apiJSON('/api/courses/' + encodeURIComponent(id), 'DELETE');
+      if(acaState.courseId === id) acaReset();
+      toast('Deleted');
+      await crLoadMine();
+      await crLoadCatalog();
+    }catch(err){ toast(err.message || 'Delete failed', 'error'); }
+  });
+}
+
+async function crRoster(id){
+  const box = document.getElementById('cr-roster-' + id);
+  if(!box) return;
+  if(box.style.display === 'block'){ box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<div class="mail-empty">Loading roster...</div>';
+  try{
+    const res = await fetch('/api/courses/' + encodeURIComponent(id) + '/roster', { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not load the roster');
+    const data = await res.json();
+    if(!data.total){ box.innerHTML = '<div class="mail-empty">No learners enrolled yet.</div>'; return; }
+    box.innerHTML = '<div class="cr-roster-head">' + data.completed + ' of ' + data.total + ' learners finished</div>' +
+      '<div class="cr-roster-list">' + data.learners.map(l =>
+        '<div class="cr-roster-row"><span>' + esc(l.learnerName || 'Anonymous') + '</span>' +
+        '<span class="cr-roster-bar"><span style="width:' + (l.percent || 0) + '%"></span></span>' +
+        '<span class="cr-roster-pct">' + (l.percent || 0) + '%</span>' +
+        (l.certificateCode ? '<span class="badge badge-gold">🎓</span>' : '') + '</div>').join('') + '</div>';
+  }catch(err){
+    box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the roster') + '</div>';
+  }
+}
+
+async function crEdit(id){
+  try{
+    const res = await fetch('/api/courses/' + encodeURIComponent(id), { headers: authHeaders() });
+    if(!res.ok) throw new Error('Could not open the course');
+    const data = await res.json();
+    acaLoadCourse(data);
+    nav('academy');
+    toast('Editing “' + (data.title || '') + '”');
+  }catch(err){ toast(err.message || 'Could not open the course', 'error'); }
+}
+
+function crNewCourse(){
+  acaReset();
+  nav('academy');
+}
+
+/* ═══════════════════════════════════════════════════════
+   COURSE (LEARNER VIEW)
+═══════════════════════════════════════════════════════ */
+let crsState = { slug:null, course:null, token:null, done:[], percent:0, name:'', code:null };
+
+function crsStatus(message, isError){
+  const el = document.getElementById('crs-status');
+  if(el){ el.textContent = message || ''; el.classList.toggle('error', !!isError); }
+}
+function crsStoreKey(slug){ return 'qf3_course_' + slug; }
+
+async function crsLoad(slug){
+  crsState.slug = slug;
+  crsState.course = null;
+  crsState.token = null;
+  crsState.done = [];
+  crsState.percent = 0;
+  crsState.code = null;
+  const saved = readJSON(crsStoreKey(slug), {}) || {};
+  crsState.token = saved.token || null;
+  crsState.name = saved.name || (currentUser ? (currentUser.displayName || currentUser.username) : '');
+  crsState.code = saved.code || null;
+  const body = document.getElementById('crs-body');
+  const cert = document.getElementById('crs-cert');
+  const bar = document.getElementById('crs-bar');
+  if(cert) cert.style.display = 'none';
+  if(bar) bar.style.width = '0%';
+  const nameEl = document.getElementById('crs-name');
+  if(nameEl) nameEl.value = crsState.name;
+  crsStatus('');
+  if(body) body.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const res = await fetch('/api/courses/public/' + encodeURIComponent(slug));
+    if(res.status === 404){
+      if(body) body.innerHTML = '<div class="mail-empty">This course is not available. Check the link, or ask the owner to publish it.</div>';
+      crsHeader(null);
+      return;
+    }
+    if(!res.ok) throw new Error('Could not load the course');
+    const data = await res.json();
+    crsState.course = data;
+    crsHeader(data);
+    if(crsState.token){
+      try{
+        const pr = await fetch('/api/courses/public/' + encodeURIComponent(slug) + '/progress/' + encodeURIComponent(crsState.token));
+        if(pr.ok){
+          const saved2 = await pr.json();
+          crsState.done = saved2.done || [];
+          crsState.percent = saved2.percent || 0;
+          if(saved2.certificateCode){ crsState.code = saved2.certificateCode; }
+        }
+      }catch(err){ /* start fresh */ }
+    }
+    crsRender();
+    if(crsState.code) crsShowCert(crsState.code);
+  }catch(err){
+    if(body) body.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load the course') + '</div>';
+  }
+}
+
+function crsHeader(course){
+  const title = document.getElementById('crs-title');
+  const desc = document.getElementById('crs-desc');
+  const meta = document.getElementById('crs-meta');
+  if(!course){
+    if(title) title.textContent = 'Course';
+    if(desc) desc.textContent = '';
+    if(meta) meta.innerHTML = '';
+    return;
+  }
+  if(title) title.textContent = course.title || 'Course';
+  if(desc) desc.textContent = course.description || '';
+  const s = course.stats || {};
+  if(meta) meta.innerHTML = crLevelBadge(course.level) +
+    (course.category ? '<span class="badge">' + esc(course.category) + '</span>' : '') +
+    '<span class="crs-meta-txt">' + (s.modules || 0) + ' modules · ' + (s.lessons || 0) + ' lessons · ' + (s.hours || 0) + 'h</span>';
+}
+
+function crsPercent(done){
+  const ids = crsLessonIds();
+  if(!ids.length) return 0;
+  const set = done || [];
+  return Math.round(ids.filter(id => set.indexOf(id) >= 0).length / ids.length * 100);
+}
+
+function crsLessonIds(){
+  const out = [];
+  ((crsState.course && crsState.course.modules) || []).forEach(m => (m.lessons || []).forEach(l => out.push(l.id)));
+  return out;
+}
+
+function crsRender(){
+  const body = document.getElementById('crs-body');
+  if(!body || !crsState.course) return;
+  const modules = crsState.course.modules || [];
+  if(!modules.length){ body.innerHTML = '<div class="mail-empty">This course has no lessons yet.</div>'; return; }
+  body.innerHTML = modules.map((m, mi) => {
+    const lessons = (m.lessons || []).map(l => crsLessonHTML(m, l)).join('');
+    return '<div class="crs-module">' +
+      '<div class="crs-mod-head"><span class="aca-mod-num">' + (mi + 1) + '</span><h2>' + esc(m.title) + '</h2></div>' +
+      (m.summary ? '<div class="crs-mod-sum">' + esc(m.summary) + '</div>' : '') +
+      '<div class="crs-lessons">' + lessons + '</div>' +
+    '</div>';
+  }).join('');
+  crsSync();
+}
+
+function crsLessonHTML(m, l){
+  const done = crsState.done.indexOf(l.id) >= 0;
+  const terms = (l.keyTerms || []).map(t => '<div class="aca-term"><b>' + esc(t.term) + '</b><span>' + esc(t.definition) + '</span></div>').join('');
+  const practice = (l.practice || []).map(p => '<li>' + esc(p) + '</li>').join('');
+  const quiz = (l.quiz || []).length ? '<div class="sum-block-title">Check yourself</div>' + crsQuizHTML(l, m, l) : '';
+  const content = l.content
+    ? '<div class="crs-content">' + esc(l.content) + '</div>'
+    : '<div class="mail-empty">This lesson has no written content yet.</div>';
+  const obj = (l.objectives || []).length
+    ? '<ul class="crs-objectives">' + l.objectives.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul>'
+    : '';
+  return '<div class="crs-lesson' + (done ? ' done' : '') + '">' +
+    '<div class="crs-les-head">' +
+      '<label class="crs-check"><input type="checkbox"' + (done ? ' checked' : '') + ' onchange="crsToggle(\'' + esc(l.id) + '\',this.checked)"/><span></span></label>' +
+      '<div class="crs-les-title">' + esc(l.title) + '</div>' +
+      '<span class="aca-les-meta">' + (parseInt(l.minutes, 10) || 20) + ' min</span>' +
+    '</div>' +
+    '<div class="crs-les-body">' + obj + content +
+      (terms ? '<div class="sum-block-title">Key terms</div><div class="aca-terms">' + terms + '</div>' : '') +
+      (practice ? '<div class="sum-block-title">Practice</div><ul class="sum-points">' + practice + '</ul>' : '') +
+      quiz +
+    '</div>' +
+  '</div>';
+}
+
+function crsQuizHTML(l, m, lesson){
+  return '<div class="crs-quiz">' + (lesson.quiz || []).map((q, qi) => {
+    const qid = 'crs-ans-' + l.id + '-' + qi;
+    let opts;
+    if(q.type === 'fill'){
+      opts = '<div class="aca-ans-fill" id="' + esc(qid) + '" style="display:none">Answer: <b>' + esc(q.correct) + '</b></div>';
+    }else{
+      const correct = String(q.correct).split(',').map(x => parseInt(x, 10));
+      opts = '<ul class="aca-options" id="' + esc(qid) + '">' + (q.options || []).map((o, oi) =>
+        '<li' + (correct.indexOf(oi) >= 0 ? ' data-correct="1"' : '') + '>' + esc(o) + '</li>').join('') + '</ul>';
+    }
+    return '<div class="aca-quiz-q"><div class="aca-quiz-prompt">' + (qi + 1) + '. ' + esc(q.q) + '</div>' + opts +
+      '<button class="btn btn-ghost btn-sm" onclick="crsReveal(\'' + esc(qid) + '\')">👁 Reveal</button>' +
+      (q.explanation ? '<div class="aca-quiz-exp" id="' + esc(qid) + '-exp" style="display:none">' + esc(q.explanation) + '</div>' : '') +
+    '</div>';
+  }).join('') + '</div>';
+}
+
+function crsReveal(qid){
+  const box = document.getElementById(qid);
+  if(box){
+    box.style.display = 'block';
+    const opts = box.querySelectorAll('li[data-correct="1"]');
+    for(let i = 0; i < opts.length; i++) opts[i].classList.add('correct');
+  }
+  const exp = document.getElementById(qid + '-exp');
+  if(exp) exp.style.display = 'block';
+}
+
+function crsSync(){
+  const ids = crsLessonIds();
+  const percent = crsPercent(crsState.done);
+  crsState.percent = percent;
+  const bar = document.getElementById('crs-bar');
+  const label = document.getElementById('crs-percent');
+  if(bar) bar.style.width = percent + '%';
+  if(label) label.textContent = percent + '%';
+  const certBtn = document.getElementById('crs-cert-btn');
+  const enabled = crsState.course && crsState.course.certificateEnabled !== false;
+  if(certBtn) certBtn.style.display = (percent >= 100 && enabled) ? 'inline-flex' : 'none';
+  const wrap = document.querySelectorAll('.crs-lesson');
+  for(let i = 0; i < wrap.length; i++){
+    const input = wrap[i].querySelector('input[type="checkbox"]');
+    const id = ids[i];
+    const done = id && crsState.done.indexOf(id) >= 0;
+    if(input) input.checked = !!done;
+    wrap[i].classList.toggle('done', !!done);
+  }
+}
+
+function crsPersist(){
+  storeJSON(crsStoreKey(crsState.slug), { token: crsState.token, name: crsState.name, code: crsState.code });
+}
+
+async function crsEnsureToken(){
+  if(crsState.token) return crsState.token;
+  const data = await postJSON('/api/courses/public/' + encodeURIComponent(crsState.slug) + '/enroll', { name: crsState.name || '' });
+  crsState.token = data.token;
+  crsState.done = data.done || [];
+  crsPersist();
+  return crsState.token;
+}
+
+async function crsToggle(lessonId, checked){
+  crsStatus('Saving progress...');
+  try{
+    await crsEnsureToken();
+    const data = await postJSON('/api/courses/public/' + encodeURIComponent(crsState.slug) + '/progress', {
+      token: crsState.token, lessonId, done: !!checked
+    });
+    crsState.done = data.done || [];
+    crsSync();
+    crsStatus(data.percent >= 100 ? '🎉 Course complete!' : 'Progress saved.');
+  }catch(err){
+    crsStatus(err.message || 'Could not save progress.', true);
+    crsSync();
+  }
+}
+
+function crsSaveName(){
+  const el = document.getElementById('crs-name');
+  if(el) crsState.name = (el.value || '').trim();
+  crsPersist();
+  crsStatus('Name saved.');
+}
+
+async function crsRequestCert(){
+  const el = document.getElementById('crs-name');
+  if(el) crsState.name = (el.value || '').trim();
+  crsStatus('Issuing certificate...');
+  try{
+    await crsEnsureToken();
+    const data = await postJSON('/api/courses/public/' + encodeURIComponent(crsState.slug) + '/certificate', {
+      token: crsState.token, name: crsState.name
+    });
+    crsState.code = data.certificateCode;
+    crsPersist();
+    crsShowCert(data.certificateCode);
+    crsStatus('Certificate ready.');
+    const certBtn = document.getElementById('crs-cert-btn');
+    if(certBtn) certBtn.style.display = 'none';
+  }catch(err){
+    crsStatus(err.message || 'Could not issue a certificate.', true);
+  }
+}
+
+function crsShowCert(code){
+  const box = document.getElementById('crs-cert');
+  if(!box) return;
+  const title = (crsState.course && crsState.course.title) || 'Course';
+  const url = window.location.origin + '/api/courses/certificate/' + encodeURIComponent(code);
+  box.style.display = 'block';
+  box.innerHTML = '<div class="crs-cert-card">' +
+    '<div class="crs-cert-badge">🎓</div>' +
+    '<div class="crs-cert-title">Certificate of completion</div>' +
+    '<div class="crs-cert-name">' + esc(crsState.name || 'Learner') + '</div>' +
+    '<div class="crs-cert-course">' + esc(title) + '</div>' +
+    '<div class="crs-cert-code">Code <b>' + esc(code) + '</b></div>' +
+    '<div class="crs-cert-actions"><button class="btn btn-secondary btn-sm" onclick="crsCopyCert(\'' + esc(code) + '\')">🔗 Copy verify link</button></div>' +
+  '</div>';
+}
+
+function crsCopyCert(code){
+  const url = window.location.origin + '/api/courses/certificate/' + encodeURIComponent(code);
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(() => toast('Verify link copied')).catch(() => toast(url, 'info'));
+  }else{ toast(url, 'info'); }
+}
+
+/* ═══════════════════════════════════════════════════════
    BOOT
 ═══════════════════════════════════════════════════════ */
 (function(){
@@ -13189,6 +13903,7 @@ async function svfSubmit(){
   else if(pth==='/tools'){ nav('tools', true); }
   else if(pth.startsWith('/tools/')){ openTool(decodeURIComponent(pth.slice(7)), true); }
   else if(pth.startsWith('/s/')){ nav('survey-fill', true); svfLoad(decodeURIComponent(pth.slice(3))); }
+  else if(pth.startsWith('/c/')){ nav('course', true); crsLoad(decodeURIComponent(pth.slice(3))); }
   else {
     var viewName = pth.slice(1);
     if(document.getElementById('view-'+viewName)) nav(viewName, true);
@@ -13201,6 +13916,7 @@ async function svfSubmit(){
     if(p2==='/tools'){ nav('tools', true); return; }
     if(p2.startsWith('/tools/')){ openTool(decodeURIComponent(p2.slice(7)), true); return; }
     if(p2.startsWith('/s/')){ nav('survey-fill', true); svfLoad(decodeURIComponent(p2.slice(3))); return; }
+    if(p2.startsWith('/c/')){ nav('course', true); crsLoad(decodeURIComponent(p2.slice(3))); return; }
     var v2 = p2==='/'?'home':p2.slice(1);
     if(document.getElementById('view-'+v2)) nav(v2, true);
   });

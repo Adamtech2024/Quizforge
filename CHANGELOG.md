@@ -1183,3 +1183,113 @@ Reverting removes both tools and their tables/endpoints, restores the two
 registry entries to `"soon"`, and re-breaks the Speed Reader buttons. The new
 tables are dropped only if you also remove them manually; existing users,
 quizzes, and attempts are untouched.
+
+---
+
+## Patch 14 — AuTron Academy Architect, Public Courses (2026-11-12)
+
+Tag: `patch-14`
+
+Two more Phase-4 tools, both with full local fallbacks so neither needs an AI
+key: **🏛️ AuTron Academy Architect** turns a brief into a whole course
+(outline, then per-lesson content + quiz), and **🏫 Public Courses** publishes
+those courses, enrols learners by link, tracks progress, and issues verifiable
+certificates. While auditing for this patch I also removed three dead
+duplicate functions that had been shadowing their live replacements.
+
+### Added
+
+- **AuTron Academy Architect** (`app/services/academy.py`,
+  `app/api/courses.py`):
+  - `POST /api/tools/academy/generate` — anonymous, rate-limited (20/hour).
+    Strict-JSON outline (title, description, level, category, tags, modules →
+    lessons → objectives, minutes) with a deterministic local outline when no
+    provider is set. Every response carries `stats`.
+  - `POST /api/tools/academy/lesson` — anonymous, rate-limited (40/hour).
+    Expands one lesson into `content`, `keyTerms`, `quiz`, and `practice`,
+    with a local lesson writer as the fallback.
+  - Both normalise the model output (sanitise ids/titles, coerce quiz shapes,
+    clamp minutes) and **de-duplicate lesson ids**, so a sloppy model response
+    can never collide with progress tracking.
+- **Public Courses** (`courses` + `course_enrollments` tables):
+  - `GET/POST /api/courses`, `GET/PATCH/DELETE /api/courses/{id}` —
+    owner-scoped authoring with a public `slug`.
+  - `POST /api/courses/{id}/publish` (requires ≥1 lesson, returns `learnUrl`)
+    and `/unpublish`; `GET /api/courses/{id}/roster` — learners, percent done,
+    and completion count.
+  - `GET /api/courses/public` (catalog), `GET /api/courses/public/{slug}`
+    (published only), `POST .../enroll` (anonymous `token`, `user_id` when
+    signed in), `POST .../progress`, `GET .../progress/{token}` (resume on
+    reload), and `POST .../certificate` (only at 100%).
+  - `GET /api/courses/enrolled` (a signed-in learner's courses) and public
+    `GET /api/courses/certificate/{code}` verification. Public routes are
+    declared before `/{id}`.
+  - Lessons are re-checked server-side on every progress write, so an unknown
+    lesson id is rejected and progress is always recomputed from the stored
+    course.
+- **Front end** (`templates/index.html`, `static/js/app.js`,
+  `static/css/app.css`):
+  - `view-academy` — brief → outline, an editable module/lesson tree, and a
+    per-lesson “✨ Write lesson” button; save or save-and-publish the course.
+  - `view-courses` — a public catalog and a “My courses” manager
+    (publish/unpublish, edit, roster, copy link, delete).
+  - `view-course` — the learner page at `/c/{slug}`: accordion lessons, a
+    progress bar, self-check quizzes with reveal, and a certificate card.
+    `/c/{slug}` deep-links (boot + `popstate`).
+  - Progress and the resume token persist in `localStorage`
+    (`qf3_course_<slug>`), so a learner can close the tab and continue.
+- Both tools flipped to `status: "live"` with `route: "academy"` /
+  `route: "courses"` in `static/js/core/tools.js` (live tools: 34 → 36 of 41;
+  5 still "soon" — Community, Study Rooms, Live Quiz, Classrooms, Parent
+  Portal).
+
+### Fixed
+
+- **Removed three dead duplicate functions** in `static/js/app.js`:
+  `quizCardHTML`, `loadDashboard`, and `openDetail` were each defined twice.
+  The first (older) copies were unreachable — the later definitions always
+  won — and their orphaned helpers `catEmoji` and `timeAgo` went with them.
+  Behaviour is unchanged, but the file is now unambiguous.
+- **Academy editor can no longer reuse an id.** Adding a module or lesson now
+  generates an id that is unique across the whole course (it used to start at
+  `m1`, colliding with a generated outline and silently attaching new lessons
+  to the wrong module). The editor also re-syncs its counter when loading a
+  saved course.
+
+### Tests
+
+- `207 passed` backend tests (was 186): `tests/test_academy.py` (10) and
+  `tests/test_courses.py` (11) cover outline/lesson normalising + local
+  fallbacks, AI-vs-local paths, authoring CRUD, ownership isolation,
+  publish-requires-a-lesson, the catalog, the full enrol → progress → resume →
+  certificate flow, roster reporting, `enrolled`, and disabled certificates.
+- linkedom DOM harness (426 checks) and async harness (171 checks) both
+  all-pass, incl. the new `aca*`, `cr*`, and `crs*` flows.
+- `node --check` clean on `app.js` and `tools.js`; `css-tree` parses `app.css`;
+  775 element ids, no duplicates; every inline handler in `index.html`
+  resolves.
+- Live smoke (uvicorn): `/health` → `2.0.0-beta.1`; generate + lesson fall back
+  to `provider: "local"`; a course was created, published, listed in the
+  catalog, enrolled anonymously, progressed (`50%` → `100%`), resumed, and
+  certified (`QF-…` verified with the right name and `100%`); roster reported
+  `1/1` finished; unauth writes returned 401; the course was unpublished and
+  deleted; new tables `courses`, `course_enrollments` auto-created; LAN
+  `http://192.168.0.201:8000` returned 200, then the server was stopped. Smoke
+  user and rows were deleted.
+
+### Revert
+
+```bash
+git revert patch-14
+```
+
+Or reset to Patch 13:
+
+```bash
+git reset --hard patch-13
+```
+
+Reverting removes both tools and their endpoints, restores the two registry
+entries to `"soon"`, and restores the dead duplicate functions. The new tables
+are dropped only if you also remove them manually; existing users, quizzes,
+attempts, and surveys are untouched.

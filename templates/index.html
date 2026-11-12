@@ -2921,6 +2921,116 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ AUTRON ACADEMY ARCHITECT ═════════════════════════ -->
+<div id="view-academy" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🏛️ AuTron Academy Architect</h1>
+      <p class="view-sub">Describe a course and AuTron lays out the modules and lessons, then writes each lesson's content, key terms and quiz. Save it as a course to publish and share.</p>
+    </div>
+
+    <div class="aca-panel">
+      <label class="conv-field"><span>What should the course cover?</span>
+        <textarea class="textarea" id="aca-brief" placeholder="e.g. A four-week beginner course on web development with HTML, CSS and a little JavaScript."></textarea>
+      </label>
+      <div class="mail-row">
+        <label class="conv-field"><span>Level</span>
+          <select class="input" id="aca-level">
+            <option value="beginner" selected>Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </label>
+        <label class="conv-field"><span>Modules</span><input class="input" type="number" id="aca-modules" value="4" min="1" max="12"/></label>
+        <label class="conv-field"><span>Lessons / module</span><input class="input" type="number" id="aca-lessons" value="3" min="1" max="10"/></label>
+        <label class="conv-field"><span>Subject</span><input class="input" id="aca-category" placeholder="optional"/></label>
+      </div>
+      <div class="mail-row">
+        <button class="btn btn-primary btn-sm" id="aca-generate" onclick="acaGenerate()">✨ Generate outline</button>
+        <button class="btn btn-secondary btn-sm" onclick="acaReset()">Clear</button>
+        <span style="flex:1"></span>
+        <span class="mail-status" id="aca-status"></span>
+      </div>
+    </div>
+
+    <div class="aca-panel" id="aca-outline" style="display:none">
+      <label class="conv-field"><span>Course title</span>
+        <input class="input" id="aca-title" oninput="acaSetField('title',this.value)"/>
+      </label>
+      <label class="conv-field"><span>Description</span>
+        <textarea class="textarea" id="aca-desc" oninput="acaSetField('description',this.value)"></textarea>
+      </label>
+      <div class="aca-outline-bar">
+        <span class="aca-stats" id="aca-stats"></span>
+        <span style="flex:1"></span>
+        <label class="mail-check"><input type="checkbox" id="aca-cert" checked onchange="acaSetField('certificateEnabled',this.checked)"/> Issue certificates</label>
+      </div>
+      <div class="aca-tree" id="aca-tree"></div>
+      <div class="aca-outline-foot">
+        <button class="btn btn-secondary btn-sm" onclick="acaAddModule()">+ Module</button>
+        <span style="flex:1"></span>
+        <span class="aca-saved" id="aca-saved"></span>
+        <button class="btn btn-secondary btn-sm" id="aca-save" onclick="acaSaveCourse()">💾 Save course</button>
+        <button class="btn btn-primary btn-sm" id="aca-publish" onclick="acaPublish()">🚀 Save &amp; publish</button>
+      </div>
+      <div class="mail-tip">Write lessons one at a time with “✨ Write lesson” so you can review each before publishing. Every step works without an AI key, using a local fallback.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PUBLIC COURSES ══════════════════════════════════ -->
+<div id="view-courses" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🏫 Public Courses</h1>
+      <p class="view-sub">Browse published courses, enrol and learn at your own pace — or manage the courses you have built.</p>
+    </div>
+    <div class="mail-tabs">
+      <button class="tab-btn active" id="cr-tab-catalog" onclick="crTab('catalog')">📚 Catalog</button>
+      <button class="tab-btn" id="cr-tab-mine" onclick="crTab('mine')">🗂️ My courses</button>
+    </div>
+
+    <div class="cr-panel" id="cr-catalog">
+      <div class="cr-grid" id="cr-catalog-grid"></div>
+    </div>
+
+    <div class="cr-panel" id="cr-mine" style="display:none">
+      <div class="mail-actions">
+        <button class="btn btn-primary btn-sm" onclick="crNewCourse()">+ New course</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost btn-sm" onclick="crLoadMine()">↻ Refresh</button>
+      </div>
+      <div class="mail-list" id="cr-mine-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ COURSE (LEARNER) ════════════════════════════════ -->
+<div id="view-course" class="view">
+  <div class="toolpage">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title" id="crs-title">Course</h1>
+      <p class="view-sub" id="crs-desc"></p>
+      <div class="crs-meta" id="crs-meta"></div>
+    </div>
+    <div class="crs-progress">
+      <div class="crs-progress-track"><div class="crs-progress-fill" id="crs-bar"></div></div>
+      <span class="crs-progress-label" id="crs-percent">0%</span>
+    </div>
+    <div class="crs-body" id="crs-body"></div>
+    <div class="crs-foot">
+      <label class="conv-field crs-name-field"><span>Your name (used on the certificate)</span>
+        <input class="input" id="crs-name" placeholder="Your name"/>
+      </label>
+      <button class="btn btn-secondary btn-sm" onclick="crsSaveName()">Save name</button>
+      <span style="flex:1"></span>
+      <button class="btn btn-primary btn-sm" id="crs-cert-btn" onclick="crsRequestCert()" style="display:none">🎓 Get certificate</button>
+    </div>
+    <div class="crs-cert" id="crs-cert" style="display:none"></div>
+    <div class="mail-status" id="crs-status"></div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

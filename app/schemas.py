@@ -251,3 +251,64 @@ class SurveyGenerateIn(BaseModel):
 
 class SurveyRespondIn(BaseModel):
     answers: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── AuTron Academy Architect / Public Courses ──
+
+
+class CourseLessonIn(BaseModel):
+    id: str = Field(default="", max_length=40)
+    title: str = Field(default="", max_length=200)
+    summary: str = Field(default="", max_length=600)
+    objectives: list[str] = Field(default_factory=list, max_length=12)
+    content: str = Field(default="", max_length=20_000)
+    keyTerms: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    quiz: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    minutes: int = Field(default=20, ge=1, le=600)
+
+
+class CourseModuleIn(BaseModel):
+    id: str = Field(default="", max_length=40)
+    title: str = Field(default="", max_length=200)
+    summary: str = Field(default="", max_length=600)
+    lessons: list[CourseLessonIn] = Field(default_factory=list, max_length=40)
+
+
+class CourseIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4_000)
+    level: str = Field(default="beginner", max_length=20)
+    category: str = Field(default="", max_length=60)
+    tags: list[str] = Field(default_factory=list, max_length=24)
+    modules: list[CourseModuleIn] = Field(default_factory=list, max_length=40)
+    certificateEnabled: bool = True
+
+
+class CourseGenerateIn(BaseModel):
+    brief: str = Field(min_length=2, max_length=4_000)
+    level: str = Field(default="beginner", max_length=20)
+    modules: int = Field(default=4, ge=1, le=12)
+    lessonsPerModule: int = Field(default=3, ge=1, le=10)
+    category: str = Field(default="", max_length=60)
+
+
+class AcademyLessonIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    courseTitle: str = Field(default="", max_length=200)
+    level: str = Field(default="beginner", max_length=20)
+    objectives: list[str] = Field(default_factory=list, max_length=12)
+
+
+class CourseEnrollIn(BaseModel):
+    name: str = Field(default="", max_length=80)
+
+
+class CourseProgressIn(BaseModel):
+    token: str = Field(min_length=4, max_length=64)
+    lessonId: str = Field(min_length=1, max_length=40)
+    done: bool = True
+
+
+class CourseCertificateIn(BaseModel):
+    token: str = Field(min_length=4, max_length=64)
+    name: str = Field(default="", max_length=80)
