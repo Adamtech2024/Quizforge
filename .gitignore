@@ -31,3 +31,6 @@ backups/
 .vscode/
 .idea/
 .DS_Store
+
+# User-provided reference screenshots
+screenshots/

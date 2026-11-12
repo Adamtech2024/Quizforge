@@ -1011,3 +1011,76 @@ Reverting removes the three workspaces, the `media` router, and
 `qf3_lectures`) is left untouched and simply unused until the patch is restored.
 The removal of `ALLOWED_HOSTS` travels with this patch; if you want it back,
 re-add the field in `app/config.py` and the line in `.env`.
+
+---
+
+## Patch 12 — Mobile fit, nav cleanup, version label (2026-11-12)
+
+Tag: `patch-12`
+
+A UI/UX polish pass: the page now fits phones without pinch-zooming, Logout
+lives in the hamburger menu, and the hero CTA and Flashcards tool point where
+they should.
+
+### Changed
+
+- **Logout moved into the menu.** The `Logout` button no longer sits beside the
+  hamburger in the top bar; it is now the last item inside `#nav-links`, so it
+  appears in the hamburger dropdown on mobile and as a normal nav item on
+  desktop. It keeps the `logout-btn` id and `doLogout()` wiring, and gains a
+  muted-red `.nav-lnk-logout` style.
+- **Hero CTA retargeted.** The home hero button now reads `Explore Tools →` and
+  opens the Tools page (`nav('tools')`) instead of Explore Quizzes.
+- **Flashcards tool routes to Explore.** The `flashcards` entry in
+  `static/js/core/tools.js` now uses `route: "explore"`, so clicking Flashcards
+  in Tools opens the community quiz library to pick a deck from. The
+  study-suite flashcard workspace is still reached from quiz play.
+- **Version label is now dynamic.** Settings → About shows
+  `Q.Ver {version} ({channel})` — for example `Q.Ver 2.0.0-beta.1 (beta)` —
+  read from `/health` at boot. The channel is derived from the version string
+  (`alpha` / `beta` / `preview` / `stable`). Replaces the old hardcoded
+  `A.V5.1 BETA`.
+
+### Fixed
+
+- **Mobile fit-to-screen on every page.** The page no longer renders wider than
+  the viewport on phones:
+  - `html` gets `overflow-x:hidden` (matching `body`), so nothing forces a
+    sideways scroll.
+  - Auto-fill/auto-fit grids now use `minmax(min(Npx,100%),1fr)`
+    (`.quiz-grid`, `.feat-grid`, `.stats-row`, `.settings-g`, `.mode-cards`,
+    `.match-grid`, `.tools-grid`, `.trw-saved`, `.efb-saved`, `.tpl-grid`) so
+    columns can never exceed the screen.
+  - Dashboard inline grids are forced to stack: `#dash-grid` becomes one column
+    and `#stats-summary` becomes two columns on small screens.
+  - Smaller paddings, hero title scaling, and tighter play/dashboard headers on
+    `≤768px` and `≤480px`; the user chip name ellipsizes instead of stretching
+    the nav.
+  - The hamburger dropdown scrolls if it is taller than the screen.
+
+### Tests
+
+- `163 passed` backend tests (unchanged).
+- linkedom DOM harness and async harness both all-pass; `node --check` clean on
+  `app.js` and `tools.js`; `css-tree` parses `app.css`; 691 element ids, no
+  duplicates.
+- Live smoke: `/health` → `{"status":"ok","version":"2.0.0-beta.1"}`; index,
+  `/static/css/app.css`, and `/static/js/app.js` return 200; the served HTML
+  contains `nav-lnk-logout`, `Q.Ver —`, and the `Explore Tools →` CTA; LAN
+  `http://192.168.0.201:8000` returns 200.
+
+### Revert
+
+```bash
+git revert patch-12
+```
+
+Or reset to Patch 11:
+
+```bash
+git reset --hard patch-11
+```
+
+Reverting restores Logout to the top bar, returns the hero CTA to Explore
+Quizzes and the Flashcards tool to the flashcard workspace, restores the
+`A.V5.1 BETA` label, and removes the mobile-fit CSS. No data or API changes.

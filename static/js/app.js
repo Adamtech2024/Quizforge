@@ -1068,7 +1068,29 @@ function exitPlay(){
 /* ═══════════════════════════════════════════════════════
    SETTINGS
 ═══════════════════════════════════════════════════════ */
+let APP_VERSION = '';
+function versionChannel(v){
+  const s = (v || '').toLowerCase();
+  if(s.includes('alpha')) return 'alpha';
+  if(s.includes('beta')) return 'beta';
+  if(s.includes('preview') || s.includes('rc')) return 'preview';
+  return 'stable';
+}
+function renderAboutVersion(){
+  const el = document.getElementById('about-version');
+  if(!el) return;
+  el.textContent = APP_VERSION ? `Q.Ver ${APP_VERSION} (${versionChannel(APP_VERSION)})` : 'Q.Ver —';
+}
+async function loadAppVersion(){
+  try{
+    const r = await fetch('/health');
+    if(!r.ok) return;
+    const d = await r.json();
+    if(d && d.version){ APP_VERSION = d.version; renderAboutVersion(); }
+  }catch{}
+}
 function loadSettings(){
+  renderAboutVersion();
   if(currentUser){
     document.getElementById('s-name').value=currentUser.displayName||'';
     document.getElementById('s-user').value=currentUser.username||'';
@@ -12383,6 +12405,7 @@ function lecDelete(id){
   updateNav();enhanceCreateControls();addQ();
   selectProvider('openrouter');
   loadOAuthProviders();
+  loadAppVersion();
   selDD('diff','Mixed');
   selCount(10);
   const oauthError=new URLSearchParams(location.search).get('oauth_error');

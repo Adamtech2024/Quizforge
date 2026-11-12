@@ -22,13 +22,13 @@
     <button class="nav-lnk" data-view="tools"     onclick="nav('tools')">Tools</button>
         <button class="nav-lnk" data-view="settings"  onclick="nav('settings')">Settings</button>
         <button class="nav-lnk" data-view="admin" id="nav-admin-btn" onclick="nav('admin')" style="display:none">🔧 Admin</button>
+        <button class="nav-lnk nav-lnk-logout" id="logout-btn" style="display:none" onclick="doLogout()">Logout</button>
       </div>
   <div class="nav-r">
     <div class="user-btn" id="user-btn" onclick="handleUserBtn()">
       <div class="avatar" id="nav-av">?</div>
       <span id="nav-name">Sign In</span>
     </div>
-    <button class="btn btn-ghost btn-sm" id="logout-btn" style="display:none" onclick="doLogout()">Logout</button>
     <div class="burger" id="burger" onclick="toggleMenu()">
       <span></span><span></span><span></span>
     </div>
@@ -44,7 +44,7 @@
     <p class="hero-sub">Generate quizzes from text, URLs, or any file — powered by free OpenRouter models, with Gemini and local AI fallbacks.</p>
     <div class="hero-ctas">
       <button class="btn btn-primary btn-lg" onclick="nav('create')">Create Now ✨</button>
-      <button class="btn btn-secondary btn-lg" onclick="nav('explore')">Explore →</button>
+      <button class="btn btn-secondary btn-lg" onclick="nav('tools')">Explore Tools →</button>
     </div>
     <div class="hero-stats">
       <div><div class="hero-stat-num" id="s-quizzes">0</div><div class="hero-stat-label">Quizzes</div></div>
@@ -496,7 +496,7 @@
     <div style="margin-bottom:28px">
       <div class="sec-h2">ℹ️ About</div>
       <div class="settings-card">
-        <div class="settings-row"><div class="sr-label">📦 Version</div><span style="font-family:var(--mono);font-size:13.5px;color:var(--muted)">A.V5.1 BETA</span></div>
+        <div class="settings-row"><div class="sr-label">📦 Version</div><span id="about-version" style="font-family:var(--mono);font-size:13.5px;color:var(--muted)">Q.Ver —</span></div>
         <div class="settings-row"><div><div class="sr-label">🗑️ Clear Local Data</div><div class="sr-sub">Wipe all local quizzes and settings</div></div><button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Clear</button></div>
       </div>
     </div>
