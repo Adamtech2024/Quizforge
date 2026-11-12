@@ -1293,3 +1293,133 @@ Reverting removes both tools and their endpoints, restores the two registry
 entries to `"soon"`, and restores the dead duplicate functions. The new tables
 are dropped only if you also remove them manually; existing users, quizzes,
 attempts, and surveys are untouched.
+
+---
+
+## Patch 15 — Classrooms, Parent Portal (2026-11-12)
+
+Tag: `patch-15`
+
+Two linked Phase-4 tools, both entirely local — no AI key, no network calls:
+**🧑‍🏫 Classrooms** gives every signed-in user a class with a join code,
+roster, assignments, grading, attendance and report cards; **👨‍👩‍👧 Parent
+Portal** lets a student invite a parent to follow their progress, pause access,
+and share a message thread with the student and their teachers.
+
+### Added
+
+- **Classrooms** (`classrooms`, `classroom_members`,
+  `classroom_assignments`, `classroom_submissions`, `attendance_records`
+  tables, `app/services/classrooms.py`, `app/api/classrooms.py`):
+  - `GET /api/classrooms` — classes I teach and classes I have joined;
+    `POST /api/classrooms` — create with an unambiguous six-character code;
+    `POST /api/classrooms/join` — join by code (idempotent); `GET
+    /api/classrooms/joined` — joined-only list.
+  - `GET /api/classrooms/{id}` — one response for both roles: teachers get the
+    roster, per-assignment hand-in/grade counts and averages, per-member
+    submission values for grading, today's attendance, and the join code;
+    students get only their own submissions, report card, and attendance.
+    Students never see the join code or another student's marks.
+  - `PATCH/DELETE /api/classrooms/{id}`, `POST .../rotate-code` (old code stops
+    working immediately), `POST/DELETE .../members` (manual roster entries
+    with no account are supported).
+  - `POST/PATCH/DELETE .../assignments` — optional due date, points, and an
+    optional link to an existing quiz.
+  - `POST .../assignments/{id}/submit` — student hand-in, marked `late` when
+    past the due date; `POST .../grade` — teacher score, feedback, and status.
+  - `GET/POST .../attendance` — daily upsert of present / late / absent /
+    excused with a note; `GET .../report-cards` — per-student averages, letter
+    grades, assignment rows, and attendance rates.
+- **Parent Portal** (`parent_invites`, `parent_links`, `parent_messages`
+  tables, `app/api/parent.py`):
+  - Students: `GET/POST/DELETE /api/parent/invite` — one reusable active code
+    (8 characters), returned unchanged until used or revoked.
+  - Parents: `POST /api/parent/link` — redeem a code once (self-linking and
+    re-use by another account are rejected; redeeming again as the same parent
+    returns the existing link). `GET /api/parent/children` and `GET
+    /api/parent/children/{id}` — quiz stats plus every classroom's report
+    card. Pausing a link hides all grades from the parent while keeping the
+    thread.
+  - `PATCH /api/parent/children/{id}` — parents pause/resume; students revoke;
+    teachers cannot change access.
+  - `GET/POST /api/parent/children/{id}/messages` and `.../messages/read` — a
+    thread visible to the parent, the student, and any teacher who owns a
+    classroom the student belongs to. Opening the thread marks the other
+    side's messages read.
+  - Rate-limited code redemption (30/hour) through the existing AI rate-limit
+    bucket helper.
+- **Front end** (`templates/index.html`, `static/js/app.js`,
+  `static/css/app.css`):
+  - `view-classrooms` — Teaching / My classes tabs, create and join forms,
+    class cards with join codes, and a full detail panel: roster stats, add /
+    remove student, assignment builder, expandable grading rows, daily
+    attendance grid, and a report-card loader. Students get a hand-in button
+    and their own report card.
+  - `view-parent-portal` — “As a student” (invite code, copy/revoke, linked
+    parents) and “As a parent” (redeem code, children with class counts and
+    quiz averages). The child detail shows quiz stats, classroom report cards,
+    pause/resume or revoke, and the message thread.
+  - Both tools flipped to `status: "live"` with `route: "classrooms"` /
+    `route: "parent-portal"` (live tools: 36 → 38 of 41; 3 still “soon” —
+    Community, Study Rooms, Live Quiz).
+- New tables are created automatically by `init_db()`; no existing table was
+  altered, so old users, quizzes, attempts, likes, and activity are untouched.
+
+### Fixed
+
+- **SQLite datetime comparison crash on hand-in.** `assignment.due_at` comes
+  back naive from SQLite while `datetime.now(timezone.utc)` is aware, so
+  submitting to a dated assignment raised `TypeError`. Added
+  `classrooms.as_utc()` and used it for the late check and the attempt
+  sort key.
+- **Report cards could render into a detached panel.** A background attendance
+  reload could re-render the detail while report cards were still loading;
+  the loader now re-queries `#cls-reports` after the fetch.
+- **Parent cards showed the wrong person.** The student-side “Linked parents”
+  list displayed the student and the parent-side “My children” list displayed
+  the parent. Both now show the other party, with the right role label.
+- Parent report-card member metadata now includes the student's real username
+  and display name instead of the anonymous roster fallback.
+- **A revoked parent link stays revoked.** Parents can pause and resume, but
+  once the student revokes a link the parent can no longer set it back to
+  active; a fresh invite code is required. The UI hides Resume on revoked
+  links and explains why.
+- The parent-list “new” dot now counts only messages from the other side, so
+  your own unread-by-them messages no longer flag your own list.
+
+### Tests
+
+- `222 passed` backend tests (was 207): `tests/test_classrooms.py` (9) and
+  `tests/test_parent.py` (6) cover auth, create/join/duplicate/archived
+  codes, code rotation, manual members, assignment submit → grade → report
+  card, attendance upsert and summaries, permission isolation, deletion,
+  invite lifecycle, one-time redemption, pause/resume/revoke, cross-role
+  messaging, and unrelated-user 404s.
+- linkedom DOM harness (462 checks) and async harness (192 checks) both
+  all-pass, including the new `cls*` and `par*` flows and their fetch mocks.
+- `node --check` clean on `app.js` and `tools.js`; `css-tree` parses
+  `app.css`; 805 element ids, no duplicates; every inline handler in
+  `index.html` resolves.
+- Live smoke (uvicorn): teacher created a class, student joined with the code,
+  student submitted, teacher graded (`90%`), report card average matched,
+  attendance saved and re-read, parent redeemed an invite, saw the class
+  average, messaged the thread (student and teacher both read it), paused
+  access (grades disappeared), then the class was deleted; unauth returned
+  401; new tables auto-created; LAN `http://192.168.0.201:8000` returned 200.
+  Smoke users and rows were deleted.
+
+### Revert
+
+```bash
+git revert patch-15
+```
+
+Or reset to Patch 14:
+
+```bash
+git reset --hard patch-14
+```
+
+Reverting removes both tools, their endpoints, views, and scripts, and restores
+the two registry entries to `"soon"`. The eight new tables remain until dropped
+manually; existing users, quizzes, attempts, courses, and surveys are untouched.

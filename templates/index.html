@@ -3031,6 +3031,109 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ CLASSROOMS ══════════════════════════════════════ -->
+<div id="view-classrooms" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🧑‍🏫 Classrooms</h1>
+      <p class="view-sub">Run a class with a join code: roster, assignments, grading, attendance and report cards. Students join in one click, and parents can follow along from the Parent Portal.</p>
+    </div>
+
+    <div id="cls-auth-note" class="mail-empty" style="display:none">Sign in to create or join a class.</div>
+
+    <div id="cls-main">
+      <div class="mail-tabs">
+        <button class="tab-btn active" id="cls-tab-teaching" onclick="clsTab('teaching')">🎓 Teaching</button>
+        <button class="tab-btn" id="cls-tab-joined" onclick="clsTab('joined')">📚 My classes</button>
+      </div>
+
+      <div class="cls-panel" id="cls-panel-teaching">
+        <div class="mail-actions" style="margin:0 0 12px">
+          <button class="btn btn-primary btn-sm" onclick="clsToggleCreate()">+ New class</button>
+          <button class="btn btn-secondary btn-sm" onclick="clsToggleJoin()">🔑 Join a class</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-ghost btn-sm" onclick="clsLoad()">↻ Refresh</button>
+        </div>
+
+        <div class="cls-form" id="cls-create-form" style="display:none">
+          <label class="conv-field"><span>Class name</span><input class="input" id="cls-new-name" placeholder="e.g. Biology 101"/></label>
+          <div class="mail-row">
+            <label class="conv-field"><span>Subject</span><input class="input" id="cls-new-subject" placeholder="Science"/></label>
+            <label class="conv-field"><span>Description</span><input class="input" id="cls-new-desc" placeholder="Optional"/></label>
+          </div>
+          <div class="mail-actions">
+            <button class="btn btn-primary btn-sm" onclick="clsCreate()">Create class</button>
+            <button class="btn btn-ghost btn-sm" onclick="clsToggleCreate(false)">Cancel</button>
+          </div>
+        </div>
+
+        <div class="cls-form" id="cls-join-form" style="display:none">
+          <label class="conv-field"><span>Class code</span><input class="input" id="cls-join-code" placeholder="ABC123" style="text-transform:uppercase"/></label>
+          <div class="mail-actions">
+            <button class="btn btn-primary btn-sm" onclick="clsJoin()">Join class</button>
+          </div>
+        </div>
+
+        <div class="cls-grid" id="cls-teaching-list"></div>
+      </div>
+
+      <div class="cls-panel" id="cls-panel-joined" style="display:none">
+        <div class="cls-join-row">
+          <input class="input" id="cls-join-code-2" placeholder="Class code" style="text-transform:uppercase"/>
+          <button class="btn btn-primary btn-sm" onclick="clsJoin(true)">Join class</button>
+        </div>
+        <div class="cls-grid" id="cls-joined-list"></div>
+      </div>
+
+      <div class="cls-detail" id="cls-detail" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PARENT PORTAL ═══════════════════════════════════ -->
+<div id="view-parent-portal" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">👨‍👩‍👧 Parent Portal</h1>
+      <p class="view-sub">Students share a private invite code; parents follow grades and attendance, pause access, and message the classroom teacher. No public profiles — only people you invite.</p>
+    </div>
+
+    <div id="par-auth-note" class="mail-empty" style="display:none">Sign in to use the Parent Portal.</div>
+
+    <div id="par-main">
+      <div class="mail-tabs">
+        <button class="tab-btn active" id="par-tab-student" onclick="parTab('student')">🎒 As a student</button>
+        <button class="tab-btn" id="par-tab-parent" onclick="parTab('parent')">👪 As a parent</button>
+      </div>
+
+      <div class="par-panel" id="par-panel-student">
+        <div class="mail-panel">
+          <div class="mail-item-top"><span class="mail-item-sub">Invite a parent</span></div>
+          <p class="par-hint">Generate a one-time code and send it to a parent. They redeem it once to see your classrooms, grades and attendance.</p>
+          <div class="par-code" id="par-code"></div>
+          <div class="mail-actions" id="par-invite-actions"></div>
+        </div>
+        <div class="par-section-title">Linked parents</div>
+        <div class="mail-list" id="par-parents-list"></div>
+      </div>
+
+      <div class="par-panel" id="par-panel-parent" style="display:none">
+        <div class="mail-panel">
+          <div class="mail-item-top"><span class="mail-item-sub">Link a student</span></div>
+          <div class="mail-row">
+            <label class="conv-field"><span>Invite code</span><input class="input" id="par-redeem-code" placeholder="e.g. ABCD2345" style="text-transform:uppercase"/></label>
+            <button class="btn btn-primary btn-sm" onclick="parRedeem()">Link student</button>
+          </div>
+        </div>
+        <div class="par-section-title">My children</div>
+        <div class="mail-list" id="par-children-list"></div>
+      </div>
+
+      <div class="par-detail" id="par-detail" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

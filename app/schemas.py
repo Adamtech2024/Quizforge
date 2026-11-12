@@ -312,3 +312,75 @@ class CourseProgressIn(BaseModel):
 class CourseCertificateIn(BaseModel):
     token: str = Field(min_length=4, max_length=64)
     name: str = Field(default="", max_length=80)
+
+
+# ───────────────────────── Patch 15: classrooms ─────────────────────────
+
+
+class ClassroomIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    subject: str = Field(default="", max_length=80)
+    description: str = Field(default="", max_length=4_000)
+
+
+class ClassroomPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    subject: str | None = Field(default=None, max_length=80)
+    description: str | None = Field(default=None, max_length=4_000)
+    status: str | None = Field(default=None, max_length=20)
+
+
+class ClassroomJoinIn(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+
+
+class ClassroomMemberIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ClassroomAssignmentIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    instructions: str = Field(default="", max_length=8_000)
+    quizId: str | None = Field(default=None, max_length=80)
+    due: str | None = Field(default=None, max_length=40)
+    points: int = Field(default=100, ge=0, le=10_000)
+
+
+class ClassroomSubmitIn(BaseModel):
+    score: float | None = Field(default=None, ge=0, le=1_000_000)
+    total: float | None = Field(default=None, ge=0, le=1_000_000)
+    note: str = Field(default="", max_length=2_000)
+
+
+class ClassroomGradeIn(BaseModel):
+    memberId: int = Field(ge=1)
+    score: float | None = Field(default=None, ge=0, le=1_000_000)
+    total: float | None = Field(default=None, ge=0, le=1_000_000)
+    feedback: str = Field(default="", max_length=4_000)
+    status: str = Field(default="graded", max_length=20)
+
+
+class AttendanceRowIn(BaseModel):
+    memberId: int = Field(ge=1)
+    status: str = Field(default="present", max_length=20)
+    note: str = Field(default="", max_length=200)
+
+
+class AttendanceIn(BaseModel):
+    day: str = Field(min_length=8, max_length=40)
+    records: list[AttendanceRowIn] = Field(default_factory=list, max_length=500)
+
+
+# ──────────────────────── Patch 15: parent portal ─────────────────────────
+
+
+class ParentLinkCodeIn(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+
+
+class ParentLinkStatusIn(BaseModel):
+    status: str = Field(min_length=3, max_length=20)
+
+
+class ParentMessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=4_000)

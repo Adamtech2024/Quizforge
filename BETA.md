@@ -2,9 +2,9 @@
 
 Target release: **2.0.0-beta.1**
 Scope: all **learning, research, visual, utility, and teaching** tools are live
-(AuTron Academy Architect, Public Courses, Survey & Questions, AuTron Mailings,
-and the rest). Only the remaining social/classroom tools (Community, Study
-Rooms, Live Quiz, Classrooms, Parent Portal) stay `soon`.
+(AuTron Academy Architect, Public Courses, Classrooms, Parent Portal, Survey &
+Questions, AuTron Mailings, and the rest). Only the remaining social tools
+(Community, Study Rooms, Live Quiz) stay `soon`.
 
 ---
 
@@ -83,10 +83,10 @@ cp var/backups/quizforge-<date>.db var/quizforge.db
 - **Ollama** is wired but untested on this machine; OpenRouter and Gemini are the
   supported AI providers today.
 - **SQLite** is the only supported database. Postgres comes later.
-- Social and classroom tools are not implemented yet; their workspaces show a
-  "soon" placeholder. Live today: AuTron Academy Architect, Public Courses,
-  Survey & Questions, and AuTron Mailings. Still `soon`: Community, Study
-  Rooms, Live Quiz, Classrooms, Parent Portal.
+- Social tools are not implemented yet; their workspaces show a "soon"
+  placeholder. Live today: AuTron Academy Architect, Public Courses,
+  Classrooms, Parent Portal, Survey & Questions, and AuTron Mailings. Still
+  `soon`: Community, Study Rooms, Live Quiz.
 
 ## Reporting
 

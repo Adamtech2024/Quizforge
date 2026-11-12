@@ -252,6 +252,8 @@ function nav(view,skipHash){
   else if(view==='surveys')svLoad();
   else if(view==='academy')acaLoad();
   else if(view==='courses')crLoad();
+  else if(view==='classrooms')clsLoad();
+  else if(view==='parent-portal')parLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -13874,6 +13876,781 @@ function crsCopyCert(code){
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(url).then(() => toast('Verify link copied')).catch(() => toast(url, 'info'));
   }else{ toast(url, 'info'); }
+}
+
+/* ═══════════════════════════════════════════════════════
+   CLASSROOMS
+═══════════════════════════════════════════════════════ */
+let clsState = { tab:'teaching', teaching:[], joined:[], detail:null, attDay:'' };
+
+function clsToday(){
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate());
+}
+
+function clsFmtDate(value){
+  if(!value) return '—';
+  const d = new Date(value);
+  if(isNaN(d.getTime())) return String(value).slice(0,10);
+  return d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+}
+
+function clsStatusBadge(status){
+  const map = {present:'badge-green',absent:'badge-red',late:'badge-gold',excused:''};
+  return '<span class="badge ' + (map[status]||'') + '">' + esc(status||'—') + '</span>';
+}
+
+function clsAuth(){
+  const note = document.getElementById('cls-auth-note');
+  const main = document.getElementById('cls-main');
+  if(note) note.style.display = currentUser ? 'none' : 'block';
+  if(main) main.style.display = currentUser ? 'block' : 'none';
+  return !!currentUser;
+}
+
+function clsShowDetail(show){
+  const tabs = document.querySelector('#view-classrooms .mail-tabs');
+  const tp = document.getElementById('cls-panel-teaching');
+  const jp = document.getElementById('cls-panel-joined');
+  const det = document.getElementById('cls-detail');
+  if(show){
+    if(tabs) tabs.style.display = 'none';
+    if(tp) tp.style.display = 'none';
+    if(jp) jp.style.display = 'none';
+    if(det) det.style.display = 'block';
+  }else{
+    if(tabs) tabs.style.display = 'flex';
+    if(det) det.style.display = 'none';
+    if(tp) tp.style.display = clsState.tab === 'teaching' ? 'block' : 'none';
+    if(jp) jp.style.display = clsState.tab === 'joined' ? 'block' : 'none';
+  }
+}
+
+function clsTab(tab){
+  clsState.tab = tab === 'joined' ? 'joined' : 'teaching';
+  clsShowDetail(false);
+  const t1 = document.getElementById('cls-tab-teaching');
+  const t2 = document.getElementById('cls-tab-joined');
+  if(t1) t1.classList.toggle('active', clsState.tab === 'teaching');
+  if(t2) t2.classList.toggle('active', clsState.tab === 'joined');
+}
+
+function clsToggleCreate(show){
+  const form = document.getElementById('cls-create-form');
+  if(!form) return;
+  const next = typeof show === 'boolean' ? show : form.style.display === 'none';
+  form.style.display = next ? 'block' : 'none';
+}
+
+function clsToggleJoin(show){
+  const form = document.getElementById('cls-join-form');
+  if(!form) return;
+  const next = typeof show === 'boolean' ? show : form.style.display === 'none';
+  form.style.display = next ? 'block' : 'none';
+}
+
+async function clsLoad(){
+  if(!clsAuth()) return;
+  clsTab(clsState.tab);
+  const t = document.getElementById('cls-teaching-list');
+  const j = document.getElementById('cls-joined-list');
+  if(t) t.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const data = await apiJSON('/api/classrooms','GET');
+    clsState.teaching = data.teaching || [];
+    clsState.joined = data.joined || [];
+    clsRenderLists();
+  }catch(err){
+    const msg = '<div class="mail-empty">' + esc(err.message || 'Could not load classes') + '</div>';
+    if(t) t.innerHTML = msg;
+    if(j) j.innerHTML = msg;
+  }
+}
+
+function clsCardHTML(c){
+  const archived = c.status !== 'active' ? '<span class="badge badge-red">archived</span>' : '';
+  const code = c.role === 'teacher' && c.joinCode
+    ? '<div class="cls-code">Code <b>' + esc(c.joinCode) + '</b></div>' : '';
+  return '<div class="cls-card" onclick="clsOpen(\'' + esc(c.id) + '\')">' +
+    '<div class="cls-card-top"><span class="badge badge-gold">' + esc(c.subject || 'Class') + '</span>' + archived + '</div>' +
+    '<div class="cls-card-title">' + esc(c.name) + '</div>' +
+    '<div class="cls-card-meta">' + (c.memberCount||0) + ' students · ' + (c.assignmentCount||0) + ' assignments</div>' +
+    code +
+  '</div>';
+}
+
+function clsRenderLists(){
+  const t = document.getElementById('cls-teaching-list');
+  const j = document.getElementById('cls-joined-list');
+  if(t){
+    t.innerHTML = clsState.teaching.length
+      ? clsState.teaching.map(clsCardHTML).join('')
+      : '<div class="mail-empty">No classes yet — create one and share its code.</div>';
+  }
+  if(j){
+    j.innerHTML = clsState.joined.length
+      ? clsState.joined.map(clsCardHTML).join('')
+      : '<div class="mail-empty">You have not joined a class yet. Ask your teacher for the code.</div>';
+  }
+}
+
+async function clsCreate(){
+  const name = ((document.getElementById('cls-new-name')||{}).value || '').trim();
+  const subject = ((document.getElementById('cls-new-subject')||{}).value || '').trim();
+  const description = ((document.getElementById('cls-new-desc')||{}).value || '').trim();
+  if(!name){ toast('Give the class a name','warn'); return; }
+  try{
+    const c = await postJSON('/api/classrooms', {name, subject, description});
+    toast('Class created — code ' + c.joinCode);
+    clsToggleCreate(false);
+    await clsLoad();
+    clsOpen(c.id);
+  }catch(err){ toast(err.message || 'Could not create the class','error'); }
+}
+
+async function clsJoin(fromJoined){
+  const el = document.getElementById(fromJoined ? 'cls-join-code-2' : 'cls-join-code');
+  const code = ((el && el.value) || '').trim();
+  if(!code){ toast('Enter the class code','warn'); return; }
+  try{
+    const res = await postJSON('/api/classrooms/join', {code});
+    toast(res.alreadyJoined ? 'You are already in this class' : 'Joined ' + res.classroom.name);
+    if(el) el.value = '';
+    await clsLoad();
+    clsOpen(res.classroom.id);
+  }catch(err){ toast(err.message || 'Could not join the class','error'); }
+}
+
+async function clsOpen(id){
+  try{
+    const detail = await apiJSON('/api/classrooms/' + encodeURIComponent(id),'GET');
+    clsState.detail = detail;
+    clsState.attDay = clsToday();
+    if(detail.role === 'teacher'){
+      try{
+        detail._att = await apiJSON('/api/classrooms/' + encodeURIComponent(id) + '/attendance?day=' + encodeURIComponent(clsToday()),'GET');
+        clsState.attDay = detail._att.day || clsState.attDay;
+      }catch{}
+    }
+    clsRenderDetail();
+  }catch(err){ toast(err.message || 'Could not open the class','error'); }
+}
+
+function clsBack(){
+  clsState.detail = null;
+  clsShowDetail(false);
+  clsRenderLists();
+}
+
+function clsRenderDetail(){
+  const det = document.getElementById('cls-detail');
+  const c = clsState.detail;
+  if(!det || !c) return;
+  clsShowDetail(true);
+  const isTeacher = c.role === 'teacher';
+  let html = '<div class="cls-detail-head">' +
+    '<button class="btn btn-ghost btn-sm" onclick="clsBack()">← All classes</button>' +
+    '<span style="flex:1"></span>' +
+    (isTeacher ? '<button class="btn btn-ghost btn-sm" onclick="clsRotate()">♻️ New code</button>' : '') +
+    (isTeacher ? '<button class="btn btn-ghost btn-sm" onclick="clsArchive(\'' + (c.status === 'active' ? 'archived' : 'active') + '\')">' + (c.status === 'active' ? '📦 Archive' : '↩️ Unarchive') + '</button>' : '') +
+    (isTeacher ? '<button class="btn btn-ghost btn-sm" onclick="clsDelete()">🗑 Delete</button>' : '') +
+  '</div>' +
+  '<div class="cls-detail-title">' + esc(c.name) + '</div>' +
+  '<div class="cls-detail-meta">' +
+    '<span class="badge badge-gold">' + esc(c.subject || 'Class') + '</span>' +
+    '<span class="badge ' + (c.status === 'active' ? 'badge-green' : 'badge-red') + '">' + esc(c.status) + '</span>' +
+    '<span class="cls-mono">' + (c.memberCount||0) + ' students · ' + (c.assignmentCount||0) + ' assignments</span>' +
+  '</div>' +
+  (c.description ? '<p class="cls-desc">' + esc(c.description) + '</p>' : '') +
+  (isTeacher && c.joinCode ? '<div class="cls-code-bar"><span>Join code</span><b>' + esc(c.joinCode) + '</b>' +
+    '<button class="btn btn-ghost btn-sm" onclick="clsCopyCode(\'' + esc(c.joinCode) + '\')">🔗 Copy</button></div>' : '') +
+  (isTeacher ? clsTeacherSections(c) : clsStudentSections(c));
+  det.innerHTML = html;
+}
+
+function clsTeacherSections(c){
+  const members = c.roster || [];
+  let html = '<div class="cls-sec"><div class="cls-sec-head"><h3>Roster <span class="cls-count">' + members.length + '</span></h3></div>';
+  if(!members.length){
+    html += '<div class="mail-empty">No students yet — share the join code.</div>';
+  }else{
+    html += '<div class="cls-table">' + members.map(m => {
+      const st = m.stats || {};
+      const att = st.attendance && st.attendance.rate != null ? st.attendance.rate + '% att.' : '—';
+      return '<div class="cls-row">' +
+        '<div class="cls-row-name"><b>' + esc(m.name) + '</b>' +
+          '<span class="cls-muted">' + (m.username ? '@' + esc(m.username) : 'manual') + '</span></div>' +
+        '<div class="cls-row-stat">' + (st.submitted||0) + '/' + (c.assignmentCount||0) + ' done</div>' +
+        '<div class="cls-row-stat">' + (st.average == null ? '—' : st.average + '%') +
+          ' <span class="cls-letter">' + esc(st.letter || '—') + '</span></div>' +
+        '<div class="cls-row-stat">' + att + '</div>' +
+        '<button class="btn btn-ghost btn-sm" onclick="clsRemoveStudent(' + m.id + ')" title="Remove">✕</button>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+  html += '<div class="cls-inline"><input class="input" id="cls-add-name" placeholder="Add a student by name"/>' +
+    '<button class="btn btn-secondary btn-sm" onclick="clsAddStudent()">+ Add</button></div></div>';
+
+  html += '<div class="cls-sec"><div class="cls-sec-head"><h3>Assignments</h3></div>' +
+    '<div class="cls-form cls-form-inline">' +
+      '<input class="input" id="cls-asg-title" placeholder="Assignment title"/>' +
+      '<input class="input" id="cls-asg-instructions" placeholder="Instructions (optional)"/>' +
+      '<input class="input cls-day" id="cls-asg-due" type="date"/>' +
+      '<input class="input cls-points" id="cls-asg-points" type="number" min="0" value="100" title="Points"/>' +
+      '<input class="input" id="cls-asg-quiz" placeholder="Quiz ID (optional)"/>' +
+      '<button class="btn btn-primary btn-sm" onclick="clsCreateAssignment()">+ Assignment</button>' +
+    '</div>';
+  const assignments = c.assignments || [];
+  if(!assignments.length){
+    html += '<div class="mail-empty">No assignments yet.</div>';
+  }else{
+    html += assignments.map(a => {
+      const grades = a.grades || {};
+      const rows = members.length ? members.map(m => {
+        const g = grades[String(m.id)] || null;
+        const score = g && g.score != null ? g.score : '';
+        const fb = g ? (g.feedback || '') : '';
+        return '<div class="cls-grade-row">' +
+          '<span class="cls-grade-name">' + esc(m.name) + '</span>' +
+          '<input class="input cls-score" id="clsg-score-' + esc(a.id) + '-' + m.id + '" type="number" min="0" value="' + score + '" placeholder="/ ' + a.points + '"/>' +
+          '<input class="input" id="clsg-fb-' + esc(a.id) + '-' + m.id + '" value="' + esc(fb) + '" placeholder="Feedback"/>' +
+          '<button class="btn btn-primary btn-sm" onclick="clsSaveGrade(\'' + esc(a.id) + '\',' + m.id + ')">Save</button>' +
+        '</div>';
+      }).join('') : '<div class="mail-empty">Add students first.</div>';
+      return '<div class="cls-asg">' +
+        '<div class="cls-asg-head"><b>' + esc(a.title) + '</b><span class="cls-mono">' +
+          (a.due ? 'due ' + clsFmtDate(a.due) : 'no due date') + ' · ' + a.points + ' pts</span></div>' +
+        (a.instructions ? '<div class="cls-asg-inst">' + esc(a.instructions) + '</div>' : '') +
+        '<div class="cls-asg-meta">' + (a.submittedCount||0) + ' handed in · ' + (a.gradedCount||0) + ' graded · avg ' +
+          (a.average == null ? '—' : a.average + '%') + '</div>' +
+        '<div class="cls-asg-actions">' +
+          '<button class="btn btn-secondary btn-sm" onclick="clsToggleGrade(\'' + esc(a.id) + '\')">Grade</button>' +
+          '<button class="btn btn-ghost btn-sm" onclick="clsDeleteAssignment(\'' + esc(a.id) + '\')">Delete</button>' +
+        '</div>' +
+        '<div class="cls-grade" id="cls-grade-' + esc(a.id) + '" style="display:none">' + rows + '</div>' +
+      '</div>';
+    }).join('');
+  }
+  html += '</div>';
+
+  const att = c._att || null;
+  html += '<div class="cls-sec"><div class="cls-sec-head"><h3>Attendance</h3>' +
+    '<input class="input cls-day" type="date" id="cls-att-day" value="' + esc(clsState.attDay || clsToday()) + '"/>' +
+    '<button class="btn btn-ghost btn-sm" onclick="clsAttendanceLoad()">Load</button></div>';
+  if(!att || !att.records || !att.records.length){
+    html += '<div class="mail-empty">No roster or no records for this day.</div>';
+  }else{
+    html += '<div class="cls-att-table">' + att.records.map(r =>
+      '<div class="cls-att-row"><span class="cls-grade-name">' + esc(r.name) + '</span>' +
+        '<select class="input cls-att-status" id="cls-att-' + r.id + '">' + clsAttOptions(r.status) + '</select>' +
+        '<input class="input" id="cls-att-note-' + r.id + '" value="' + esc(r.note || '') + '" placeholder="Note"/>' +
+      '</div>').join('') + '</div>' +
+      '<div class="mail-actions"><button class="btn btn-primary btn-sm" onclick="clsAttendanceSave()">Save attendance</button>' +
+      '<span class="cls-mono">' + (att.summary && att.summary.rate != null ? att.summary.rate + '% attendance' : '') + '</span></div>';
+  }
+  html += '</div>';
+
+  html += '<div class="cls-sec"><div class="cls-sec-head"><h3>Report cards</h3>' +
+    '<button class="btn btn-secondary btn-sm" onclick="clsLoadReports()">Load report cards</button></div>' +
+    '<div id="cls-reports"></div></div>';
+  return html;
+}
+
+function clsAttOptions(selected){
+  return [['present','Present'],['late','Late'],['absent','Absent'],['excused','Excused']]
+    .map(pair => '<option value="' + pair[0] + '"' + (pair[0] === selected ? ' selected' : '') + '>' + pair[1] + '</option>')
+    .join('');
+}
+
+function clsReportRows(rows){
+  if(!rows || !rows.length) return '<div class="mail-empty">No graded work yet.</div>';
+  return '<div class="cls-table">' + rows.map(r =>
+    '<div class="cls-row">' +
+      '<div class="cls-row-name">' + esc(r.title) + '</div>' +
+      '<div class="cls-row-stat">' + esc(r.status) + '</div>' +
+      '<div class="cls-row-stat">' + (r.percentage == null ? '—' : r.percentage + '%') + '</div>' +
+    '</div>').join('') + '</div>';
+}
+
+function clsStudentSections(c){
+  let html = '<div class="cls-sec"><div class="cls-sec-head"><h3>Assignments</h3></div>';
+  const assignments = c.assignments || [];
+  if(!assignments.length){
+    html += '<div class="mail-empty">No assignments yet.</div>';
+  }else{
+    html += assignments.map(a => {
+      const s = a.submission;
+      const status = s ? s.status : 'assigned';
+      const badge = status === 'graded' ? 'badge-green' : (status === 'submitted' || status === 'late') ? 'badge-gold' : '';
+      const score = s && s.percentage != null ? s.score + '/' + s.total + ' · ' + s.percentage + '%' : '';
+      const fb = s && s.feedback ? '<div class="cls-feedback">' + esc(s.feedback) + '</div>' : '';
+      return '<div class="cls-asg">' +
+        '<div class="cls-asg-head"><b>' + esc(a.title) + '</b><span class="badge ' + badge + '">' + esc(status) + '</span></div>' +
+        (a.instructions ? '<div class="cls-asg-inst">' + esc(a.instructions) + '</div>' : '') +
+        '<div class="cls-asg-meta">' + (a.due ? 'Due ' + clsFmtDate(a.due) + ' · ' : '') + a.points + ' points' +
+          (score ? ' · ' + score : '') + '</div>' +
+        (a.quizId ? '<div class="cls-asg-meta">Quiz: <a href="/quiz/' + encodeURIComponent(a.quizId) + '">open quiz</a></div>' : '') +
+        fb +
+        (status !== 'graded' ? '<div class="cls-asg-actions"><button class="btn btn-primary btn-sm" onclick="clsSubmit(\'' + esc(a.id) + '\')">' +
+          (s ? 'Update hand-in' : 'Mark as done') + '</button></div>' : '') +
+      '</div>';
+    }).join('');
+  }
+  html += '</div>';
+
+  const card = c.reportCard;
+  if(card){
+    html += '<div class="cls-sec"><div class="cls-sec-head"><h3>My report card</h3></div>' +
+      '<div class="cls-stats">' +
+        '<div class="cls-stat"><span>Average</span><b>' + (card.average == null ? '—' : card.average + '%') + '</b><i>' + esc(card.letter || '—') + '</i></div>' +
+        '<div class="cls-stat"><span>Handed in</span><b>' + card.submitted + '/' + card.assignmentCount + '</b></div>' +
+        '<div class="cls-stat"><span>Attendance</span><b>' + (card.attendance && card.attendance.rate != null ? card.attendance.rate + '%' : '—') + '</b><i>' + esc(card.attendance ? card.attendance.letter : '—') + '</i></div>' +
+      '</div>' + clsReportRows(card.rows) + '</div>';
+  }
+  const recent = (c.attendance && c.attendance.recent) || [];
+  if(recent.length){
+    html += '<div class="cls-sec"><div class="cls-sec-head"><h3>Recent attendance</h3></div><div class="cls-att-table">' +
+      recent.map(r => '<div class="cls-att-row"><span>' + esc(clsFmtDate(r.day)) + '</span>' + clsStatusBadge(r.status) +
+        (r.note ? '<span class="cls-muted">' + esc(r.note) + '</span>' : '') + '</div>').join('') + '</div></div>';
+  }
+  return html;
+}
+
+function clsCopyCode(code){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(() => toast('Join code copied')).catch(() => toast(code,'info'));
+  }else{ toast(code,'info'); }
+}
+
+async function clsRotate(){
+  const c = clsState.detail;
+  if(!c) return;
+  try{
+    const res = await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/rotate-code', {});
+    c.joinCode = res.joinCode;
+    clsRenderDetail();
+    toast('New join code: ' + res.joinCode);
+  }catch(err){ toast(err.message || 'Could not rotate the code','error'); }
+}
+
+async function clsArchive(status){
+  const c = clsState.detail;
+  if(!c) return;
+  try{
+    await apiJSON('/api/classrooms/' + encodeURIComponent(c.id),'PATCH',{status});
+    c.status = status;
+    clsRenderDetail();
+    toast(status === 'active' ? 'Class unarchived' : 'Class archived');
+    clsLoad();
+  }catch(err){ toast(err.message || 'Could not update the class','error'); }
+}
+
+function clsDelete(){
+  const c = clsState.detail;
+  if(!c) return;
+  confirm2('Delete class','Delete “' + c.name + '” and all its assignments, grades and attendance? This cannot be undone.', async () => {
+    try{
+      await apiJSON('/api/classrooms/' + encodeURIComponent(c.id),'DELETE');
+      clsState.detail = null;
+      clsShowDetail(false);
+      toast('Class deleted');
+      await clsLoad();
+    }catch(err){ toast(err.message || 'Could not delete the class','error'); }
+  });
+}
+
+async function clsAddStudent(){
+  const c = clsState.detail;
+  const el = document.getElementById('cls-add-name');
+  const name = ((el && el.value) || '').trim();
+  if(!c || !name){ toast('Enter the student name','warn'); return; }
+  try{
+    await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/members', {name});
+    toast('Student added');
+    clsOpen(c.id);
+  }catch(err){ toast(err.message || 'Could not add the student','error'); }
+}
+
+function clsRemoveStudent(memberId){
+  const c = clsState.detail;
+  if(!c) return;
+  confirm2('Remove student','Remove this student from the class? Their grades and attendance for this class will be deleted.', async () => {
+    try{
+      await apiJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/members/' + memberId,'DELETE');
+      toast('Student removed');
+      clsOpen(c.id);
+    }catch(err){ toast(err.message || 'Could not remove the student','error'); }
+  });
+}
+
+async function clsCreateAssignment(){
+  const c = clsState.detail;
+  if(!c) return;
+  const title = ((document.getElementById('cls-asg-title')||{}).value || '').trim();
+  const instructions = ((document.getElementById('cls-asg-instructions')||{}).value || '').trim();
+  const due = ((document.getElementById('cls-asg-due')||{}).value || '').trim();
+  const points = parseInt(((document.getElementById('cls-asg-points')||{}).value || '100'),10) || 100;
+  const quizId = ((document.getElementById('cls-asg-quiz')||{}).value || '').trim();
+  if(!title){ toast('Give the assignment a title','warn'); return; }
+  try{
+    await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/assignments',
+      {title, instructions, due: due || null, points, quizId: quizId || null});
+    toast('Assignment added');
+    clsOpen(c.id);
+  }catch(err){ toast(err.message || 'Could not add the assignment','error'); }
+}
+
+function clsToggleGrade(asgId){
+  const el = document.getElementById('cls-grade-' + asgId);
+  if(el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+async function clsSaveGrade(asgId, memberId){
+  const c = clsState.detail;
+  if(!c) return;
+  const scoreEl = document.getElementById('clsg-score-' + asgId + '-' + memberId);
+  const fbEl = document.getElementById('clsg-fb-' + asgId + '-' + memberId);
+  const body = {memberId, feedback: (fbEl && fbEl.value) || ''};
+  if(scoreEl && scoreEl.value !== '') body.score = parseFloat(scoreEl.value);
+  try{
+    await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/assignments/' + encodeURIComponent(asgId) + '/grade', body);
+    toast('Grade saved');
+    clsOpen(c.id);
+  }catch(err){ toast(err.message || 'Could not save the grade','error'); }
+}
+
+async function clsDeleteAssignment(asgId){
+  const c = clsState.detail;
+  if(!c) return;
+  confirm2('Delete assignment','Delete this assignment and every submission for it?', async () => {
+    try{
+      await apiJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/assignments/' + encodeURIComponent(asgId),'DELETE');
+      toast('Assignment deleted');
+      clsOpen(c.id);
+    }catch(err){ toast(err.message || 'Could not delete the assignment','error'); }
+  });
+}
+
+async function clsSubmit(asgId){
+  const c = clsState.detail;
+  if(!c) return;
+  try{
+    await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/assignments/' + encodeURIComponent(asgId) + '/submit', {});
+    toast('Handed in');
+    clsOpen(c.id);
+  }catch(err){ toast(err.message || 'Could not hand in','error'); }
+}
+
+async function clsAttendanceLoad(){
+  const c = clsState.detail;
+  if(!c) return;
+  const day = ((document.getElementById('cls-att-day')||{}).value || '').trim() || clsToday();
+  try{
+    c._att = await apiJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/attendance?day=' + encodeURIComponent(day),'GET');
+    clsState.attDay = c._att.day || day;
+    clsRenderDetail();
+  }catch(err){ toast(err.message || 'Could not load attendance','error'); }
+}
+
+async function clsAttendanceSave(){
+  const c = clsState.detail;
+  if(!c) return;
+  const day = ((document.getElementById('cls-att-day')||{}).value || '').trim() || clsToday();
+  const selects = document.querySelectorAll('.cls-att-status');
+  const records = [];
+  selects.forEach(sel => {
+    const memberId = parseInt(String(sel.id || '').replace('cls-att-',''),10);
+    if(!memberId) return;
+    const noteEl = document.getElementById('cls-att-note-' + memberId);
+    records.push({memberId, status: sel.value || 'present', note: (noteEl && noteEl.value) || ''});
+  });
+  if(!records.length){ toast('Nothing to save','warn'); return; }
+  try{
+    const res = await postJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/attendance', {day, records});
+    toast('Attendance saved for ' + res.saved + ' students');
+    clsAttendanceLoad();
+  }catch(err){ toast(err.message || 'Could not save attendance','error'); }
+}
+
+async function clsLoadReports(){
+  const c = clsState.detail;
+  const box = document.getElementById('cls-reports');
+  if(!c || !box) return;
+  box.innerHTML = '<div class="mail-empty">Loading...</div>';
+  try{
+    const data = await apiJSON('/api/classrooms/' + encodeURIComponent(c.id) + '/report-cards','GET');
+    const target = document.getElementById('cls-reports') || box;
+    const cards = data.cards || [];
+    target.innerHTML = cards.length ? cards.map(card =>
+      '<div class="cls-report"><div class="cls-report-head"><b>' + esc(card.member.name) + '</b>' +
+        '<span class="badge badge-gold">' + esc(card.letter) + '</span>' +
+        '<span class="cls-mono">' + (card.average == null ? '—' : card.average + '%') + ' · ' +
+          card.submitted + '/' + card.assignmentCount + ' handed in</span></div>' +
+        clsReportRows(card.rows) + '</div>').join('')
+      : '<div class="mail-empty">No students to report on yet.</div>';
+  }catch(err){ box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load report cards') + '</div>'; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   PARENT PORTAL
+═══════════════════════════════════════════════════════ */
+let parState = { tab:'student', invite:null, parents:[], children:[], child:null, messages:[] };
+
+function parAuth(){
+  const note = document.getElementById('par-auth-note');
+  const main = document.getElementById('par-main');
+  if(note) note.style.display = currentUser ? 'none' : 'block';
+  if(main) main.style.display = currentUser ? 'block' : 'none';
+  return !!currentUser;
+}
+
+function parShowDetail(show){
+  const tabs = document.querySelector('#view-parent-portal .mail-tabs');
+  const sp = document.getElementById('par-panel-student');
+  const pp = document.getElementById('par-panel-parent');
+  const det = document.getElementById('par-detail');
+  if(show){
+    if(tabs) tabs.style.display = 'none';
+    if(sp) sp.style.display = 'none';
+    if(pp) pp.style.display = 'none';
+    if(det) det.style.display = 'block';
+  }else{
+    if(tabs) tabs.style.display = 'flex';
+    if(det) det.style.display = 'none';
+    if(sp) sp.style.display = parState.tab === 'student' ? 'block' : 'none';
+    if(pp) pp.style.display = parState.tab === 'parent' ? 'block' : 'none';
+  }
+}
+
+function parTab(tab){
+  parState.tab = tab === 'parent' ? 'parent' : 'student';
+  parShowDetail(false);
+  const t1 = document.getElementById('par-tab-student');
+  const t2 = document.getElementById('par-tab-parent');
+  if(t1) t1.classList.toggle('active', parState.tab === 'student');
+  if(t2) t2.classList.toggle('active', parState.tab === 'parent');
+}
+
+async function parLoad(){
+  if(!parAuth()) return;
+  parTab(parState.tab);
+  try{
+    await parRefresh();
+  }catch(err){ toast(err.message || 'Could not load the Parent Portal','error'); }
+}
+
+async function parRefresh(){
+  const results = await Promise.all([
+    apiJSON('/api/parent/invite','GET'),
+    apiJSON('/api/parent/children','GET')
+  ]);
+  parState.invite = results[0].invite || null;
+  parState.parents = results[0].parents || [];
+  parState.children = results[1].children || [];
+  parRender();
+}
+
+function parRender(){
+  parRenderStudent();
+  parRenderParent();
+}
+
+function parRenderStudent(){
+  const code = document.getElementById('par-code');
+  const actions = document.getElementById('par-invite-actions');
+  if(code){
+    code.innerHTML = parState.invite
+      ? '<div class="par-code-value">' + esc(parState.invite.code) + '</div><div class="cls-muted">Share this one-time code with a parent.</div>'
+      : '<div class="cls-muted">No active invite code.</div>';
+  }
+  if(actions){
+    actions.innerHTML = parState.invite
+      ? '<button class="btn btn-ghost btn-sm" onclick="parCopyInvite()">🔗 Copy code</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="parRevokeInvite()">Revoke code</button>'
+      : '<button class="btn btn-primary btn-sm" onclick="parGenerate()">+ Generate invite code</button>';
+  }
+  const list = document.getElementById('par-parents-list');
+  if(list){
+    list.innerHTML = parState.parents.length
+      ? parState.parents.map(l => parLinkCard(l,'parent')).join('')
+      : '<div class="mail-empty">No parents linked yet.</div>';
+  }
+}
+
+function parRenderParent(){
+  const list = document.getElementById('par-children-list');
+  if(!list) return;
+  list.innerHTML = parState.children.length
+    ? parState.children.map(l => parLinkCard(l,'child')).join('')
+    : '<div class="mail-empty">No children linked yet. Ask for their invite code.</div>';
+}
+
+function parLinkCard(l, side){
+  const person = side === 'parent' ? l.parent : l.student;
+  const roleLabel = side === 'parent' ? 'Parent' : 'Student';
+  const badge = l.status === 'active' ? 'badge-green' : (l.status === 'paused' ? 'badge-gold' : 'badge-red');
+  const pauseLabel = l.status === 'active' ? '⏸ Pause' : '▶️ Resume';
+  return '<div class="mail-item">' +
+    '<div class="mail-item-top"><span class="mail-item-sub">' + esc(person.displayName || person.username || 'User') + '</span>' +
+      '<span class="badge ' + badge + '">' + esc(l.status) + '</span>' +
+      (l.hasUnread ? '<span class="badge badge-gold">● new</span>' : '') + '</div>' +
+    '<div class="mail-item-meta">' + roleLabel + ' · linked ' + clsFmtDate(l.createdAt) +
+      (l.classroomCount != null ? ' · ' + l.classroomCount + ' classes' : '') +
+      (l.quizAverage != null ? ' · quiz avg ' + l.quizAverage + '%' : '') + '</div>' +
+    '<div class="mail-item-actions">' +
+      '<button class="btn btn-secondary btn-sm" onclick="parOpenChild(\'' + esc(l.id) + '\')">Open</button>' +
+      (side === 'parent' ? '' : (l.status !== 'revoked' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(l.id) + '\',\'' + (l.status === 'active' ? 'paused' : 'active') + '\')">' + pauseLabel + '</button>' : '')) +
+      (side === 'child' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(l.id) + '\',\'revoked\')">Revoke</button>' : '') +
+    '</div>' +
+  '</div>';
+}
+
+function parCopyInvite(){
+  const code = parState.invite && parState.invite.code;
+  if(!code) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(() => toast('Invite code copied')).catch(() => toast(code,'info'));
+  }else{ toast(code,'info'); }
+}
+
+async function parGenerate(){
+  try{
+    parState.invite = await postJSON('/api/parent/invite', {});
+    parRenderStudent();
+    toast('Invite code ready');
+  }catch(err){ toast(err.message || 'Could not create an invite','error'); }
+}
+
+async function parRevokeInvite(){
+  try{
+    await apiJSON('/api/parent/invite','DELETE');
+    parState.invite = null;
+    parRenderStudent();
+    toast('Invite code revoked');
+  }catch(err){ toast(err.message || 'Could not revoke the invite','error'); }
+}
+
+async function parRedeem(){
+  const el = document.getElementById('par-redeem-code');
+  const code = ((el && el.value) || '').trim();
+  if(!code){ toast('Enter the invite code','warn'); return; }
+  try{
+    const link = await postJSON('/api/parent/link', {code});
+    if(el) el.value = '';
+    toast('Student linked');
+    await parRefresh();
+    parTab('parent');
+    parOpenChild(link.id);
+  }catch(err){ toast(err.message || 'Could not link the student','error'); }
+}
+
+async function parSetStatus(linkId, status){
+  try{
+    await apiJSON('/api/parent/children/' + encodeURIComponent(linkId),'PATCH',{status});
+    toast(status === 'active' ? 'Access resumed' : status === 'paused' ? 'Access paused' : 'Access revoked');
+    await parRefresh();
+    if(parState.child && parState.child.id === linkId) await parOpenChild(linkId);
+  }catch(err){ toast(err.message || 'Could not update access','error'); }
+}
+
+async function parOpenChild(linkId){
+  try{
+    const results = await Promise.all([
+      apiJSON('/api/parent/children/' + encodeURIComponent(linkId),'GET'),
+      apiJSON('/api/parent/children/' + encodeURIComponent(linkId) + '/messages','GET')
+    ]);
+    parState.child = results[0];
+    parState.messages = results[1].messages || [];
+    parRenderChild();
+  }catch(err){ toast(err.message || 'Could not open this student','error'); }
+}
+
+function parBack(){
+  parState.child = null;
+  parShowDetail(false);
+  parRender();
+}
+
+function parMessagesHTML(){
+  const msgs = parState.messages || [];
+  if(!msgs.length) return '<div class="mail-empty">No messages yet. Say hello.</div>';
+  return msgs.map(m =>
+    '<div class="par-msg' + (m.mine ? ' mine' : '') + '">' +
+      '<div class="par-msg-top"><b>' + esc(m.sender.displayName || m.sender.username || 'User') + '</b>' +
+        '<span>' + clsFmtDate(m.createdAt) + '</span></div>' +
+      '<div class="par-msg-body">' + esc(m.body) + '</div>' +
+    '</div>').join('');
+}
+
+function parRenderChild(){
+  const box = document.getElementById('par-detail');
+  const c = parState.child;
+  if(!box || !c) return;
+  parShowDetail(true);
+  const role = c.role;
+  const student = c.student || {};
+  const status = c.status;
+  const statusBadge = status === 'active' ? 'badge-green' : (status === 'paused' ? 'badge-gold' : 'badge-red');
+  let html = '<div class="cls-detail-head"><button class="btn btn-ghost btn-sm" onclick="parBack()">← Back</button><span style="flex:1"></span>';
+  if(role === 'parent' && status !== 'revoked'){
+    html += status === 'active'
+      ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'paused\')">⏸ Pause access</button>'
+      : '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'active\')">▶️ Resume access</button>';
+  }
+  if(role === 'student' && status !== 'revoked'){
+    html += '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'revoked\')">Revoke access</button>';
+  }
+  html += '</div>' +
+    '<div class="cls-detail-title">' + esc(student.displayName || student.username || 'Student') + '</div>' +
+    '<div class="cls-detail-meta"><span class="badge ' + statusBadge + '">' + esc(status) + '</span>' +
+      '<span class="cls-mono">' + (c.classrooms || []).length + ' classes</span></div>';
+
+  if(c.paused){
+    html += '<div class="mail-empty">Access is paused. Resume access to see grades and attendance again.</div>';
+  }else if(c.revoked){
+    html += '<div class="mail-empty">This link was revoked by the student. Ask them for a new invite code.</div>';
+  }else{
+    const stats = c.quizStats || {};
+    html += '<div class="cls-stats">' +
+      '<div class="cls-stat"><span>Quizzes taken</span><b>' + (stats.count || 0) + '</b></div>' +
+      '<div class="cls-stat"><span>Quiz average</span><b>' + (stats.average == null ? '—' : stats.average + '%') + '</b></div>' +
+      '<div class="cls-stat"><span>Best score</span><b>' + (stats.best == null ? '—' : stats.best + '%') + '</b></div>' +
+    '</div>';
+    const classes = c.classrooms || [];
+    if(!classes.length){
+      html += '<div class="mail-empty">No classroom grades yet.</div>';
+    }else{
+      html += classes.map(cl => {
+        const card = cl.reportCard;
+        return '<div class="cls-sec"><div class="cls-sec-head"><h3>' + esc(cl.name) + '</h3>' +
+          '<span class="badge">' + esc(cl.subject || 'Class') + '</span></div>' +
+          '<div class="cls-asg-meta">Teacher ' + esc((cl.teacher && (cl.teacher.displayName || cl.teacher.username)) || '—') +
+            ' · ' + (cl.average == null ? '—' : cl.average + '%') + ' ' + esc(cl.letter || '') +
+            ' · attendance ' + (cl.attendanceRate == null ? '—' : cl.attendanceRate + '%') + '</div>' +
+          (card ? clsReportRows(card.rows) : '') +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  html += '<div class="cls-sec"><div class="cls-sec-head"><h3>Messages</h3></div>' +
+    '<div class="par-thread" id="par-thread">' + parMessagesHTML() + '</div>' +
+    '<div class="par-msg-form"><textarea class="textarea" id="par-msg-input" placeholder="Write a message to the thread..."></textarea>' +
+      '<button class="btn btn-primary btn-sm" onclick="parSend()">Send</button></div></div>';
+  box.innerHTML = html;
+}
+
+async function parSend(){
+  const c = parState.child;
+  const el = document.getElementById('par-msg-input');
+  const body = ((el && el.value) || '').trim();
+  if(!c || !body){ toast('Write a message first','warn'); return; }
+  try{
+    await postJSON('/api/parent/children/' + encodeURIComponent(c.id) + '/messages', {body});
+    parState.messages = (await apiJSON('/api/parent/children/' + encodeURIComponent(c.id) + '/messages','GET')).messages || [];
+    parRenderChild();
+  }catch(err){ toast(err.message || 'Could not send the message','error'); }
 }
 
 /* ═══════════════════════════════════════════════════════
