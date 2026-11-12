@@ -3212,6 +3212,225 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ STUDY ROOMS ══════════════════════════════════════ -->
+<div id="view-study-rooms" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">👥 Study Rooms</h1>
+      <p class="view-sub">Co-study in real time with a room code: shared notes, a group focus timer, chat, and goals. Everyone on your network can join from any device.</p>
+    </div>
+
+    <div id="study-auth-note" class="mail-empty" style="display:none">Sign in to create or join a study room.</div>
+
+    <div id="study-lobby">
+      <div class="study-topbar">
+        <button class="btn btn-primary btn-sm" onclick="studyToggleCreate()">+ New room</button>
+        <button class="btn btn-secondary btn-sm" onclick="studyToggleJoin()">🔑 Join with code</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost btn-sm" onclick="studyLoadList()">↻ Refresh</button>
+      </div>
+
+      <div class="study-form" id="study-create" style="display:none">
+        <input class="input" id="study-new-name" maxlength="160" placeholder="Room name (e.g. Biology finals)"/>
+        <input class="input" id="study-new-topic" maxlength="240" placeholder="What are you studying? (optional)"/>
+        <div class="mail-actions">
+          <button class="btn btn-primary btn-sm" onclick="studyCreate()">Create room</button>
+          <button class="btn btn-ghost btn-sm" onclick="studyToggleCreate(false)">Cancel</button>
+        </div>
+      </div>
+
+      <div class="study-form" id="study-join" style="display:none">
+        <input class="input" id="study-join-code" maxlength="20" placeholder="Room code (e.g. ABC123)" style="text-transform:uppercase"/>
+        <div class="mail-actions">
+          <button class="btn btn-primary btn-sm" onclick="studyJoin()">Join room</button>
+          <button class="btn btn-ghost btn-sm" onclick="studyToggleJoin(false)">Cancel</button>
+        </div>
+      </div>
+
+      <div class="study-grid" id="study-list"></div>
+    </div>
+
+    <div id="study-room" style="display:none">
+      <div class="study-room-hd">
+        <button class="btn btn-ghost btn-sm" onclick="studyBack()">← All rooms</button>
+        <div class="study-room-id">
+          <div class="study-room-name" id="study-room-name">Study room</div>
+          <div class="study-room-topic" id="study-room-topic"></div>
+        </div>
+        <span class="badge badge-gold" id="study-room-role">Member</span>
+        <button class="btn btn-ghost btn-sm" id="study-room-close" onclick="studyToggleStatus()">Close room</button>
+      </div>
+
+      <div class="study-layout">
+        <section class="study-main">
+          <div class="study-card study-timer-card">
+            <div class="study-card-hd"><span>⏱ Group timer</span><span class="study-muted" id="study-timer-label">Focus sprint</span></div>
+            <div class="study-timer-display" id="study-timer-display">25:00</div>
+            <div class="study-timer-controls" id="study-timer-controls">
+              <input class="input" id="study-timer-mins" type="number" min="1" max="120" value="25" aria-label="Timer minutes"/>
+              <button class="btn btn-primary btn-sm" onclick="studyTimer('start')">Start</button>
+              <button class="btn btn-ghost btn-sm" onclick="studyTimer('pause')">Pause</button>
+              <button class="btn btn-ghost btn-sm" onclick="studyTimer('resume')">Resume</button>
+              <button class="btn btn-ghost btn-sm" onclick="studyTimer('reset')">Reset</button>
+            </div>
+            <div class="study-timer-note" id="study-timer-note"></div>
+          </div>
+
+          <div class="study-card study-notes-card">
+            <div class="study-card-hd"><span>📝 Shared notes</span><span class="study-muted" id="study-notes-meta"></span></div>
+            <textarea class="textarea" id="study-notes" maxlength="40000" placeholder="Everyone in the room can edit these notes..." oninput="studyNotesDirty()" onblur="studySaveNotes()"></textarea>
+            <div class="mail-actions">
+              <button class="btn btn-secondary btn-sm" onclick="studySaveNotes()">Save notes</button>
+              <span class="study-muted" id="study-notes-status"></span>
+            </div>
+          </div>
+
+          <div class="study-card study-chat-card">
+            <div class="study-card-hd"><span>💬 Room chat</span><span class="study-muted" id="study-chat-count"></span></div>
+            <div class="study-chat" id="study-chat"></div>
+            <div class="study-chat-form">
+              <input class="input" id="study-msg-input" maxlength="2000" placeholder="Message the room..." onkeydown="if(event.key==='Enter'){event.preventDefault();studySendMessage()}"/>
+              <button class="btn btn-primary btn-sm" onclick="studySendMessage()">Send</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="study-side">
+          <div class="study-card">
+            <div class="study-card-hd"><span>People</span><span class="study-muted" id="study-online"></span></div>
+            <div id="study-members" class="study-members"></div>
+          </div>
+
+          <div class="study-card">
+            <div class="study-card-hd"><span>Goals</span><span class="study-muted" id="study-task-count"></span></div>
+            <div class="study-task-form">
+              <input class="input" id="study-task-input" maxlength="200" placeholder="Add a goal..." onkeydown="if(event.key==='Enter'){event.preventDefault();studyAddTask()}"/>
+              <button class="btn btn-secondary btn-sm" onclick="studyAddTask()">+</button>
+            </div>
+            <div id="study-tasks" class="study-tasks"></div>
+          </div>
+
+          <div class="study-card">
+            <div class="study-card-hd"><span>Invite</span><button class="btn btn-ghost btn-sm" onclick="studyCopyCode()">Copy code</button></div>
+            <div class="study-code" id="study-invite-code">—</div>
+            <p class="study-muted">Anyone signed in with this code can join.</p>
+            <div class="mail-actions">
+              <button class="btn btn-ghost btn-sm" id="study-delete-btn" onclick="studyDelete()">Delete room</button>
+              <button class="btn btn-ghost btn-sm" onclick="studyLeave()">Leave room</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ LIVE QUIZ ════════════════════════════════════════ -->
+<div id="view-live-quiz" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎯 Live Quiz</h1>
+      <p class="view-sub">Host a quiz game for your class or friends: share a code, everyone answers on their own device, and the leaderboard updates live. No accounts needed for guests.</p>
+    </div>
+
+    <div id="live-auth-note" class="mail-empty" style="display:none">Sign in to host a game. Anyone can join with a code, no account needed.</div>
+
+    <div id="live-lobby">
+      <div class="live-lobby-grid">
+        <section class="live-card">
+          <div class="live-card-hd">🎤 Host a game</div>
+          <p class="live-muted">Pick one of your quizzes. Questions are snapshotted when the game starts, so editing the quiz later will not break it.</p>
+          <label class="live-label" for="live-quiz-select">Quiz</label>
+          <select class="input" id="live-quiz-select" onchange="liveSelectQuiz(this.value)"></select>
+          <label class="live-label" for="live-seconds">Seconds per question</label>
+          <input class="input" id="live-seconds" type="number" min="5" max="300" value="20"/>
+          <button class="btn btn-primary" onclick="liveCreate()">Host game →</button>
+          <div class="live-recent" id="live-hosted"></div>
+        </section>
+
+        <section class="live-card">
+          <div class="live-card-hd">🎮 Join a game</div>
+          <p class="live-muted">Enter the code your host shared. Guests can play with just a name.</p>
+          <label class="live-label" for="live-join-code">Game code</label>
+          <input class="input live-code-input" id="live-join-code" maxlength="20" placeholder="ABC123" style="text-transform:uppercase"/>
+          <label class="live-label" for="live-join-name">Your name (guests)</label>
+          <input class="input" id="live-join-name" maxlength="80" placeholder="Guest name"/>
+          <button class="btn btn-secondary" onclick="liveJoin()">Join game →</button>
+          <div class="live-recent" id="live-joined"></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="live-game" style="display:none">
+      <div class="live-game-hd">
+        <button class="btn btn-ghost btn-sm" onclick="liveLeave()">← Leave</button>
+        <div class="live-game-title">
+          <div class="live-title" id="live-title">Live quiz</div>
+          <div class="live-muted" id="live-host-name"></div>
+        </div>
+        <span class="live-code" id="live-code">—</span>
+        <span class="live-status" id="live-status">Lobby</span>
+        <span class="live-timer" id="live-timer">—</span>
+      </div>
+
+      <div class="live-layout">
+        <section class="live-stage">
+          <div id="live-lobby-panel">
+            <div class="live-lobby-inner">
+              <div class="live-lobby-icon">🎟️</div>
+              <div class="live-lobby-code" id="live-lobby-code">—</div>
+              <p class="live-muted">Share this code. Players appear here as they join.</p>
+              <button class="btn btn-ghost btn-sm" onclick="liveCopyCode()">Copy code</button>
+              <button class="btn btn-primary" id="live-start-btn" onclick="liveStart()">▶ Start game</button>
+              <div class="live-waiting" id="live-lobby-players"></div>
+            </div>
+          </div>
+
+          <div id="live-question-panel" style="display:none">
+            <div class="live-q-top">
+              <span class="live-q-counter" id="live-q-counter"></span>
+              <span class="badge badge-gold" id="live-q-type"></span>
+            </div>
+            <div class="live-q-text" id="live-q-text"></div>
+            <div class="live-q-image" id="live-q-image"></div>
+            <div class="live-options" id="live-options"></div>
+            <div class="live-answer-note" id="live-answer-note"></div>
+            <div class="live-reveal" id="live-reveal"></div>
+            <div class="live-host-controls" id="live-host-controls">
+              <button class="btn btn-secondary btn-sm" id="live-reveal-btn" onclick="liveReveal()">👁 Reveal answer</button>
+              <button class="btn btn-primary btn-sm" id="live-next-btn" onclick="liveNext()">Next question →</button>
+              <button class="btn btn-ghost btn-sm" id="live-finish-btn" onclick="liveFinish()">Finish game</button>
+            </div>
+          </div>
+
+          <div id="live-final-panel" style="display:none">
+            <div class="live-final-icon">🏁</div>
+            <div class="live-final-title">Final leaderboard</div>
+            <div class="live-final-board" id="live-final-board"></div>
+            <button class="btn btn-primary" onclick="liveLeave()">Back to lobby</button>
+          </div>
+        </section>
+
+        <aside class="live-side">
+          <div class="live-card live-board-card">
+            <div class="live-card-hd">🏆 Leaderboard</div>
+            <div id="live-board" class="live-board"></div>
+          </div>
+          <div class="live-card" id="live-host-side" style="display:none">
+            <div class="live-card-hd">Players <span class="live-muted" id="live-player-count"></span></div>
+            <div id="live-players" class="live-players"></div>
+          </div>
+          <div class="live-card">
+            <div class="live-card-hd">Your score</div>
+            <div class="live-score" id="live-score">0</div>
+            <div class="live-muted" id="live-rank">Watching</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

@@ -2,9 +2,9 @@
 
 Target release: **2.0.0-beta.1**
 Scope: all **learning, research, visual, utility, social, and teaching** tools
-are live (Community, Classrooms, Parent Portal, AuTron Academy Architect,
-Public Courses, Survey & Questions, AuTron Mailings, and the rest). Only the
-remaining realtime tools (Study Rooms, Live Quiz) stay `soon`.
+are live — **41 of 41**, including Study Rooms, Live Quiz, Community,
+Classrooms, Parent Portal, AuTron Academy Architect, Public Courses, Survey &
+Questions, and AuTron Mailings. Nothing in the catalogue is `soon`.
 
 ---
 
@@ -48,6 +48,10 @@ remaining realtime tools (Study Rooms, Live Quiz) stay `soon`.
       questions render; save and reopen.
 - [ ] AuTron Real Sources returns linked sources; AuTron Filing Sorter proposes
       folders and applies them.
+- [ ] **Study Rooms**: create a room, join it from a second account, send chat,
+      save notes, add and complete a goal, run the timer, close and reopen.
+- [ ] **Live Quiz**: host a short quiz, join as a guest with a name, answer
+      each question type, reveal, finish, and check the final leaderboard.
 
 ## 4. Publish
 
@@ -83,10 +87,11 @@ cp var/backups/quizforge-<date>.db var/quizforge.db
 - **Ollama** is wired but untested on this machine; OpenRouter and Gemini are the
   supported AI providers today.
 - **SQLite** is the only supported database. Postgres comes later.
-- Realtime tools are not implemented yet; their workspaces show a "soon"
-  placeholder. Live today: Community, Classrooms, Parent Portal, AuTron
-  Academy Architect, Public Courses, Survey & Questions, and AuTron Mailings.
-  Still `soon`: Study Rooms, Live Quiz.
+- **Realtime tools use HTTP polling**, not WebSockets: Study Rooms refreshes
+  every 3 s and Live Quiz every 2 s. Updates can lag a couple of seconds on a
+  slow connection, and polling stops when you leave the view.
+- **Live Quiz skips `ordering` and `matching` questions** because they cannot
+  be answered with a single tap; every other question type is supported.
 
 ## Reporting
 

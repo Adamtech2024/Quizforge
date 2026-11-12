@@ -255,6 +255,8 @@ function nav(view,skipHash){
   else if(view==='classrooms')clsLoad();
   else if(view==='parent-portal')parLoad();
   else if(view==='community')comLoad();
+  else if(view==='study-rooms')studyLoad();
+  else if(view==='live-quiz')liveLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -15399,6 +15401,1219 @@ async function comSetPostStatus(id, action){
     comLoadFeed(true);
   }catch(err){ toast(err.message || 'Could not update the post', 'error'); }
 }
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 17 — STUDY ROOMS
+═══════════════════════════════════════════════════════ */
+const srState = {
+  list: [], room: null, members: [], messages: [], tasks: [],
+  lastMessageId: 0, poll: null, tick: null, notesDirty: false,
+  timerDeadline: 0, timerLeft: 0, renderedMessages: ''
+};
+
+function srEl(id){ return document.getElementById(id); }
+
+function srTimeAgo(value){
+  if(!value) return '';
+  const then = new Date(value).getTime();
+  if(!Number.isFinite(then)) return '';
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000));
+  if(secs < 45) return 'just now';
+  if(secs < 3600) return Math.round(secs / 60) + 'm ago';
+  if(secs < 86400) return Math.round(secs / 3600) + 'h ago';
+  return Math.round(secs / 86400) + 'd ago';
+}
+
+function srClock(value){
+  if(!value) return '';
+  const date = new Date(value);
+  if(Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+
+function studyLoad(){
+  const note = srEl('study-auth-note');
+  if(note) note.style.display = currentUser ? 'none' : 'block';
+  studyShowLobby();
+  if(!currentUser){
+    srState.list = [];
+    studyRenderList();
+    return;
+  }
+  studyLoadList();
+}
+
+function studyShowLobby(){
+  studyStopPolling();
+  srState.room = null;
+  srState.members = [];
+  srState.messages = [];
+  srState.tasks = [];
+  srState.lastMessageId = 0;
+  srState.notesDirty = false;
+  srState.timerDeadline = 0;
+  srState.timerLeft = 0;
+  const lobby = srEl('study-lobby');
+  const room = srEl('study-room');
+  if(lobby) lobby.style.display = 'block';
+  if(room) room.style.display = 'none';
+}
+
+function studyStopPolling(){
+  if(srState.poll){ clearInterval(srState.poll); srState.poll = null; }
+  if(srState.tick){ clearInterval(srState.tick); srState.tick = null; }
+}
+
+function studyToggleCreate(show){
+  const box = srEl('study-create');
+  if(!box) return;
+  const next = show === undefined ? box.style.display === 'none' : !!show;
+  box.style.display = next ? 'block' : 'none';
+  if(next){
+    const join = srEl('study-join'); if(join) join.style.display = 'none';
+    const input = srEl('study-new-name'); if(input) input.focus();
+  }
+}
+
+function studyToggleJoin(show){
+  const box = srEl('study-join');
+  if(!box) return;
+  const next = show === undefined ? box.style.display === 'none' : !!show;
+  box.style.display = next ? 'block' : 'none';
+  if(next){
+    const create = srEl('study-create'); if(create) create.style.display = 'none';
+    const input = srEl('study-join-code'); if(input) input.focus();
+  }
+}
+
+async function studyLoadList(){
+  if(!currentUser){ studyRenderList(); return; }
+  const grid = srEl('study-list');
+  if(grid && !srState.list.length) grid.innerHTML = '<div class="study-loading"><div class="spinner"></div></div>';
+  try{
+    const data = await apiJSON('/api/study-rooms', 'GET');
+    srState.list = Array.isArray(data.rooms) ? data.rooms : [];
+  }catch(err){
+    if(grid) grid.innerHTML = '';
+    toast(err.message || 'Could not load study rooms', 'error');
+    return;
+  }
+  studyRenderList();
+}
+
+function studyRenderList(){
+  const grid = srEl('study-list');
+  if(!grid) return;
+  if(!currentUser){
+    grid.innerHTML = '<div class="mail-empty">Sign in to create a room or join one with a code.</div>';
+    return;
+  }
+  if(!srState.list.length){
+    grid.innerHTML = '<div class="mail-empty">No rooms yet. Create one, or join a friend’s room with their code.</div>';
+    return;
+  }
+  grid.innerHTML = srState.list.map(room => {
+    const closed = room.status !== 'open';
+    return `<div class="study-room-card${closed ? ' closed' : ''}" onclick="studyOpen('${esc(room.id)}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'){studyOpen('${esc(room.id)}')}">
+      <div class="study-room-card-top">
+        <span class="study-room-card-name">${esc(room.name)}</span>
+        <span class="badge ${closed ? 'badge-dim' : 'badge-gold'}">${closed ? 'Closed' : 'Open'}</span>
+      </div>
+      <div class="study-room-card-topic">${esc(room.topic || 'General study')}</div>
+      <div class="study-room-card-foot">
+        <span class="study-code-chip">${esc(room.code)}</span>
+        <span class="study-muted">${room.onlineCount || 0} online · ${room.memberCount || 0} members</span>
+      </div>
+      <div class="study-room-card-last">${room.lastMessage ? '💬 ' + esc(room.lastMessage.body) : 'No messages yet'}</div>
+    </div>`;
+  }).join('');
+}
+
+async function studyCreate(){
+  if(!currentUser) return toast('Sign in to create a study room', 'warn');
+  const name = (srEl('study-new-name')?.value || '').trim();
+  const topic = (srEl('study-new-topic')?.value || '').trim();
+  if(!name) return toast('Give the room a name first', 'warn');
+  try{
+    const data = await postJSON('/api/study-rooms', {name, topic});
+    studyToggleCreate(false);
+    if(srEl('study-new-name')) srEl('study-new-name').value = '';
+    if(srEl('study-new-topic')) srEl('study-new-topic').value = '';
+    studyEnterRoom(data);
+    toast('Study room created');
+  }catch(err){ toast(err.message || 'Could not create the room', 'error'); }
+}
+
+async function studyJoin(){
+  if(!currentUser) return toast('Sign in to join a study room', 'warn');
+  const code = (srEl('study-join-code')?.value || '').trim().toUpperCase();
+  if(!code) return toast('Enter the room code', 'warn');
+  try{
+    const data = await postJSON('/api/study-rooms/join', {code});
+    studyToggleJoin(false);
+    if(srEl('study-join-code')) srEl('study-join-code').value = '';
+    studyEnterRoom(data);
+    toast('Joined the study room');
+  }catch(err){ toast(err.message || 'Could not join that room', 'error'); }
+}
+
+async function studyOpen(roomId){
+  if(!roomId) return;
+  try{
+    const data = await apiJSON('/api/study-rooms/' + encodeURIComponent(roomId) + '/state', 'GET');
+    studyEnterRoom(data);
+  }catch(err){ toast(err.message || 'Could not open that room', 'error'); }
+}
+
+function studyEnterRoom(data){
+  studyStopPolling();
+  srState.room = null;
+  srState.members = [];
+  srState.messages = [];
+  srState.tasks = [];
+  srState.lastMessageId = 0;
+  srState.notesDirty = false;
+  srState.renderedMessages = '';
+  const lobby = srEl('study-lobby');
+  const room = srEl('study-room');
+  if(lobby) lobby.style.display = 'none';
+  if(room) room.style.display = 'block';
+  studyApplyState(data || {});
+  srState.poll = setInterval(studyPoll, 3000);
+  srState.tick = setInterval(studyTick, 1000);
+}
+
+function studyBack(){
+  studyShowLobby();
+  studyLoadList();
+}
+
+async function studyPoll(){
+  if(!srState.room || activeView !== 'study-rooms') return;
+  const roomId = srState.room.id;
+  try{
+    const data = await apiJSON(
+      '/api/study-rooms/' + encodeURIComponent(roomId) + '/state?afterMessageId=' + encodeURIComponent(srState.lastMessageId),
+      'GET'
+    );
+    if(srState.room && srState.room.id === roomId) studyApplyState(data);
+  }catch(err){
+    const message = String(err.message || '');
+    if(/join this room|not found/i.test(message)){
+      studyStopPolling();
+      toast(message, 'error');
+      studyShowLobby();
+      studyLoadList();
+    }
+  }
+}
+
+function studyApplyState(data){
+  if(!data || !data.room) return;
+  const room = data.room;
+  const fresh = !srState.room || srState.room.id !== room.id;
+  const incoming = Array.isArray(data.messages) ? data.messages : [];
+  if(fresh){
+    srState.messages = incoming.slice(-100);
+    srState.lastMessageId = Number(data.lastMessageId || 0);
+  }else if(incoming.length){
+    const seen = new Set(srState.messages.map(row => row.id));
+    incoming.forEach(row => {
+      if(row && !seen.has(row.id)){ srState.messages.push(row); seen.add(row.id); }
+    });
+    srState.messages = srState.messages.slice(-200);
+  }
+  if(Number(data.lastMessageId || 0) > srState.lastMessageId){
+    srState.lastMessageId = Number(data.lastMessageId);
+  }
+  srState.room = room;
+  srState.members = Array.isArray(data.members) ? data.members : [];
+  srState.tasks = Array.isArray(data.tasks) ? data.tasks : [];
+
+  const timer = room.timer || {};
+  srState.timerLeft = Math.max(0, Number(timer.remaining || 0));
+  srState.timerDeadline = timer.running && timer.endsAt
+    ? Date.now() + (Number(timer.remaining || 0) * 1000)
+    : 0;
+
+  const nameEl = srEl('study-room-name');
+  if(nameEl) nameEl.textContent = room.name || 'Study room';
+  const topicEl = srEl('study-room-topic');
+  if(topicEl) topicEl.textContent = (room.topic || 'General study') + (room.status === 'closed' ? ' · Closed' : '');
+  const roleEl = srEl('study-room-role');
+  if(roleEl) roleEl.textContent = room.isHost ? 'Host' : 'Member';
+  const codeEl = srEl('study-invite-code');
+  if(codeEl) codeEl.textContent = room.code || '—';
+
+  const closeBtn = srEl('study-room-close');
+  if(closeBtn){
+    closeBtn.style.display = room.isHost ? 'inline-flex' : 'none';
+    closeBtn.textContent = room.status === 'open' ? 'Close room' : 'Reopen room';
+  }
+  const deleteBtn = srEl('study-delete-btn');
+  if(deleteBtn) deleteBtn.style.display = room.isHost ? 'inline-flex' : 'none';
+
+  const controls = srEl('study-timer-controls');
+  if(controls){
+    controls.querySelectorAll('button').forEach(btn => { btn.disabled = !room.isHost; });
+    const mins = srEl('study-timer-mins');
+    if(mins) mins.disabled = !room.isHost;
+  }
+  const timerNote = srEl('study-timer-note');
+  if(timerNote) timerNote.textContent = room.isHost
+    ? 'You control the group timer. Everyone sees the same countdown.'
+    : 'Only the room host can start or pause the timer.';
+
+  studyRenderTimer();
+  studyRenderMembers();
+  studyRenderTasks();
+  studyRenderChat();
+  studyRenderNotes(room);
+}
+
+function studyRenderNotes(room){
+  const notes = srEl('study-notes');
+  if(notes && !srState.notesDirty && notes.value !== (room.notes || '')){
+    notes.value = room.notes || '';
+  }
+  const meta = srEl('study-notes-meta');
+  if(meta){
+    if(room.notesUpdatedAt){
+      meta.textContent = 'Saved ' + srTimeAgo(room.notesUpdatedAt) + (room.notesUpdatedBy ? ' by ' + room.notesUpdatedBy : '');
+    }else{
+      meta.textContent = 'Shared with everyone in this room';
+    }
+  }
+}
+
+function studyNotesDirty(){
+  srState.notesDirty = true;
+  const status = srEl('study-notes-status');
+  if(status) status.textContent = 'Unsaved changes';
+}
+
+async function studySaveNotes(){
+  if(!srState.room) return;
+  const notes = srEl('study-notes')?.value || '';
+  const status = srEl('study-notes-status');
+  if(status) status.textContent = 'Saving…';
+  try{
+    const data = await apiJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/notes', 'PATCH', {notes});
+    srState.notesDirty = false;
+    if(srState.room){
+      srState.room.notes = data.notes || '';
+      srState.room.notesUpdatedAt = data.notesUpdatedAt;
+      srState.room.notesUpdatedBy = data.notesUpdatedBy;
+    }
+    if(status) status.textContent = 'Saved';
+    studyRenderNotes(srState.room || {});
+  }catch(err){
+    if(status) status.textContent = 'Could not save';
+    toast(err.message || 'Could not save the notes', 'error');
+  }
+}
+
+function studyRenderTimer(){
+  const display = srEl('study-timer-display');
+  if(!display) return;
+  if(srState.timerDeadline){
+    srState.timerLeft = Math.max(0, Math.ceil((srState.timerDeadline - Date.now()) / 1000));
+  }
+  const left = Math.max(0, Number(srState.timerLeft || 0));
+  const mins = Math.floor(left / 60);
+  const secs = left % 60;
+  display.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  display.classList.toggle('done', left <= 0);
+  const label = srEl('study-timer-label');
+  if(label){
+    const running = !!srState.timerDeadline;
+    label.textContent = running ? (left > 0 ? 'Focus timer running' : 'Time is up') : 'Paused';
+  }
+}
+
+function studyTick(){
+  if(activeView !== 'study-rooms' || !srState.room) return;
+  if(srState.timerDeadline){
+    srState.timerLeft = Math.max(0, Math.ceil((srState.timerDeadline - Date.now()) / 1000));
+    if(srState.timerLeft <= 0){
+      srState.timerDeadline = 0;
+      const note = srEl('study-timer-note');
+      if(note) note.textContent = '⏰ Time is up — take a short break, then set the next sprint.';
+    }
+  }
+  studyRenderTimer();
+}
+
+async function studyTimer(action){
+  if(!srState.room) return;
+  const body = {action};
+  if(action === 'start'){
+    const mins = Number(srEl('study-timer-mins')?.value || 25);
+    if(!Number.isFinite(mins) || mins < 1 || mins > 120){
+      return toast('Choose between 1 and 120 minutes', 'warn');
+    }
+    body.seconds = Math.round(mins * 60);
+  }
+  try{
+    const data = await postJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/timer', body);
+    const timer = data.timer || {};
+    if(srState.room){
+      srState.room.timer = timer;
+      srState.timerLeft = Math.max(0, Number(timer.remaining || 0));
+      srState.timerDeadline = timer.running && timer.endsAt
+        ? Date.now() + (Number(timer.remaining || 0) * 1000)
+        : 0;
+    }
+    const note = srEl('study-timer-note');
+    if(note) note.textContent = timer.running
+      ? 'Focus timer is running for everyone in the room.'
+      : 'Timer paused. Everyone sees the same countdown.';
+    studyRenderTimer();
+    toast(action === 'start' ? 'Timer started' : action === 'reset' ? 'Timer reset' : 'Timer ' + action + 'd');
+  }catch(err){ toast(err.message || 'Could not update the timer', 'error'); }
+}
+
+function studyRenderMembers(){
+  const box = srEl('study-members');
+  const online = srEl('study-online');
+  const members = srState.members || [];
+  if(online) online.textContent = members.filter(row => row.online).length + ' online';
+  if(!box) return;
+  if(!members.length){
+    box.innerHTML = '<div class="study-empty">No one here yet.</div>';
+    return;
+  }
+  box.innerHTML = members.map(member => `<div class="study-member">
+    <span class="study-dot${member.online ? ' on' : ''}" title="${member.online ? 'Online' : 'Away'}"></span>
+    <span class="study-member-name">${esc(member.name)}</span>
+    ${member.role === 'host' ? '<span class="study-role-tag">host</span>' : ''}
+    ${member.isYou ? '<span class="study-you">you</span>' : ''}
+  </div>`).join('');
+}
+
+function studyRenderTasks(){
+  const box = srEl('study-tasks');
+  const count = srEl('study-task-count');
+  const tasks = srState.tasks || [];
+  if(count) count.textContent = tasks.filter(row => row.done).length + '/' + tasks.length + ' done';
+  if(!box) return;
+  if(!tasks.length){
+    box.innerHTML = '<div class="study-empty">Add a shared goal for this session.</div>';
+    return;
+  }
+  box.innerHTML = tasks.map(task => `<div class="study-task${task.done ? ' done' : ''}">
+    <button class="study-task-check${task.done ? ' on' : ''}" onclick="studyTaskToggle(${Number(task.id)}, ${task.done ? 'false' : 'true'})" aria-label="${task.done ? 'Mark not done' : 'Mark done'}">${task.done ? '✓' : ''}</button>
+    <span class="study-task-title" onclick="studyTaskToggle(${Number(task.id)}, ${task.done ? 'false' : 'true'})">${esc(task.title)}</span>
+    ${task.canEdit ? `<button class="study-task-del" onclick="studyTaskDelete(${Number(task.id)})" title="Delete goal">✕</button>` : ''}
+  </div>`).join('');
+}
+
+async function studyAddTask(){
+  if(!srState.room) return;
+  const input = srEl('study-task-input');
+  const title = (input?.value || '').trim();
+  if(!title) return toast('Write a goal first', 'warn');
+  try{
+    const data = await postJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/tasks', {title});
+    if(input) input.value = '';
+    if(data.task) srState.tasks.push(data.task);
+    studyRenderTasks();
+  }catch(err){ toast(err.message || 'Could not add the goal', 'error'); }
+}
+
+async function studyTaskToggle(taskId, done){
+  if(!srState.room) return;
+  try{
+    const data = await apiJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/tasks/' + encodeURIComponent(taskId), 'PATCH', {done: !!done});
+    if(data.task){
+      const index = srState.tasks.findIndex(row => row.id === data.task.id);
+      if(index >= 0) srState.tasks[index] = data.task;
+      studyRenderTasks();
+    }
+  }catch(err){ toast(err.message || 'Could not update the goal', 'error'); }
+}
+
+function studyTaskDelete(taskId){
+  if(!srState.room) return;
+  confirm2('Delete this goal?', 'Everyone in the room will lose this shared goal.', async () => {
+    try{
+      await apiJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/tasks/' + encodeURIComponent(taskId), 'DELETE');
+      srState.tasks = srState.tasks.filter(row => row.id !== taskId);
+      studyRenderTasks();
+      toast('Goal deleted');
+    }catch(err){ toast(err.message || 'Could not delete the goal', 'error'); }
+  });
+}
+
+function studyRenderChat(){
+  const box = srEl('study-chat');
+  if(!box) return;
+  const signature = srState.messages.length + ':' + (srState.messages.length ? srState.messages[srState.messages.length - 1].id : 0);
+  if(signature === srState.renderedMessages) return;
+  srState.renderedMessages = signature;
+  if(!srState.messages.length){
+    box.innerHTML = '<div class="study-empty">Say hello — messages appear for everyone in the room.</div>';
+    return;
+  }
+  box.innerHTML = srState.messages.map(message => {
+    const mine = currentUser && message.userId === currentUser.id;
+    return `<div class="study-msg${mine ? ' me' : ''}">
+      <div class="study-msg-hd">
+        <span class="study-msg-author">${esc(message.author || 'Member')}</span>
+        <span class="study-msg-time">${srClock(message.createdAt)}</span>
+      </div>
+      <div class="study-msg-body">${esc(message.body)}</div>
+    </div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+  const count = srEl('study-chat-count');
+  if(count) count.textContent = srState.messages.length + ' messages';
+}
+
+async function studySendMessage(){
+  if(!srState.room) return;
+  const input = srEl('study-msg-input');
+  const body = (input?.value || '').trim();
+  if(!body) return;
+  try{
+    const data = await postJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/messages', {body});
+    if(input) input.value = '';
+    if(data.message){
+      const seen = srState.messages.some(row => row.id === data.message.id);
+      if(!seen) srState.messages.push(data.message);
+      srState.messages = srState.messages.slice(-200);
+      srState.renderedMessages = '';
+      studyRenderChat();
+    }
+    if(Number(data.lastMessageId || 0) > srState.lastMessageId){
+      srState.lastMessageId = Number(data.lastMessageId);
+    }
+    if(input) input.focus();
+  }catch(err){ toast(err.message || 'Could not send the message', 'error'); }
+}
+
+async function studyToggleStatus(){
+  if(!srState.room) return;
+  const next = srState.room.status === 'open' ? 'closed' : 'open';
+  try{
+    const data = await apiJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id), 'PATCH', {status: next});
+    if(data.room) srState.room = data.room;
+    const topicEl = srEl('study-room-topic');
+    if(topicEl && data.room) topicEl.textContent = (data.room.topic || 'General study') + (data.room.status === 'closed' ? ' · Closed' : '');
+    const closeBtn = srEl('study-room-close');
+    if(closeBtn) closeBtn.textContent = next === 'open' ? 'Close room' : 'Reopen room';
+    toast(next === 'open' ? 'Room reopened' : 'Room closed to new members');
+  }catch(err){ toast(err.message || 'Could not change the room status', 'error'); }
+}
+
+function studyDelete(){
+  if(!srState.room) return;
+  confirm2('Delete this study room?', 'Chat, notes, goals, and the timer will be permanently removed for everyone.', async () => {
+    try{
+      await apiJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id), 'DELETE');
+      toast('Study room deleted');
+      studyBack();
+    }catch(err){ toast(err.message || 'Could not delete the room', 'error'); }
+  });
+}
+
+function studyLeave(){
+  if(!srState.room) return;
+  confirm2('Leave this study room?', 'You can rejoin later with the room code.', async () => {
+    try{
+      await postJSON('/api/study-rooms/' + encodeURIComponent(srState.room.id) + '/leave', {});
+      toast('Left the study room');
+      studyBack();
+    }catch(err){ toast(err.message || 'Could not leave the room', 'error'); }
+  });
+}
+
+function studyCopyCode(){
+  const code = srState.room && srState.room.code;
+  if(!code) return toast('No room code yet', 'warn');
+  patch17Copy(code, 'Room code copied');
+}
+
+function patch17Copy(text, message){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text)
+      .then(() => toast(message || 'Copied to clipboard'))
+      .catch(() => toast('Copy failed', 'warn'));
+    return;
+  }
+  try{
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    if(document.execCommand) document.execCommand('copy');
+    area.remove();
+    toast(message || 'Copied to clipboard');
+  }catch{ toast('Copy failed', 'warn'); }
+}
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 17 — LIVE QUIZ
+═══════════════════════════════════════════════════════ */
+const lqState = {
+  quizzes: [], quizId: '', code: '', token: '', state: null, player: null,
+  poll: null, tick: null, deadline: 0, renderedKey: '', questionIndex: -1,
+  answering: false, selected: null, multi: [], expiredNotified: false, polling: false
+};
+
+function lqEl(id){ return document.getElementById(id); }
+
+function liveLoad(){
+  const note = lqEl('live-auth-note');
+  if(note) note.style.display = currentUser ? 'none' : 'block';
+  liveShowLobby();
+  liveLoadQuizzes();
+  if(currentUser) liveLoadMine();
+  else liveRenderRecent({hosted:[], joined:[]});
+  const nameInput = lqEl('live-join-name');
+  if(nameInput && !nameInput.value){
+    try{ nameInput.value = localStorage.getItem('qf3_live_name') || ''; }catch{}
+  }
+}
+
+function liveShowLobby(){
+  liveStopPolling();
+  lqState.code = '';
+  lqState.token = '';
+  lqState.state = null;
+  lqState.player = null;
+  lqState.renderedKey = '';
+  lqState.questionIndex = -1;
+  lqState.answering = false;
+  lqState.selected = null;
+  lqState.multi = [];
+  lqState.deadline = 0;
+  lqState.expiredNotified = false;
+  const lobby = lqEl('live-lobby');
+  const game = lqEl('live-game');
+  if(lobby) lobby.style.display = 'block';
+  if(game) game.style.display = 'none';
+}
+
+function liveShowGame(){
+  const lobby = lqEl('live-lobby');
+  const game = lqEl('live-game');
+  if(lobby) lobby.style.display = 'none';
+  if(game) game.style.display = 'block';
+}
+
+function liveLoadQuizzes(){
+  const select = lqEl('live-quiz-select');
+  if(!select) return;
+  const quizzes = (DB.get('quizzes') || []).map(normalizeQuiz).filter(quiz => (quiz.questions || []).length);
+  lqState.quizzes = quizzes;
+  if(!quizzes.length){
+    select.innerHTML = '<option value="">No quizzes yet — create one first</option>';
+    lqState.quizId = '';
+    return;
+  }
+  select.innerHTML = quizzes.map(quiz =>
+    `<option value="${esc(quiz.id)}">${esc(quiz.title)} · ${quiz.questions.length} questions</option>`
+  ).join('');
+  lqState.quizId = quizzes[0].id;
+}
+
+function liveSelectQuiz(id){
+  lqState.quizId = id || '';
+}
+
+async function liveLoadMine(){
+  try{
+    const data = await apiJSON('/api/live-quiz/mine', 'GET');
+    liveRenderRecent(data || {});
+  }catch(err){
+    liveRenderRecent({hosted:[], joined:[]});
+  }
+}
+
+function liveRenderRecent(data){
+  const hosted = lqEl('live-hosted');
+  const joined = lqEl('live-joined');
+  if(hosted){
+    const list = Array.isArray(data.hosted) ? data.hosted : [];
+    hosted.innerHTML = list.length
+      ? '<div class="live-recent-title">Your hosted games</div>' + list.map(item =>
+          `<button class="live-recent-item" onclick="liveOpenHosted('${esc(item.code)}')">
+            <span class="live-recent-code">${esc(item.code)}</span>
+            <span class="live-recent-name">${esc(item.quizTitle || 'Live quiz')}</span>
+            <span class="live-recent-meta">${item.status === 'lobby' ? 'Lobby' : item.status === 'active' ? 'Live now' : 'Finished'} · ${Number(item.playerCount || 0)} players →</span>
+          </button>`).join('')
+      : '';
+  }
+  if(joined){
+    const tokens = liveTokenMap();
+    const list = Array.isArray(data.joined) ? data.joined.filter(item => tokens[item.code]) : [];
+    joined.innerHTML = list.length
+      ? '<div class="live-recent-title">Games you joined</div>' + list.map(item =>
+          `<button class="live-recent-item" onclick="liveOpenJoined('${esc(item.code)}')">
+            <span class="live-recent-code">${esc(item.code)}</span>
+            <span class="live-recent-name">${esc(item.quizTitle || 'Live quiz')}</span>
+            <span class="live-recent-meta">${item.status === 'lobby' ? 'Lobby' : item.status === 'active' ? 'Live now' : 'Finished'} →</span>
+          </button>`).join('')
+      : '';
+  }
+  if(hosted && !hosted.innerHTML) hosted.innerHTML = '<div class="live-empty">No hosted games yet.</div>';
+  if(joined && !joined.innerHTML) joined.innerHTML = '<div class="live-empty">No joined games yet.</div>';
+}
+
+function liveTokenMap(){
+  try{ return JSON.parse(localStorage.getItem('qf3_live_tokens') || '{}') || {}; }catch{ return {}; }
+}
+
+function liveSaveToken(code, token){
+  const map = liveTokenMap();
+  if(token) map[code] = token;
+  else delete map[code];
+  try{ localStorage.setItem('qf3_live_tokens', JSON.stringify(map)); }catch{}
+}
+
+async function liveCreate(){
+  if(!currentUser) return toast('Sign in to host a live quiz', 'warn');
+  if(!lqState.quizId){
+    liveLoadQuizzes();
+    if(!lqState.quizId) return toast('Create a quiz with questions first', 'warn');
+  }
+  const quiz = lqState.quizzes.find(item => item.id === lqState.quizId);
+  if(!quiz) return toast('Choose a quiz to host', 'warn');
+  if(!(quiz.questions || []).length) return toast('That quiz has no questions yet', 'warn');
+  const seconds = Math.max(5, Math.min(300, Number(lqEl('live-seconds')?.value || 20) || 20));
+  try{
+    const data = await postJSON('/api/live-quiz', {
+      quizId: quiz.id,
+      title: quiz.title,
+      questions: quiz.questions,
+      questionSeconds: seconds
+    });
+    lqState.code = String(data.session?.code || '').toUpperCase();
+    lqState.token = '';
+    liveApplyState(data);
+    liveShowGame();
+    liveStartPolling();
+    toast('Live game created — share the code');
+  }catch(err){ toast(err.message || 'Could not create the live game', 'error'); }
+}
+
+async function liveJoin(){
+  const code = String(lqEl('live-join-code')?.value || '').trim().toUpperCase();
+  if(!code) return toast('Enter the game code', 'warn');
+  const name = String(lqEl('live-join-name')?.value || '').trim();
+  if(!currentUser && !name) return toast('Enter your name to join', 'warn');
+  const saved = liveTokenMap()[code] || '';
+  try{
+    const data = await postJSON('/api/live-quiz/join', {code, name, playerToken: saved});
+    lqState.code = code;
+    lqState.token = data.token || saved || '';
+    if(lqState.token) liveSaveToken(code, lqState.token);
+    if(!currentUser && name){
+      try{ localStorage.setItem('qf3_live_name', name); }catch{}
+    }
+    liveApplyState(data.state || {});
+    liveShowGame();
+    liveStartPolling();
+    toast('Joined the live game');
+  }catch(err){ toast(err.message || 'Could not join that game', 'error'); }
+}
+
+function liveOpenHosted(code){
+  if(!code) return;
+  liveOpen(code, '');
+}
+
+function liveOpenJoined(code){
+  const token = liveTokenMap()[code] || '';
+  if(!token) return toast('Join the game again to reclaim your player slot', 'warn');
+  liveOpen(code, token);
+}
+
+function liveOpen(code, token){
+  lqState.code = String(code || '').toUpperCase();
+  lqState.token = token || '';
+  lqState.state = null;
+  lqState.player = null;
+  lqState.renderedKey = '';
+  lqState.questionIndex = -1;
+  lqState.answering = false;
+  lqState.selected = null;
+  lqState.multi = [];
+  lqState.deadline = 0;
+  lqState.expiredNotified = false;
+  liveShowGame();
+  liveStartPolling();
+  livePoll(true);
+}
+
+function liveStartPolling(){
+  liveStopPolling();
+  if(!lqState.code) return;
+  lqState.poll = setInterval(() => livePoll(), 2000);
+  lqState.tick = setInterval(liveTick, 500);
+}
+
+function liveStopPolling(){
+  if(lqState.poll){ clearInterval(lqState.poll); lqState.poll = null; }
+  if(lqState.tick){ clearInterval(lqState.tick); lqState.tick = null; }
+}
+
+async function livePoll(force){
+  if(!lqState.code || lqState.polling) return;
+  if(!force && activeView !== 'live-quiz') return;
+  lqState.polling = true;
+  try{
+    const query = lqState.token ? '?playerToken=' + encodeURIComponent(lqState.token) : '';
+    const response = await fetch('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/state' + query, {
+      headers: authHeaders()
+    });
+    let data = {};
+    try{ data = await response.json(); }catch{}
+    if(!response.ok){
+      if(response.status === 403 || response.status === 404){
+        toast(data.detail || 'This live game is no longer available', 'error');
+        liveLeave(true);
+      }
+      return;
+    }
+    liveApplyState(data);
+  }catch(err){
+    /* A dropped poll is harmless; the next tick retries. */
+  }finally{
+    lqState.polling = false;
+  }
+}
+
+function liveApplyState(data){
+  if(!data || !data.session) return;
+  lqState.state = data;
+  lqState.player = data.player || null;
+  if(data.player && data.player.status && data.player.status !== 'joined'){
+    liveSaveToken(lqState.code, '');
+    toast('You were removed from this live game', 'error');
+    liveLeave(true);
+    return;
+  }
+  if(data.session.code) lqState.code = String(data.session.code).toUpperCase();
+
+  const session = data.session;
+  const question = data.question || null;
+  const isHost = !!session.isHost;
+  const title = lqEl('live-title');
+  if(title) title.textContent = session.quizTitle || 'Live quiz';
+  const hostName = lqEl('live-host-name');
+  if(hostName) hostName.textContent = session.host ? 'Hosted by ' + (session.host.name || session.host.username) : '';
+  const codeEl = lqEl('live-code');
+  if(codeEl) codeEl.textContent = lqState.code || '—';
+  const lobbyCode = lqEl('live-lobby-code');
+  if(lobbyCode) lobbyCode.textContent = lqState.code || '—';
+  const statusEl = lqEl('live-status');
+  if(statusEl){
+    statusEl.textContent = session.status === 'active' ? 'Live' : session.status === 'finished' ? 'Finished' : 'Lobby';
+    statusEl.className = 'live-status ' + (session.status || 'lobby');
+  }
+
+  const lobbyPanel = lqEl('live-lobby-panel');
+  const questionPanel = lqEl('live-question-panel');
+  const finalPanel = lqEl('live-final-panel');
+  if(lobbyPanel) lobbyPanel.style.display = session.status === 'lobby' ? 'block' : 'none';
+  if(questionPanel) questionPanel.style.display = session.status === 'active' ? 'block' : 'none';
+  if(finalPanel) finalPanel.style.display = session.status === 'finished' ? 'block' : 'none';
+
+  const startBtn = lqEl('live-start-btn');
+  if(startBtn){
+    startBtn.style.display = isHost && session.status === 'lobby' ? 'inline-flex' : 'none';
+    startBtn.disabled = !isHost;
+  }
+  const waiting = lqEl('live-lobby-players');
+  if(waiting){
+    if(isHost){
+      const players = Array.isArray(data.players) ? data.players : [];
+      waiting.innerHTML = players.length
+        ? players.map(player => `<div class="live-waiting-player"><span class="study-dot${player.online ? ' on' : ''}"></span>${esc(player.name)}</div>`).join('')
+        : '<div class="live-empty">Waiting for players to join…</div>';
+    }else{
+      waiting.innerHTML = `<div class="live-empty">You are in. The host will start the game soon.</div>`;
+    }
+  }
+
+  const controls = lqEl('live-host-controls');
+  if(controls) controls.style.display = isHost && session.status === 'active' ? 'flex' : 'none';
+  const revealBtn = lqEl('live-reveal-btn');
+  if(revealBtn) revealBtn.style.display = question && question.revealed ? 'none' : 'inline-flex';
+  const nextBtn = lqEl('live-next-btn');
+  if(nextBtn && question){
+    nextBtn.textContent = question.index >= question.total - 1 ? 'Finish game →' : 'Next question →';
+  }
+  const finishBtn = lqEl('live-finish-btn');
+  if(finishBtn) finishBtn.style.display = session.status === 'active' ? 'inline-flex' : 'none';
+
+  lqState.deadline = question && question.secondsRemaining != null
+    ? Date.now() + Math.max(0, Number(question.secondsRemaining)) * 1000
+    : 0;
+  if(question && question.index !== lqState.questionIndex){
+    lqState.questionIndex = question.index;
+    lqState.expiredNotified = false;
+    lqState.multi = [];
+    lqState.selected = null;
+  }
+
+  if(session.status === 'active' && question){
+    const answer = data.answer || null;
+    const answerChoice = answer ? JSON.stringify(answer.choice) : '';
+    const key = [session.code, question.index, question.revealed ? 1 : 0, answerChoice].join(':');
+    if(key !== lqState.renderedKey){
+      lqState.renderedKey = key;
+      liveRenderQuestion(question, answer);
+    }
+  }else if(session.status === 'finished'){
+    lqState.renderedKey = '';
+  }
+
+  liveRenderReveal();
+  liveRenderBoard();
+  liveRenderPlayers();
+  liveRenderScore();
+  liveRenderAnswerNote();
+  liveTick();
+  if(session.status === 'finished' && lqState.poll) liveStopPolling();
+}
+
+function liveRenderQuestion(question, answer){
+  const text = lqEl('live-q-text');
+  if(text) text.textContent = question.q || '';
+  const counter = lqEl('live-q-counter');
+  if(counter) counter.textContent = 'Question ' + (question.index + 1) + ' of ' + question.total;
+  const type = lqEl('live-q-type');
+  if(type){
+    const labels = {mcq:'Multiple choice', tf:'True / False', multiselect:'Multi-select', fill:'Fill in the blank', short:'Short answer', numeric:'Number', cloze:'Fill in the blank'};
+    type.textContent = labels[question.type] || 'Question';
+  }
+  const image = lqEl('live-q-image');
+  if(image){
+    image.innerHTML = question.image
+      ? `<img src="${esc(question.image)}" alt="" loading="lazy"/>`
+      : '';
+  }
+  const box = lqEl('live-options');
+  if(!box) return;
+  const options = Array.isArray(question.options) ? question.options : [];
+  const revealed = !!question.revealed;
+  const answered = !!answer;
+  const locked = answered || revealed;
+  const picked = answer
+    ? (Array.isArray(answer.choice) ? answer.choice.map(Number) : [Number(answer.choice)])
+    : (question.type === 'multiselect' ? lqState.multi : (lqState.selected === null ? [] : [lqState.selected]));
+  const correctSet = question.type === 'multiselect'
+    ? new Set((Array.isArray(question.correct) ? question.correct : []).map(Number))
+    : new Set([Number(question.correct)]);
+
+  if(['fill', 'short', 'numeric', 'cloze'].includes(question.type)){
+    const value = answer ? String(answer.choice ?? '') : '';
+    box.innerHTML = `<div class="live-text-form">
+      <input class="input" id="live-text-answer" maxlength="500" placeholder="Type your answer..." value="${esc(String(value))}" ${locked ? 'disabled' : ''} onkeydown="if(event.key==='Enter'){event.preventDefault();liveSubmitText()}"/>
+      ${locked ? '' : '<button class="btn btn-primary btn-sm" onclick="liveSubmitText()">Submit answer</button>'}
+    </div>`;
+    return;
+  }
+
+  box.innerHTML = options.map((option, index) => {
+    const classes = ['live-option'];
+    if(picked.includes(index)) classes.push('picked');
+    if(revealed && correctSet.has(index)) classes.push('correct');
+    if(revealed && picked.includes(index) && !correctSet.has(index)) classes.push('wrong');
+    const key = question.type === 'multiselect' ? '☐' : String.fromCharCode(65 + index);
+    const click = locked
+      ? ''
+      : question.type === 'multiselect'
+        ? `onclick="liveToggleMulti(${index})"`
+        : `onclick="livePick(${index})"`;
+    return `<button class="${classes.join(' ')}" ${click} ${locked ? 'disabled' : ''}>
+      <span class="live-option-key">${key}</span>
+      <span class="live-option-text">${esc(option)}</span>
+    </button>`;
+  }).join('') + (question.type === 'multiselect' && !locked
+    ? `<button class="btn btn-primary btn-sm live-multi-submit" id="live-multi-submit" onclick="liveSubmitMulti()">Submit ${lqState.multi.length ? '(' + lqState.multi.length + ')' : ''}</button>`
+    : '');
+}
+
+function livePick(index){
+  if(lqState.answering || !lqState.state || lqState.state.answer) return;
+  lqState.selected = index;
+  document.querySelectorAll('#live-options .live-option').forEach((button, position) => {
+    button.classList.toggle('picked', position === index);
+  });
+  liveSendAnswer(index);
+}
+
+function liveToggleMulti(index){
+  if(lqState.answering || !lqState.state || lqState.state.answer) return;
+  const position = lqState.multi.indexOf(index);
+  if(position >= 0) lqState.multi.splice(position, 1);
+  else lqState.multi.push(index);
+  const buttons = document.querySelectorAll('#live-options .live-option');
+  if(buttons[index]) buttons[index].classList.toggle('picked', lqState.multi.includes(index));
+  const submit = lqEl('live-multi-submit');
+  if(submit) submit.textContent = 'Submit ' + (lqState.multi.length ? '(' + lqState.multi.length + ')' : '');
+}
+
+function liveSubmitMulti(){
+  if(!lqState.multi.length) return toast('Pick at least one answer', 'warn');
+  liveSendAnswer(lqState.multi.slice().sort((a, b) => a - b));
+}
+
+function liveSubmitText(){
+  const input = lqEl('live-text-answer');
+  const value = (input?.value || '').trim();
+  if(!value) return toast('Type your answer first', 'warn');
+  liveSendAnswer(value);
+}
+
+async function liveSendAnswer(choice){
+  if(lqState.answering || !lqState.state || !lqState.state.question) return;
+  if(lqState.state.answer) return;
+  if(!lqState.token) return toast('You are watching, not playing. Join with a name to answer.', 'warn');
+  lqState.answering = true;
+  const index = lqState.state.question.index;
+  try{
+    const data = await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/answer', {
+      playerToken: lqState.token,
+      questionIndex: index,
+      choice
+    });
+    if(lqState.state){
+      lqState.state.answer = data.answer || null;
+      lqState.state.player = lqState.state.player || lqState.player;
+      if(lqState.state.player) lqState.state.player.score = Number(data.score || 0);
+      if(lqState.player) lqState.player.score = Number(data.score || 0);
+      lqState.renderedKey = '';
+      liveApplyState(lqState.state);
+    }
+    toast(data.correct ? 'Correct! +' + Number(data.points || 0) + ' points' : 'Not quite', data.correct ? 'success' : 'warn');
+    livePoll(true);
+  }catch(err){ toast(err.message || 'Could not submit your answer', 'error'); }
+  finally{ lqState.answering = false; }
+}
+
+function liveRenderAnswerNote(){
+  const note = lqEl('live-answer-note');
+  if(!note) return;
+  const state = lqState.state;
+  if(!state || !state.question){ note.textContent = ''; return; }
+  const answer = state.answer;
+  const question = state.question;
+  if(answer){
+    note.textContent = answer.correct
+      ? '✅ Correct — +' + Number(answer.points || 0) + ' points'
+      : (question.revealed ? '❌ Not quite — 0 points' : 'Answer locked in. Waiting for the reveal…');
+    note.className = 'live-answer-note ' + (answer.correct ? 'good' : 'bad');
+    return;
+  }
+  if(question.revealed){
+    note.textContent = '⏱ Time is up';
+    note.className = 'live-answer-note';
+    return;
+  }
+  if(state.session.isHost){
+    note.textContent = Number(state.answeredCount || 0) + ' of ' + Number(state.playerCount || 0) + ' players answered';
+  }else if(state.player){
+    note.textContent = 'Choose your answer before the timer ends.';
+  }else{
+    note.textContent = 'You are watching this game.';
+  }
+  note.className = 'live-answer-note';
+}
+
+function liveRenderReveal(){
+  const box = lqEl('live-reveal');
+  if(!box) return;
+  const state = lqState.state;
+  const question = state && state.question;
+  if(!question){ box.innerHTML = ''; return; }
+  const counts = state.answerCounts;
+  const revealed = !!question.revealed;
+  if(!revealed && !counts){ box.innerHTML = ''; return; }
+  let html = '';
+  if(Array.isArray(counts) && (question.type === 'mcq' || question.type === 'tf' || question.type === 'multiselect')){
+    const total = Math.max(1, counts.reduce((sum, value) => sum + Number(value || 0), 0));
+    html += '<div class="live-counts">' + (revealed ? '' : '<div class="live-counts-title">Live answers</div>') +
+      counts.map((count, index) => `<div class="live-count-row">
+        <span class="live-count-label">${esc((question.options || [])[index] || ('Option ' + (index + 1)))}</span>
+        <span class="live-count-bar"><span style="width:${Math.round((Number(count || 0) / total) * 100)}%"></span></span>
+        <span class="live-count-num">${Number(count || 0)}</span>
+      </div>`).join('') + '</div>';
+  }
+  if(revealed){
+    html += '<div class="live-correct">✅ Correct answer: <b>' + esc(liveCorrectText(question)) + '</b></div>';
+    if(question.explanation) html += '<div class="live-explanation">' + esc(question.explanation) + '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function liveCorrectText(question){
+  if(!question) return '';
+  if(['mcq', 'tf'].includes(question.type)){
+    const options = question.options || [];
+    return options[Number(question.correct)] || '—';
+  }
+  if(question.type === 'multiselect'){
+    const options = question.options || [];
+    const picks = Array.isArray(question.correct) ? question.correct : [];
+    return picks.map(index => options[Number(index)] || ('Option ' + (Number(index) + 1))).join(', ') || '—';
+  }
+  const accepted = Array.isArray(question.accepted) ? question.accepted : [];
+  return accepted.length ? accepted.join(' / ') : String(question.correct ?? '—');
+}
+
+function liveRenderBoard(){
+  const box = lqEl('live-board');
+  const finalBox = lqEl('live-final-board');
+  if(!box && !finalBox) return;
+  const board = (lqState.state && lqState.state.leaderboard) || [];
+  const empty = '<div class="live-empty">Scores appear after the first question.</div>';
+  const html = board.length ? board.map(row => `<div class="live-board-row${row.isYou ? ' you' : ''}${row.rank <= 3 ? ' top' + row.rank : ''}">
+    <span class="live-board-rank">${row.rank}</span>
+    <span class="live-board-name">${esc(row.name)}${row.isYou ? ' <span class="study-you">you</span>' : ''}</span>
+    <span class="live-board-score">${Number(row.score || 0)}</span>
+  </div>`).join('') : empty;
+  if(box) box.innerHTML = html;
+  if(finalBox) finalBox.innerHTML = html;
+}
+
+function liveRenderPlayers(){
+  const side = lqEl('live-host-side');
+  const box = lqEl('live-players');
+  const count = lqEl('live-player-count');
+  const state = lqState.state;
+  const isHost = !!(state && state.session && state.session.isHost);
+  if(side) side.style.display = isHost ? 'block' : 'none';
+  if(!box || !state) return;
+  const players = Array.isArray(state.players) ? state.players : [];
+  if(count) count.textContent = players.filter(player => player.online).length + '/' + players.length + ' online';
+  if(!isHost){ box.innerHTML = ''; return; }
+  if(!players.length){
+    box.innerHTML = '<div class="live-empty">No players yet.</div>';
+    return;
+  }
+  box.innerHTML = players.map(player => `<div class="live-player-row">
+    <span class="study-dot${player.online ? ' on' : ''}"></span>
+    <span class="live-player-name">${esc(player.name)}${player.answered ? ' <span class="live-player-answered">✓</span>' : ''}</span>
+    <span class="live-player-score">${Number(player.score || 0)}</span>
+    <button class="live-player-kick" onclick="liveRemovePlayer(${Number(player.id)})" title="Remove player">✕</button>
+  </div>`).join('');
+}
+
+function liveRenderScore(){
+  const score = lqEl('live-score');
+  const rank = lqEl('live-rank');
+  const state = lqState.state;
+  if(!state) return;
+  if(state.player){
+    if(score) score.textContent = Number(state.player.score || 0);
+    if(rank) rank.textContent = state.player.rank ? 'Rank #' + state.player.rank + ' of ' + Number(state.player.totalPlayers || 0) : 'Playing';
+  }else{
+    if(score) score.textContent = '—';
+    if(rank) rank.textContent = state.session.isHost ? 'Hosting' : 'Watching';
+  }
+}
+
+function liveTick(){
+  const timer = lqEl('live-timer');
+  if(!timer) return;
+  const state = lqState.state;
+  if(!state || !state.session){
+    timer.textContent = '—';
+    timer.className = 'live-timer';
+    return;
+  }
+  if(state.session.status !== 'active' || !state.question){
+    timer.textContent = state.session.status === 'lobby' ? 'Lobby' : state.session.status === 'finished' ? 'Final' : '—';
+    timer.className = 'live-timer';
+    return;
+  }
+  if(!lqState.deadline && state.question.secondsRemaining != null){
+    lqState.deadline = Date.now() + Math.max(0, Number(state.question.secondsRemaining)) * 1000;
+  }
+  const left = lqState.deadline
+    ? Math.max(0, Math.ceil((lqState.deadline - Date.now()) / 1000))
+    : Math.max(0, Number(state.question.secondsRemaining || 0));
+  timer.textContent = left + 's';
+  timer.className = 'live-timer' + (left <= 5 ? ' urgent' : '');
+  if(left <= 0 && !lqState.expiredNotified){
+    lqState.expiredNotified = true;
+    const note = lqEl('live-answer-note');
+    if(note && !state.answer && !state.session.isHost) note.textContent = '⏱ Time is up — waiting for the host.';
+    setTimeout(() => livePoll(true), 700);
+  }
+}
+
+async function liveStart(){
+  if(!lqState.code) return;
+  try{
+    const data = await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/start', {});
+    if(data.session?.code) lqState.code = String(data.session.code).toUpperCase();
+    liveApplyState(data);
+    toast('Game started');
+  }catch(err){ toast(err.message || 'Could not start the game', 'error'); }
+}
+
+async function liveReveal(){
+  if(!lqState.code) return;
+  try{
+    const data = await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/reveal', {});
+    liveApplyState(data);
+  }catch(err){ toast(err.message || 'Could not reveal the answer', 'error'); }
+}
+
+async function liveNext(){
+  if(!lqState.code) return;
+  try{
+    const data = await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/next', {});
+    liveApplyState(data);
+    if(data.session?.status === 'finished') toast('Game finished');
+  }catch(err){ toast(err.message || 'Could not move to the next question', 'error'); }
+}
+
+function liveFinish(){
+  if(!lqState.code) return;
+  confirm2('Finish the game?', 'Players will stop answering and see the final leaderboard.', async () => {
+    try{
+      const data = await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/finish', {});
+      liveApplyState(data);
+      toast('Game finished');
+    }catch(err){ toast(err.message || 'Could not finish the game', 'error'); }
+  });
+}
+
+function liveRemovePlayer(playerId){
+  if(!lqState.code) return;
+  confirm2('Remove this player?', 'They will not be able to answer again in this game.', async () => {
+    try{
+      await postJSON('/api/live-quiz/' + encodeURIComponent(lqState.code) + '/players/' + encodeURIComponent(playerId) + '/remove', {});
+      toast('Player removed');
+      livePoll(true);
+    }catch(err){ toast(err.message || 'Could not remove the player', 'error'); }
+  });
+}
+
+function liveLeave(silent){
+  const code = lqState.code;
+  liveStopPolling();
+  liveShowLobby();
+  if(currentUser) liveLoadMine();
+  if(!silent && code) toast('Left the live game');
+}
+
+function liveCopyCode(){
+  if(!lqState.code) return toast('No game code yet', 'warn');
+  patch17Copy(lqState.code, 'Game code copied');
+}
+
+
 
 /* ═══════════════════════════════════════════════════════
    BOOT

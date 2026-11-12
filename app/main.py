@@ -16,6 +16,7 @@ from app.api import ai as ai_api
 from app.api import auth as auth_api
 from app.api import classrooms as classrooms_api
 from app.api import community as community_api
+from app.api import live_quiz as live_quiz_api
 from app.api import converse as converse_api
 from app.api import courses as courses_api
 from app.api import mailings as mailings_api
@@ -26,6 +27,7 @@ from app.api import parent as parent_api
 from app.api import public as public_api
 from app.api import quizzes as quizzes_api
 from app.api import research as research_api
+from app.api import study_rooms as study_rooms_api
 from app.api import surveys as surveys_api
 from app.api import sync as sync_api
 from app.config import settings
@@ -81,6 +83,8 @@ app.include_router(courses_api.router)
 app.include_router(classrooms_api.router)
 app.include_router(parent_api.router)
 app.include_router(community_api.router)
+app.include_router(study_rooms_api.router)
+app.include_router(live_quiz_api.router)
 app.include_router(admin_api.router)
 
 

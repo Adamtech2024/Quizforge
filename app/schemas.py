@@ -425,3 +425,69 @@ class CommunityReportIn(BaseModel):
 
 class CommunityModerationIn(BaseModel):
     action: str = Field(min_length=3, max_length=20)
+
+
+# ───────────────────────── Patch 17: study rooms ─────────────────────────
+
+
+class StudyRoomIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    topic: str = Field(default="", max_length=240)
+
+
+class StudyRoomPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    topic: str | None = Field(default=None, max_length=240)
+    status: str | None = Field(default=None, max_length=20)
+
+
+class StudyRoomJoinIn(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+
+
+class StudyRoomMessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=2_000)
+
+
+class StudyRoomNotesIn(BaseModel):
+    notes: str = Field(default="", max_length=40_000)
+
+
+class StudyRoomTaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class StudyRoomTaskPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    done: bool | None = None
+
+
+class StudyRoomTimerIn(BaseModel):
+    action: str = Field(min_length=3, max_length=20)
+    seconds: int | None = Field(default=None, ge=30, le=7_200)
+
+
+# ───────────────────────── Patch 17: live quiz ───────────────────────────
+
+
+class LiveSessionIn(BaseModel):
+    quizId: str | None = Field(default=None, max_length=80)
+    title: str = Field(default="", max_length=200)
+    questions: list[dict] = Field(default_factory=list, max_length=200)
+    questionSeconds: int = Field(default=20, ge=5, le=300)
+
+
+class LiveSessionPatchIn(BaseModel):
+    questionSeconds: int = Field(ge=5, le=300)
+
+
+class LiveJoinIn(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+    name: str = Field(default="", max_length=80)
+    playerToken: str = Field(default="", max_length=80)
+
+
+class LiveAnswerIn(BaseModel):
+    playerToken: str = Field(min_length=8, max_length=80)
+    questionIndex: int = Field(ge=0, le=500)
+    choice: int | str | list[int] | None = None

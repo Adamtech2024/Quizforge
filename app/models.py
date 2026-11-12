@@ -616,3 +616,172 @@ class CommunityReport(Base):
     resolved_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
+
+
+# ───────────────────────── Patch 17: study rooms ─────────────────────────
+
+
+class StudyRoom(Base):
+    """A shared co-study room with chat, notes, goals, and a group timer.
+
+    Rooms are persisted in SQLite; members poll the state endpoint for updates,
+    so no WebSocket or external realtime service is needed.
+    """
+
+    __tablename__ = "study_rooms"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    topic: Mapped[str] = mapped_column(String(240), default="")
+    join_code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    notes_updated_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    notes_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    timer_seconds: Mapped[int] = mapped_column(Integer, default=1500, nullable=False)
+    timer_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    timer_remaining: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class StudyRoomMember(Base):
+    """A person in a study room; presence is refreshed by state polling."""
+
+    __tablename__ = "study_room_members"
+    __table_args__ = (UniqueConstraint("room_id", "user_id", name="uq_study_room_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("study_rooms.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(20), default="member")
+    display_name: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class StudyRoomMessage(Base):
+    """A chat message in a study room."""
+
+    __tablename__ = "study_room_messages"
+    __table_args__ = (Index("ix_study_room_messages_room_message", "room_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("study_rooms.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), default="chat")
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class StudyRoomTask(Base):
+    """A shared goal or task in a study room."""
+
+    __tablename__ = "study_room_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("study_rooms.id", ondelete="CASCADE"), index=True
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), default="")
+    done: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    done_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+# ───────────────────────── Patch 17: live quiz ───────────────────────────
+
+
+class LiveSession(Base):
+    """One run of a quiz, joined by players with a short code.
+
+    Questions are snapshotted at creation so editing or deleting the source
+    quiz cannot break a game that is already in progress.
+    """
+
+    __tablename__ = "live_sessions"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    host_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    quiz_id: Mapped[str | None] = mapped_column(
+        ForeignKey("quizzes.id", ondelete="SET NULL"), index=True
+    )
+    quiz_title: Mapped[str] = mapped_column(String(200), default="")
+    join_code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="lobby", index=True)
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    current_index: Mapped[int] = mapped_column(Integer, default=-1)
+    question_seconds: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
+    question_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revealed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class LivePlayer(Base):
+    """A player in a live quiz; guests are identified by a secret token."""
+
+    __tablename__ = "live_players"
+    __table_args__ = (
+        UniqueConstraint("session_id", "user_id", name="uq_live_player_user"),
+        Index("ix_live_players_session_score", "session_id", "score"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("live_sessions.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), default="")
+    token: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="joined", index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class LiveAnswer(Base):
+    """One answer per player per question, with speed-based scoring."""
+
+    __tablename__ = "live_answers"
+    __table_args__ = (UniqueConstraint("player_id", "question_index", name="uq_live_answer"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("live_sessions.id", ondelete="CASCADE"), index=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("live_players.id", ondelete="CASCADE"), index=True
+    )
+    question_index: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    choice: Mapped[object] = mapped_column(JSON)
+    correct: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    elapsed_ms: Mapped[int] = mapped_column(Integer, default=0)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

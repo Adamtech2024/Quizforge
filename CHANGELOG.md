@@ -1543,3 +1543,128 @@ git reset --hard patch-15
 Reverting removes the feed, endpoints, views, and scripts, and restores the
 registry entry to `"soon"`. The five new tables remain until dropped manually;
 existing users, quizzes, classrooms, courses, and surveys are untouched.
+
+---
+
+## Patch 17 — Study Rooms, Live Quiz (2026-11-12)
+
+Tag: `patch-17`
+
+The last two realtime tools are live, using plain HTTP polling persisted in
+SQLite — no WebSocket server, no Redis, no external service. **👥 Study Rooms**
+gives any signed-in user a co-study space with chat, shared notes, a group
+timer, and shared goals. **🎯 Live Quiz** gives a host a join-code game with a
+live leaderboard that even guests can play without an account. Both work with
+no AI key.
+
+### Added
+
+- **Study Room data** (`study_rooms`, `study_room_members`,
+  `study_room_messages`, `study_room_tasks`): new tables only, so users,
+  quizzes, attempts, classrooms, courses, community posts, and mailings are
+  untouched. Join codes are 6 characters, messages and goals are ordered, and
+  presence is a heartbeat timestamp refreshed on every state poll.
+- **Study Room API** (`app/api/study_rooms.py`, `app/services/study_rooms.py`):
+  - `GET /api/study-rooms` — open rooms plus the rooms you belong to, with
+    member/online counts and the latest message preview.
+  - `POST /api/study-rooms`, `POST /join`, `POST /{id}/leave`,
+    `PATCH /{id}`, `DELETE /{id}` — create, join by code, leave, rename /
+    retopic / open-close, and host-only delete.
+  - `GET /{id}/state?afterMessageId=N` — one poll returns the room, members,
+    new messages, goals, timer, and server time. The cursor only returns
+    messages newer than the last one the client saw.
+  - `POST /{id}/messages`, `PATCH /{id}/notes`, `POST /{id}/tasks`,
+    `PATCH/DELETE /{id}/tasks/{task_id}`, `POST /{id}/timer` — chat, shared
+    notes with author/time, goals anyone can add and toggle, and a host-only
+    30 s–2 h timer with start / pause / resume / reset.
+  - Closed rooms reject new joins but stay readable to existing members;
+    deleting a room removes its members, messages, and goals.
+- **Live Quiz data** (`live_sessions`, `live_players`, `live_answers`): the
+  host's questions are **snapshotted** into the session at creation, so editing
+  or deleting the source quiz cannot break a running game.
+- **Live Quiz API** (`app/api/live_quiz.py`, `app/services/live_quiz.py`):
+  - `POST /api/live-quiz` — snapshot up to 100 questions
+    (`mcq`, `tf`, `multiselect`, `fill`, `short`, `numeric`, `cloze`;
+    `ordering`/`matching` are skipped) with a 5–300 s per-question timer.
+  - `POST /join` — account or guest name; every player gets a secret token.
+    Rejoining with a saved token restores the same player slot and score.
+  - `GET /{code}/state?playerToken=...` — host lobby/active/final state with
+    player and answer counts; players see their own answer and rank, while
+    correct answers/explanations are only exposed after reveal or expiry.
+  - `POST /{code}/answer` — server-measured speed scoring: 1000 points for a
+    correct answer plus up to 500 speed bonus; wrong answers score 0.
+    Answers are idempotent per player and question.
+  - `PATCH /{code}`, `POST /{code}/start|next|reveal|finish`,
+    `POST /{code}/players/{id}/remove`, `DELETE /{code}` — host controls,
+    kick, and delete. Text answers are trimmed/casefolded; numeric answers
+    compare as floats; multiselect is order-independent.
+  - `GET /api/live-quiz/mine` — recent hosted and joined games.
+- **Front end** (`templates/index.html`, `static/js/app.js`,
+  `static/css/app.css`):
+  - `view-study-rooms` — room browser, create/join panels, member presence,
+    chat, autosaved shared notes, group timer, shared goals, copy-code,
+    close/reopen, leave, and delete.
+  - `view-live-quiz` — hosted-game list, quiz picker, timer selector, join by
+    code with an optional name for guests, lobby player list, question stage
+    with option locking and reveal/counts/explanation, host controls, live
+    sidebar leaderboard, final podium, kick, and copy-code.
+  - Study Rooms polls every 3 s and Live Quiz every 2 s while their view is
+    open; both stop polling on leave/view change to keep the phone and the
+    server idle when not in use.
+  - Flipped `study-rooms` and `live-quiz` to `status: "live"` (live tools:
+  39 → 41 of 41; 0 still “soon”).
+
+### Fixed
+
+- **Shared notes and goal edits sent POST to PATCH-only endpoints.** Saving
+  notes or toggling a goal now uses `PATCH`, matching the API.
+- **A live answer did not update the player's score until the next poll.** The
+  answer response's score is applied immediately.
+- **Kicked players kept polling a game they no longer belonged to.** A removed
+  player token is cleared and the player is returned to the lobby with a
+  message.
+- **The live countdown trusted the server's absolute deadline**, so a phone
+  whose clock was off could show the wrong time. The client now derives its
+  deadline from `secondsRemaining` on each poll.
+- **Study Room chat bubbles had no author name.** State and send responses now
+  resolve display names for the messages they return.
+- **The final leaderboard only appeared in the sidebar.** It now also renders
+  in the final panel, and finished games stop polling.
+
+### Tests
+
+- `241 passed` backend tests (was 230): `tests/test_study_rooms.py` (5) covers
+  create/join/closed rooms, chat cursors, notes, goals, timer permissions, and
+  host-only delete; `tests/test_live_quiz.py` (6) covers guest tokens, question
+  snapshotting, scoring/idempotent answers, reveal gating, host permissions,
+  kicking, and final leaderboards.
+- linkedom DOM harness (588 checks) and async harness (267 checks) both
+  all-pass, including room lobby/room rendering, chat, notes, goals, timer,
+  and the full live lobby → question → reveal → next → final flow.
+- `node --check` clean on `app.js` and `tools.js`; `css-tree` parses
+  `app.css`; 905 element ids, no duplicates; every inline handler resolves.
+- Live smoke (uvicorn, Bearer tokens): two real accounts created a room,
+  joined by code, exchanged chat, saved notes, added and completed a goal,
+  started/paused the host timer (member got 403), closed the room (rejoin got
+  400), hosted a 3-question game, a guest joined with a token and answered
+  MCQ/TF/text correctly, duplicate answers were idempotent, reveal/next/finish
+  worked, the final leaderboard and rank were correct, finished games rejected
+  answers, non-hosts could not kick, and both room and game deleted. LAN
+  `http://192.168.0.201:8000` returned 200. Smoke users and rows were deleted.
+
+### Revert
+
+```bash
+git revert patch-17
+```
+
+Or reset to Patch 16:
+
+```bash
+git reset --hard patch-16
+```
+
+Reverting removes both tools, their endpoints, views, scripts, and styles, and
+restores the registry entries to `"soon"`. The seven new tables remain until
+dropped manually; existing users, quizzes, classrooms, courses, community
+posts, and mailings are untouched.
