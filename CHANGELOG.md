@@ -907,3 +907,107 @@ Reverting removes the two workspaces, the `research` router, and the two
 services. Local data (`qf3_sources`, `qf3_filing`, `qf3_folders`, and any
 `folder`/`tags` written onto notes and quizzes) is left untouched and simply
 unused until the patch is restored.
+
+---
+
+## Patch 11 — Lecture, Podcast, OTranslator (2.0.0-beta.1) (2026-11-12)
+
+Tag: `patch-11`
+
+### Added
+
+- **OTranslator** (`/otranslator`): `POST /api/tools/translate` translates text
+  and documents across 40+ languages.
+  - AI path returns the translation plus translator's notes and a bilingual
+    glossary; the register can be neutral, formal, informal, academic, or plain.
+  - A keyless fallback (MyMemory, no API key) machine-translates in paragraph
+    and sentence-sized chunks when AI is unavailable, so translation still works
+    everywhere. If the fallback is unreachable the original text is shown
+    unchanged with a plain explanation.
+  - Active-formality/glossary, `.txt`/`.md`/`.csv`/`.srt` import, clip/download,
+    browser text-to-speech, and an **oral exam**: read a sentence aloud and it is
+    scored word-by-word against the translation with the words to practise listed.
+  - Saved translations live in `qf3_translations`.
+- **Podcast** (`/podcast`): `POST /api/tools/podcast` turns a topic or notes
+  into a two-host episode.
+  - With AI it writes a title, summary, alternating `speaker`/`text` lines, and
+    key points; without AI a ready-to-play script is assembled from the source
+    sentences, so the tool never dead-ends.
+  - Playback uses the free browser `speechSynthesis` API with a different voice
+    and pitch per host, a progress bar, a timer, click-a-line-to-play, and a
+    live "now playing" line. Length (3–12 min), style (conversation/interview/
+    debate/story), and level (simple/standard/advanced) are selectable.
+  - Copy, `.txt` export, and an auto-saved library in `qf3_podcasts`.
+- **Lecture** (`/lecture`): `POST /api/tools/lecture` turns a transcript into
+  study notes.
+  - **Live** transcription uses the browser Web Speech API (continuous, with
+    interim results and an auto-restart) or a pasted/imported transcript.
+  - Produces a title, summary, markdown notes, highlights, key terms with their
+    sentence definitions, and revision questions. Without AI an extractive
+    scorer builds all of this from the transcript itself.
+  - Saved lectures live in `qf3_lectures`.
+- **Service** `app/services/media.py`: language table, prompts, strict JSON
+  parsers, chunked keyless translator, two-host script builder, and the
+  extractive lecture-notes fallback.
+- **Router** `app/api/media.py` (registered in `app/main.py`) reusing the shared
+  rate limiter (`ai_api._check_rate`); **schemas** `TranslateIn`, `PodcastIn`,
+  `LectureIn`.
+- **Beta docs**: `README.md` (install, run, LAN access, tools, tests) and
+  `BETA.md` (release checklist and known limitations).
+
+### Changed
+
+- The tools registry marks Lecture, Podcast, and OTranslator live, bringing the
+  live count to **33 of 41** tools.
+- `ALLOWED_HOSTS` removed from `.env`, `.env.example`, and `app/config.py`. It
+  was never enforced; reaching the app from any host on the LAN now works by
+  binding `APP_HOST=0.0.0.0`.
+- Version bumped to `2.0.0-beta.1`.
+
+### Fixed
+
+- Podcast fallback openers were rephrased so they read naturally before a
+  capitalised source sentence, and the fallback summary no longer produces
+  "A conversation two-host walkthrough".
+- Lecture key-term extraction now prefers repeated and longer words, keeps short
+  acronyms (e.g. DNA), and drops generic filler, so terms are examinable rather
+  than just the first words seen.
+
+### Fallbacks
+
+- All three tools work with **no AI key configured**: OTranslator uses the
+  keyless translator, Podcast builds a playable script from the source, and
+  Lecture extracts notes from the transcript. Each local response carries a
+  `note` saying how to enable the AI path.
+
+### Tests
+
+- `163 passed` backend tests, including 24 media tests covering the chunker,
+  fenced/plain JSON parsing, host de-duplication, local podcast/lecture builders,
+  both AI and fallback paths for all three endpoints, the same-language
+  short-circuit, and empty-input 400/422 cases.
+- linkedom DOM harness covers the three views end to end: OTranslator render/
+  notes/glossary/oral-exam scoring/save/reopen/delete, Podcast script render/
+  highlight/play/stop/save/reopen/delete, Lecture notes/highlights/terms/
+  questions/save/reopen/delete plus the no-microphone fallback, and the three
+  registry entries — all checks pass.
+- Async harness covers the network paths for `POST /api/tools/translate`,
+  `POST /api/tools/podcast`, and `POST /api/tools/lecture`.
+
+### Revert
+
+```bash
+git revert patch-11
+```
+
+Or reset to Patch 10:
+
+```bash
+git reset --hard patch-10
+```
+
+Reverting removes the three workspaces, the `media` router, and
+`app/services/media.py`. Local data (`qf3_translations`, `qf3_podcasts`,
+`qf3_lectures`) is left untouched and simply unused until the patch is restored.
+The removal of `ALLOWED_HOSTS` travels with this patch; if you want it back,
+re-add the field in `app/config.py` and the line in `.env`.

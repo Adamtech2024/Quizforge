@@ -8,6 +8,18 @@
 > categories. We will not copy Xenon's code, assets, copy, branding, or content.
 > Feature parity is fine; plagiarism is not.
 
+### Current status — 2.0.0-beta.1 (2026-11-12)
+
+- **Shipped:** Patches 1–11 (tagged `patch-1` … `patch-11`).
+- **Live tools:** 33 of 41 — all learning, research, visual, and utility tools.
+- **Still `soon` (phase 4):** Community, Public Courses, Study Rooms, Live Quiz,
+  Classrooms, Parent Portal, AuTron Academy Architect, Survey & Questions,
+  AuTron Mailings.
+- **Beta focus:** the full study loop (create → study → review → exam →
+  progress) plus every content/AI tool, all free, no paywall.
+- See `CHANGELOG.md` for what each patch added and `BETA.md` for the release
+  checklist.
+
 ### Locked decisions
 
 - **Scope:** all eight clusters plus your named tool list are committed (see

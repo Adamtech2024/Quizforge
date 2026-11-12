@@ -2473,6 +2473,271 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ OTRANSLATOR ══════════════════════════════════════ -->
+<div id="view-otranslator" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🌍 OTranslator</h1>
+      <p class="view-sub">Translate text and documents across 40+ languages, then rehearse out loud with an oral-exam report.</p>
+    </div>
+
+    <div class="ot-layout">
+      <section class="ot-main">
+        <div class="ot-bar">
+          <label class="ot-lang"><span>From</span><select class="input" id="ot-source"></select></label>
+          <button class="btn btn-secondary btn-sm ot-swap" onclick="otSwap()" title="Swap languages">⇄</button>
+          <label class="ot-lang"><span>Into</span><select class="input" id="ot-target"></select></label>
+          <label class="ot-lang"><span>Formality</span>
+            <select class="input" id="ot-formality">
+              <option value="neutral" selected>Neutral</option>
+              <option value="formal">Formal</option>
+              <option value="informal">Informal</option>
+              <option value="academic">Academic</option>
+              <option value="simple">Plain &amp; simple</option>
+            </select>
+          </label>
+          <button class="btn btn-primary btn-sm" id="ot-go" onclick="otRun()">Translate →</button>
+        </div>
+
+        <div class="ot-panes">
+          <div class="ot-pane">
+            <div class="ot-pane-head">
+              <span class="sum-block-title">Original</span>
+              <span class="ot-count" id="ot-src-count">0 words</span>
+            </div>
+            <textarea class="textarea ot-input" id="ot-input" oninput="otCount()" placeholder="Paste text here…"></textarea>
+            <div class="ot-file-row">
+              <input type="file" id="ot-file" accept=".txt,.md,.markdown,.csv,.srt" style="display:none" onchange="otFilePicked(this)"/>
+              <button class="btn btn-ghost btn-sm" onclick="document.getElementById('ot-file').click()">Import file</button>
+              <button class="btn btn-ghost btn-sm" onclick="otClear()">Clear</button>
+            </div>
+          </div>
+          <div class="ot-pane">
+            <div class="ot-pane-head">
+              <span class="sum-block-title">Translation</span>
+              <span class="badge badge-gold" id="ot-provider">—</span>
+            </div>
+            <div class="ot-output" id="ot-output"><span class="ot-placeholder">Your translation appears here.</span></div>
+            <div class="ot-file-row">
+              <button class="btn btn-ghost btn-sm" onclick="otCopy()">Copy</button>
+              <button class="btn btn-ghost btn-sm" onclick="otDownload()">Download .txt</button>
+              <button class="btn btn-ghost btn-sm" onclick="otSpeak()">🔊 Speak</button>
+              <button class="btn btn-secondary btn-sm" onclick="otSave()">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pres-status" id="ot-status"></div>
+        <div class="rs-note" id="ot-note" style="display:none"></div>
+
+        <div class="ot-extra" id="ot-extra" style="display:none">
+          <div class="sum-block" id="ot-notes-wrap" style="display:none">
+            <div class="sum-block-title">Translator's notes</div>
+            <ul class="sum-points" id="ot-notes"></ul>
+          </div>
+          <div class="sum-block" id="ot-terms-wrap" style="display:none">
+            <div class="sum-block-title">Glossary</div>
+            <div class="ot-terms" id="ot-terms"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="ot-side">
+        <div class="sum-panel-title">Oral exam</div>
+        <p class="ot-hint">Read the sentence aloud — OTranslator scores it against the translation.</p>
+        <div class="ot-exam-target" id="ot-exam-target">Translate something first.</div>
+        <div class="ot-exam-row">
+          <button class="btn btn-primary btn-sm" onclick="otExamStart()">🎤 Start</button>
+          <button class="btn btn-ghost btn-sm" onclick="otExamNew()">New sentence</button>
+        </div>
+        <div class="ot-exam-result" id="ot-exam-result"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px"><span class="sum-block-title">Saved translations</span></div>
+        <div class="ot-saved" id="ot-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PODCAST ══════════════════════════════════════════ -->
+<div id="view-podcast" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎧 Podcast</h1>
+      <p class="view-sub">Turn any topic or set of notes into a two-host episode you can play, read along with, and export — free and offline.</p>
+    </div>
+
+    <div class="pc-layout">
+      <section class="pc-main">
+        <div class="pc-player">
+          <div class="pc-player-head">
+            <div>
+              <div class="pc-episode-title" id="pc-title">No episode yet</div>
+              <div class="pc-episode-meta" id="pc-meta">Generate an episode to start listening.</div>
+            </div>
+            <span class="badge badge-gold" id="pc-provider">—</span>
+          </div>
+          <div class="pc-controls">
+            <button class="btn btn-primary btn-sm" id="pc-play" onclick="pcToggle()" disabled>▶ Play</button>
+            <button class="btn btn-ghost btn-sm" id="pc-stop" onclick="pcStop()" disabled>■ Stop</button>
+            <div class="pc-progress"><div class="pc-progress-bar" id="pc-progress"></div></div>
+            <span class="pc-time" id="pc-time">0:00</span>
+          </div>
+          <div class="pc-now" id="pc-now">Press play to hear the episode.</div>
+        </div>
+
+        <div class="pc-toolbar">
+          <button class="btn btn-secondary btn-sm" onclick="pcCopy()">Copy script</button>
+          <button class="btn btn-secondary btn-sm" onclick="pcDownload()">Download .txt</button>
+          <button class="btn btn-primary btn-sm" onclick="pcSave()">Save episode</button>
+          <span style="flex:1"></span>
+          <span class="pc-voice-note" id="pc-voice-note"></span>
+        </div>
+
+        <div class="pc-script" id="pc-script">
+          <div class="pc-empty">
+            <div class="rs-empty-icon">🎧</div>
+            <h3>Your episode appears here</h3>
+            <p>Give a topic or paste your notes, choose two hosts, and generate a script you can play or read.</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="pc-side">
+        <div class="sum-panel-title">Create an episode</div>
+        <label class="conv-field"><span>Topic</span>
+          <input class="input" id="pc-topic" placeholder="e.g. The water cycle" onkeydown="if(event.key==='Enter')pcRun()"/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Material (optional)</span>
+          <textarea class="textarea pc-text" id="pc-text" placeholder="Paste notes to ground the episode in…"></textarea>
+        </label>
+        <div class="pres-grid">
+          <label class="conv-field"><span>Host 1</span><input class="input" id="pc-host-a" value="Alex"/></label>
+          <label class="conv-field"><span>Host 2</span><input class="input" id="pc-host-b" value="Sam"/></label>
+        </div>
+        <div class="pres-grid">
+          <label class="conv-field"><span>Length</span>
+            <select class="input" id="pc-minutes">
+              <option value="3">3 min</option>
+              <option value="5" selected>5 min</option>
+              <option value="8">8 min</option>
+              <option value="12">12 min</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Style</span>
+            <select class="input" id="pc-style">
+              <option value="conversation" selected>Conversation</option>
+              <option value="interview">Interview</option>
+              <option value="debate">Debate</option>
+              <option value="story">Story</option>
+            </select>
+          </label>
+        </div>
+        <label class="conv-field"><span>Level</span>
+          <select class="input" id="pc-level">
+            <option value="simple">Simple</option>
+            <option value="standard" selected>Standard</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </label>
+        <button class="btn btn-primary pres-generate" id="pc-go" onclick="pcRun()">Generate episode →</button>
+        <div class="pres-status" id="pc-status"></div>
+
+        <div class="flow-saved-head" style="margin-top:22px"><span class="sum-block-title">Saved episodes</span></div>
+        <div class="pc-saved" id="pc-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ══ LECTURE ══════════════════════════════════════════ -->
+<div id="view-lecture" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🎙️ Lecture</h1>
+      <p class="view-sub">Record or paste a lecture, then get faithful notes, highlights, key terms, and revision questions.</p>
+    </div>
+
+    <div class="lec-layout">
+      <section class="lec-main">
+        <div class="lec-tabs">
+          <button class="tab-btn active" id="lec-tab-live" onclick="lecMode('live',this)">🎤 Live</button>
+          <button class="tab-btn" id="lec-tab-paste" onclick="lecMode('paste',this)">📋 Paste</button>
+        </div>
+
+        <div class="lec-live" id="lec-live">
+          <div class="lec-live-row">
+            <button class="btn btn-primary btn-sm" id="lec-rec" onclick="lecToggleRec()">● Start listening</button>
+            <span class="lec-timer" id="lec-timer">00:00</span>
+            <span class="lec-live-note" id="lec-live-note"></span>
+          </div>
+        </div>
+
+        <label class="conv-field lec-field"><span>Transcript</span>
+          <textarea class="textarea lec-input" id="lec-input" placeholder="Live transcription appears here — or paste a transcript…"></textarea>
+        </label>
+
+        <div class="lec-toolbar">
+          <button class="btn btn-primary btn-sm" id="lec-go" onclick="lecRun()">Make study notes →</button>
+          <button class="btn btn-ghost btn-sm" onclick="lecClear()">Clear</button>
+          <span style="flex:1"></span>
+          <input type="file" id="lec-file" accept=".txt,.md,.markdown,.srt,.vtt" style="display:none" onchange="lecFilePicked(this)"/>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('lec-file').click()">Import file</button>
+        </div>
+        <div class="pres-status" id="lec-status"></div>
+
+        <div class="lec-result" id="lec-result" style="display:none">
+          <div class="rs-result-head">
+            <div>
+              <h2 id="lec-title">Lecture</h2>
+              <div class="rs-meta" id="lec-meta"></div>
+            </div>
+            <span class="badge badge-gold" id="lec-provider">—</span>
+          </div>
+          <div class="rs-note" id="lec-note" style="display:none"></div>
+          <p class="lec-summary" id="lec-summary"></p>
+          <div class="lec-notes markdown-body" id="lec-notes"></div>
+          <div class="sum-block" id="lec-high-wrap" style="display:none">
+            <div class="sum-block-title">Highlights</div>
+            <ul class="sum-points" id="lec-highlights"></ul>
+          </div>
+          <div class="sum-block" id="lec-terms-wrap" style="display:none">
+            <div class="sum-block-title">Key terms</div>
+            <div class="lec-terms" id="lec-terms"></div>
+          </div>
+          <div class="sum-block" id="lec-q-wrap" style="display:none">
+            <div class="sum-block-title">Revision questions</div>
+            <ul class="sum-points" id="lec-questions"></ul>
+          </div>
+          <div class="sum-actions">
+            <button class="btn btn-secondary btn-sm" onclick="lecCopy()">Copy Markdown</button>
+            <button class="btn btn-secondary btn-sm" onclick="lecDownload()">Download .md</button>
+            <button class="btn btn-primary btn-sm" onclick="lecSave()">Save to library</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="lec-side">
+        <div class="sum-panel-title">Note options</div>
+        <label class="conv-field"><span>Lecture title</span><input class="input" id="lec-title-input" placeholder="e.g. Week 4 — Genetics"/></label>
+        <label class="conv-field" style="margin-top:10px"><span>Focus (optional)</span><input class="input" id="lec-focus" placeholder="e.g. examinable facts only"/></label>
+        <label class="conv-field" style="margin-top:10px"><span>Style</span>
+          <select class="input" id="lec-style">
+            <option value="notes" selected>Study notes</option>
+            <option value="outline">Outline</option>
+            <option value="highlights">Highlights only</option>
+            <option value="study-guide">Study guide</option>
+          </select>
+        </label>
+        <div class="lec-tip">Microphone capture needs HTTPS or localhost. On plain HTTP, paste or import a transcript instead.</div>
+
+        <div class="flow-saved-head" style="margin-top:22px"><span class="sum-block-title">Saved lectures</span></div>
+        <div class="lec-saved" id="lec-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">

@@ -67,7 +67,6 @@ class Settings:
     session_secret: str
     cookie_secure: bool
     cookie_samesite: str
-    allowed_hosts: tuple[str, ...]
 
     database_url: str
     upload_dir: Path
@@ -125,7 +124,6 @@ settings = Settings(
     session_secret=_str("SESSION_SECRET"),
     cookie_secure=_bool("COOKIE_SECURE", True) and _str("APP_ENV", "development").lower() not in {"dev", "development", "local"},
     cookie_samesite=_str("COOKIE_SAMESITE", "lax"),
-    allowed_hosts=_csv("ALLOWED_HOSTS") or ("127.0.0.1", "localhost", "testserver"),
 
     database_url=_sqlite_url(_str("DATABASE_URL", "sqlite:///./var/quizforge.db")),
     upload_dir=_absolute_path("UPLOAD_DIR", "var/uploads"),

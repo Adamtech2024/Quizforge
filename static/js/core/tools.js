@@ -31,9 +31,9 @@ window.QF_TOOLS = [
   { slug: "time-traveler", name: "Time Traveler Interview", icon: "🕰️", category: "Read & research", phase: 3, status: "live", route: "time-traveler", desc: "Chat with historical figures, grounded in real biographies and primary sources." },
   { slug: "tone-rewriter", name: "Tone Rewriter", icon: "🎚️", category: "Read & research", phase: 3, status: "live", route: "tone-rewriter", desc: "Slide from casual to academic, with a change list and a reason for every edit." },
   { slug: "essay-feedback", name: "Essay Feedback", icon: "✍️", category: "Read & research", phase: 3, status: "live", route: "essay-feedback", desc: "Rubric-based marking with criterion scores, strengths, fixes, and a concrete rewrite plan." },
-  { slug: "lecture", name: "Lecture", icon: "🎙️", category: "Read & research", phase: 3, status: "soon", desc: "Live transcription and AI highlights that turn a lecture into notes, quizzes, and cards." },
-  { slug: "podcast", name: "Podcast", icon: "🎧", category: "Read & research", phase: 3, status: "soon", desc: "Two-host audio episodes generated from any material, saved to your library." },
-  { slug: "otranslator", name: "OTranslator", icon: "🌍", category: "Read & research", phase: 3, status: "soon", desc: "Translate text and documents, plus an oral-exam mode with speech and a report." },
+  { slug: "lecture", name: "Lecture", icon: "🎙️", category: "Read & research", phase: 3, status: "live", route: "lecture", desc: "Live transcription and AI highlights that turn a lecture into notes, quizzes, and cards." },
+  { slug: "podcast", name: "Podcast", icon: "🎧", category: "Read & research", phase: 3, status: "live", route: "podcast", desc: "Two-host audio episodes generated from any material, saved to your library." },
+  { slug: "otranslator", name: "OTranslator", icon: "🌍", category: "Read & research", phase: 3, status: "live", route: "otranslator", desc: "Translate text and documents, plus an oral-exam mode with speech and a report." },
   { slug: "mailings", name: "AuTron Mailings", icon: "📬", category: "Read & research", phase: 4, status: "soon", desc: "Draft, schedule, and send study or class emails and weekly digests." },
 
   /* Visual & structured */

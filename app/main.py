@@ -15,6 +15,7 @@ from app.api import admin as admin_api
 from app.api import ai as ai_api
 from app.api import auth as auth_api
 from app.api import converse as converse_api
+from app.api import media as media_api
 from app.api import notes as notes_api
 from app.api import oauth as oauth_api
 from app.api import public as public_api
@@ -66,6 +67,7 @@ app.include_router(quizzes_api.router)
 app.include_router(ai_api.router)
 app.include_router(converse_api.router)
 app.include_router(research_api.router)
+app.include_router(media_api.router)
 app.include_router(notes_api.router)
 app.include_router(admin_api.router)
 

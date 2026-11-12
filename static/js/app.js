@@ -245,6 +245,9 @@ function nav(view,skipHash){
   else if(view==='time-traveler')ttLoad();
   else if(view==='real-sources')rsLoad();
   else if(view==='filing-sorter')fsLoad();
+  else if(view==='otranslator')otLoad();
+  else if(view==='podcast')pcLoad();
+  else if(view==='lecture')lecLoad();
   else if(view==='exam')initExam();
   else if(view==='arcade')loadArcade();
   else if(view==='speed')initSpeed();
@@ -11468,6 +11471,906 @@ function fsDeleteRun(id){
   if(typeof window.confirm === 'function' && !window.confirm('Delete this saved run?')) return;
   storeJSON(FS_STORE, fsLoadStore().filter(run => run.id !== id));
   fsRenderSaved();
+  toast('Deleted');
+}
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 11 · OTRANSLATOR
+═══════════════════════════════════════════════════════ */
+const OT_STORE = 'qf3_translations';
+const OT_LANGS = [
+  ['auto','Auto-detect'],['en','English'],['es','Spanish'],['fr','French'],['de','German'],['it','Italian'],
+  ['pt','Portuguese'],['nl','Dutch'],['sv','Swedish'],['no','Norwegian'],['da','Danish'],['fi','Finnish'],
+  ['pl','Polish'],['cs','Czech'],['ro','Romanian'],['hu','Hungarian'],['el','Greek'],['ru','Russian'],
+  ['uk','Ukrainian'],['tr','Turkish'],['ar','Arabic'],['he','Hebrew'],['fa','Persian'],['hi','Hindi'],
+  ['bn','Bengali'],['ur','Urdu'],['ta','Tamil'],['zh','Chinese (Simplified)'],['zh-TW','Chinese (Traditional)'],
+  ['ja','Japanese'],['ko','Korean'],['vi','Vietnamese'],['th','Thai'],['id','Indonesian'],['ms','Malay'],
+  ['sw','Swahili'],['yo','Yoruba'],['ig','Igbo'],['ha','Hausa'],['am','Amharic'],['af','Afrikaans'],['zu','Zulu']
+];
+const OT_SPEECH = { zh:'zh-CN', 'zh-TW':'zh-TW', en:'en-US', es:'es-ES', fr:'fr-FR', de:'de-DE', it:'it-IT', pt:'pt-PT', nl:'nl-NL', ru:'ru-RU', ja:'ja-JP', ko:'ko-KR', ar:'ar-SA', hi:'hi-IN', tr:'tr-TR' };
+let otState = { result:null, saved:[], exam:null };
+
+function otStatus(message, isError){
+  const el = document.getElementById('ot-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function otSpeechLang(code){
+  const key = String(code || '').trim();
+  return OT_SPEECH[key] || key || 'en-US';
+}
+
+function otLanguageName(code){
+  const found = OT_LANGS.find(pair => pair[0] === code);
+  return found ? found[1] : (code || '');
+}
+
+function otLoad(){
+  const src = document.getElementById('ot-source');
+  if(src && !src.dataset.filled){
+    src.innerHTML = OT_LANGS.map(pair => '<option value="' + pair[0] + '"' + (pair[0] === 'auto' ? ' selected' : '') + '>' + esc(pair[1]) + '</option>').join('');
+    src.dataset.filled = '1';
+  }
+  const tgt = document.getElementById('ot-target');
+  if(tgt && !tgt.dataset.filled){
+    tgt.innerHTML = OT_LANGS.filter(pair => pair[0] !== 'auto')
+      .map(pair => '<option value="' + pair[0] + '"' + (pair[0] === 'es' ? ' selected' : '') + '>' + esc(pair[1]) + '</option>').join('');
+    tgt.dataset.filled = '1';
+  }
+  otState.saved = otLoadStore();
+  otRenderSaved();
+  otCount();
+  if(otState.result) otRender(otState.result);
+  else otExamSet('Translate something first.');
+  otStatus('Paste text or import a file, then translate.');
+}
+
+function otCount(){
+  const input = document.getElementById('ot-input');
+  const out = document.getElementById('ot-src-count');
+  if(!out) return;
+  const words = input ? (String(input.value || '').match(/\S+/g) || []).length : 0;
+  out.textContent = words + ' word' + (words === 1 ? '' : 's');
+}
+
+function otSelectValue(id, fallback){
+  const el = document.getElementById(id);
+  const value = el && el.value ? String(el.value) : '';
+  return value || fallback;
+}
+
+function otSwap(){
+  const src = document.getElementById('ot-source');
+  const tgt = document.getElementById('ot-target');
+  if(!src || !tgt) return;
+  const from = src.value || 'auto';
+  const into = tgt.value || 'es';
+  src.value = into;
+  tgt.value = from === 'auto' ? 'en' : from;
+  otStatus('Swapped to ' + otLanguageName(tgt.value) + ' → ' + otLanguageName(src.value) + '.');
+}
+
+function otClear(){
+  const input = document.getElementById('ot-input');
+  if(input) input.value = '';
+  otState.result = null;
+  const output = document.getElementById('ot-output');
+  if(output) output.innerHTML = '<span class="ot-placeholder">Your translation appears here.</span>';
+  const badge = document.getElementById('ot-provider');
+  if(badge) badge.textContent = '—';
+  ['ot-note','ot-extra'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+  otExamSet('Translate something first.');
+  otCount();
+  otStatus('Cleared.');
+}
+
+function otFilePicked(input){
+  const file = input && input.files && input.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const el = document.getElementById('ot-input');
+    if(el) el.value = String(reader.result || '').slice(0, 30000);
+    if(input) input.value = '';
+    otCount();
+    otStatus('Imported ' + file.name + '.');
+  };
+  reader.onerror = () => otStatus('Could not read that file.', true);
+  try{ reader.readAsText(file); }catch(err){ otStatus('Could not read that file.', true); }
+}
+
+async function otRun(){
+  const input = document.getElementById('ot-input');
+  const text = input ? String(input.value || '').trim() : '';
+  if(!text){ otStatus('Paste some text to translate first.', true); return; }
+  const source = otSelectValue('ot-source', 'auto');
+  const target = otSelectValue('ot-target', 'en');
+  const formality = otSelectValue('ot-formality', 'neutral');
+  const btn = document.getElementById('ot-go');
+  if(btn) btn.disabled = true;
+  otStatus('Translating ' + (text.match(/\S+/g) || []).length + ' words…');
+  try{
+    const data = await postJSON('/api/tools/translate', { text, source, target, formality });
+    otState.result = data;
+    otRender(data);
+    otExamNew();
+    otStatus('Translated into ' + otLanguageName(data.target || target) + '.');
+  }catch(err){
+    otStatus(err && err.message ? err.message : 'Translation failed.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function otRender(data){
+  const output = document.getElementById('ot-output');
+  if(output){
+    const translation = String(data.translation || '');
+    output.innerHTML = translation ? markdownToHTML(translation) : '<span class="ot-placeholder">No translation.</span>';
+  }
+  const badge = document.getElementById('ot-provider');
+  if(badge) badge.textContent = data.provider || 'local';
+  const note = document.getElementById('ot-note');
+  if(note){
+    if(data.note){ note.textContent = data.note; note.style.display = 'block'; }
+    else note.style.display = 'none';
+  }
+  const notes = Array.isArray(data.notes) ? data.notes : [];
+  const notesWrap = document.getElementById('ot-notes-wrap');
+  const notesList = document.getElementById('ot-notes');
+  if(notesWrap && notesList){
+    notesList.innerHTML = notes.map(item => '<li>' + esc(item) + '</li>').join('');
+    notesWrap.style.display = notes.length ? 'block' : 'none';
+  }
+  const terms = Array.isArray(data.terms) ? data.terms : [];
+  const termsWrap = document.getElementById('ot-terms-wrap');
+  const termsBox = document.getElementById('ot-terms');
+  if(termsWrap && termsBox){
+    termsBox.innerHTML = terms.map(term => {
+      const note2 = term.note ? '<span class="ot-term-note">' + esc(term.note) + '</span>' : '';
+      return '<div class="ot-term"><span class="ot-term-src">' + esc(term.source || '') + '</span>'
+        + '<span class="ot-term-arrow">→</span><span class="ot-term-tgt">' + esc(term.target || '') + '</span>' + note2 + '</div>';
+    }).join('');
+    termsWrap.style.display = terms.length ? 'block' : 'none';
+  }
+  const extra = document.getElementById('ot-extra');
+  if(extra) extra.style.display = (notes.length || terms.length) ? 'grid' : 'none';
+}
+
+function otCopy(){
+  const data = otState.result;
+  if(!data){ otStatus('Translate something first.', true); return; }
+  const text = String(data.translation || '');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(() => toast('Translation copied')).catch(() => toast('Copy failed', 'warn'));
+  }else{
+    toast('Clipboard is unavailable here', 'warn');
+  }
+}
+
+function otDownload(){
+  const data = otState.result;
+  if(!data){ otStatus('Translate something first.', true); return; }
+  const body = '# Translation (' + otLanguageName(data.source) + ' → ' + otLanguageName(data.target) + ')\n\n'
+    + String(data.translation || '') + '\n\n---\n\n## Original\n\n' + String(data.sourceText || '') + '\n';
+  downloadTextFile(slugifyTitle('translation', 'translation') + '.md', body, 'text/markdown;charset=utf-8');
+}
+
+function otSpeak(){
+  const data = otState.result;
+  if(!data){ otStatus('Translate something first.', true); return; }
+  const synth = window.speechSynthesis;
+  if(!synth || typeof SpeechSynthesisUtterance === 'undefined'){
+    otStatus('Speech playback is not available in this browser.', true);
+    return;
+  }
+  const utter = new SpeechSynthesisUtterance(String(data.translation || ''));
+  utter.lang = otSpeechLang(data.target);
+  synth.cancel();
+  synth.speak(utter);
+}
+
+function otLoadStore(){
+  const rows = readJSON(OT_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id && row.translation);
+}
+
+function otSave(){
+  const data = otState.result;
+  if(!data){ otStatus('Translate something first.', true); return; }
+  const row = { ...data, id: 'ot' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };
+  otState.saved = [row, ...otLoadStore()].slice(0, 30);
+  storeJSON(OT_STORE, otState.saved);
+  otRenderSaved();
+  toast('Saved to your translations');
+}
+
+function otRenderSaved(){
+  const wrap = document.getElementById('ot-saved');
+  if(!wrap) return;
+  const rows = otLoadStore();
+  if(!rows.length){
+    wrap.innerHTML = '<div class="ot-saved-empty">No saved translations yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(row => {
+    const label = (otLanguageName(row.source) + ' → ' + otLanguageName(row.target)).slice(0, 40);
+    return '<div class="ot-saved-row">'
+      + '<button type="button" class="ot-saved-open" onclick="otOpen(\'' + row.id + '\')">' + esc(label) + '</button>'
+      + '<button type="button" class="rs-saved-del" onclick="otDelete(\'' + row.id + '\')" title="Delete">✕</button>'
+      + '</div>';
+  }).join('');
+}
+
+function otOpen(id){
+  const row = otLoadStore().find(item => item.id === id);
+  if(!row) return;
+  otState.result = row;
+  otRender(row);
+  otExamNew();
+  otStatus('Loaded a saved translation.');
+}
+
+function otDelete(id){
+  if(typeof window.confirm === 'function' && !window.confirm('Delete this saved translation?')) return;
+  storeJSON(OT_STORE, otLoadStore().filter(row => row.id !== id));
+  otRenderSaved();
+  toast('Deleted');
+}
+
+function otExamSet(message){
+  const target = document.getElementById('ot-exam-target');
+  if(target) target.textContent = message || 'Translate something first.';
+  const result = document.getElementById('ot-exam-result');
+  if(result) result.innerHTML = '';
+}
+
+function otExamNew(){
+  const data = otState.result;
+  const translation = data ? String(data.translation || '') : '';
+  const sentences = translation.split(/(?<=[.!?])\s+/).map(part => part.trim()).filter(part => part.length > 12);
+  if(!sentences.length){
+    otState.exam = null;
+    otExamSet('Translate something first.');
+    return;
+  }
+  const pick = sentences[Math.floor(Math.random() * sentences.length)];
+  otState.exam = { expected: pick, target: (data && data.target) || 'en', score: 0, tried: false };
+  const target = document.getElementById('ot-exam-target');
+  if(target) target.textContent = pick;
+  const result = document.getElementById('ot-exam-result');
+  if(result) result.innerHTML = '<div class="ot-exam-words">Press Start and read it aloud.</div>';
+}
+
+function otExamWords(value){
+  return String(value || '').toLowerCase().replace(/[^a-z0-9\u00c0-\uffff\s]/gi, ' ').split(/\s+/).filter(Boolean);
+}
+
+function otExamScore(heard){
+  const exam = otState.exam;
+  if(!exam) return;
+  const expected = otExamWords(exam.expected);
+  const said = new Set(otExamWords(heard));
+  const hit = expected.filter(word => said.has(word));
+  const missing = expected.filter(word => !said.has(word));
+  const score = expected.length ? Math.round((hit.length / expected.length) * 100) : 0;
+  exam.score = score;
+  exam.tried = true;
+  const result = document.getElementById('ot-exam-result');
+  if(result){
+    result.innerHTML = '<div class="ot-exam-score' + (score < 60 ? ' low' : '') + '">' + score + '%</div>'
+      + '<div class="ot-exam-words">You said: <b>' + esc(heard || '(nothing recognised)') + '</b></div>'
+      + (missing.length ? '<div class="ot-exam-words">Words to practise: ' + esc(missing.slice(0, 12).join(', ')) + '</div>' : '<div class="ot-exam-words">Word-perfect. Well done.</div>');
+  }
+}
+
+function otExamStart(){
+  const Recognizer = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!Recognizer){
+    otExamSet('Speech recognition is not available in this browser. Try Chrome or Edge over HTTPS.');
+    return;
+  }
+  const exam = otState.exam;
+  if(!exam){ otExamNew(); return; }
+  const recognizer = new Recognizer();
+  recognizer.lang = otSpeechLang(exam.target);
+  recognizer.interimResults = false;
+  recognizer.maxAlternatives = 1;
+  const target = document.getElementById('ot-exam-target');
+  if(target) target.textContent = exam.expected;
+  try{
+    recognizer.start();
+    otStatus('Listening — read the sentence aloud.');
+  }catch(err){
+    otStatus('Could not start the microphone.', true);
+    return;
+  }
+  recognizer.onresult = event => {
+    let heard = '';
+    for(let i = 0; i < event.results.length; i += 1){ heard += ' ' + (event.results[i][0] ? event.results[i][0].transcript : ''); }
+    otExamScore(heard.trim());
+    otStatus('Scored your reading.');
+  };
+  recognizer.onerror = event => otStatus('Microphone error: ' + ((event && event.error) || 'unknown') + '.', true);
+}
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 11 · PODCAST
+═══════════════════════════════════════════════════════ */
+const PC_STORE = 'qf3_podcasts';
+let pcState = { episode:null, saved:[], index:0, playing:false };
+
+function pcStatus(message, isError){
+  const el = document.getElementById('pc-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function pcFmt(seconds){
+  const total = Math.max(0, Math.round(seconds || 0));
+  const mins = Math.floor(total / 60);
+  const secs = String(total % 60).padStart(2, '0');
+  return mins + ':' + secs;
+}
+
+function pcLoad(){
+  pcRenderSaved();
+  const note = document.getElementById('pc-voice-note');
+  if(note){
+    note.textContent = (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined')
+      ? 'Free browser text-to-speech'
+      : 'Playback needs a browser with speech synthesis';
+  }
+  if(pcState.episode) pcRender(pcState.episode);
+  pcStatus('Add a topic or notes, then generate an episode.');
+}
+
+function pcHostInputs(){
+  const a = document.getElementById('pc-host-a');
+  const b = document.getElementById('pc-host-b');
+  const first = (a && a.value ? String(a.value) : '').trim() || 'Alex';
+  const second = (b && b.value ? String(b.value) : '').trim() || 'Sam';
+  return [first, second];
+}
+
+function pcNumber(id, fallback){
+  const el = document.getElementById(id);
+  const value = el ? parseInt(el.value, 10) : NaN;
+  return Number.isFinite(value) ? value : fallback;
+}
+
+async function pcRun(){
+  const topicEl = document.getElementById('pc-topic');
+  const textEl = document.getElementById('pc-text');
+  const topic = topicEl ? String(topicEl.value || '').trim() : '';
+  const text = textEl ? String(textEl.value || '').trim() : '';
+  if(!topic && text.length < 40){ pcStatus('Give a topic or paste some material first.', true); return; }
+  const hosts = pcHostInputs();
+  const minutes = pcNumber('pc-minutes', 5);
+  const style = otSelectValue('pc-style', 'conversation');
+  const level = otSelectValue('pc-level', 'standard');
+  const btn = document.getElementById('pc-go');
+  if(btn) btn.disabled = true;
+  pcStop();
+  pcStatus('Writing a ' + minutes + '-minute episode…');
+  try{
+    const data = await postJSON('/api/tools/podcast', { topic, text, hosts, minutes, style, level });
+    pcState.episode = data;
+    pcState.index = 0;
+    pcRender(data);
+    pcSave(true);
+    pcStatus('Episode ready — press Play to listen.');
+  }catch(err){
+    pcStatus(err && err.message ? err.message : 'Could not make the episode.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function pcRender(data){
+  const lines = Array.isArray(data.lines) ? data.lines : [];
+  const title = document.getElementById('pc-title');
+  if(title) title.textContent = data.title || 'Untitled episode';
+  const meta = document.getElementById('pc-meta');
+  if(meta){
+    const parts = [(data.hosts || []).join(' & '), (data.minutes || 0) + ' min', pcFmt(data.seconds || 0), data.style || 'conversation'];
+    meta.textContent = parts.filter(Boolean).join(' · ');
+  }
+  const badge = document.getElementById('pc-provider');
+  if(badge) badge.textContent = data.provider || 'local';
+  const script = document.getElementById('pc-script');
+  if(script){
+    if(!lines.length){
+      script.innerHTML = '<div class="pc-empty"><h3>No lines came back</h3><p>Try generating the episode again.</p></div>';
+    }else{
+      script.innerHTML = lines.map((line, i) => {
+        const alt = (data.hosts || []).indexOf(line.speaker) === 1 ? ' b' : '';
+        return '<div class="pc-line' + alt + '" id="pc-line-' + i + '" onclick="pcPlayFrom(' + i + ')">'
+          + '<span class="pc-speaker">' + esc(line.speaker) + '</span>'
+          + '<span class="pc-line-text">' + esc(line.text) + '</span></div>';
+      }).join('');
+    }
+  }
+  pcSetPlay(true);
+  const now = document.getElementById('pc-now');
+  if(now) now.textContent = lines.length ? 'Ready to play — ' + lines.length + ' lines.' : 'Nothing to play yet.';
+  pcProgress(-1, lines.length || 1);
+}
+
+function pcSetPlay(enable){
+  const play = document.getElementById('pc-play');
+  if(play) play.disabled = !enable;
+  const stop = document.getElementById('pc-stop');
+  if(stop) stop.disabled = !enable;
+}
+
+function pcSetPlayLabel(){
+  const play = document.getElementById('pc-play');
+  if(!play) return;
+  play.textContent = pcState.playing ? '⏸ Pause' : '▶ Play';
+}
+
+function pcHighlight(index){
+  const lines = pcState.episode ? pcState.episode.lines : [];
+  lines.forEach((line, i) => {
+    const el = document.getElementById('pc-line-' + i);
+    if(el) el.classList.toggle('active', i === index);
+  });
+  const active = document.getElementById('pc-line-' + index);
+  if(active && active.scrollIntoView) active.scrollIntoView({ block:'nearest' });
+  const now = document.getElementById('pc-now');
+  if(now && lines[index]) now.textContent = lines[index].speaker + ': ' + lines[index].text;
+}
+
+function pcProgress(index, total){
+  const bar = document.getElementById('pc-progress');
+  const time = document.getElementById('pc-time');
+  const lines = pcState.episode ? pcState.episode.lines : [];
+  if(bar){
+    const done = Math.max(0, Math.min(index + 1, total));
+    bar.style.width = (total ? Math.round((done / total) * 100) : 0) + '%';
+  }
+  if(time){
+    const spoken = lines.slice(0, Math.max(0, index + 1));
+    const words = spoken.reduce((sum, line) => sum + String(line.text || '').split(/\s+/).filter(Boolean).length, 0);
+    time.textContent = pcFmt(words / 2.6);
+  }
+}
+
+function pcToggle(){
+  const synth = window.speechSynthesis;
+  if(!synth){ pcStatus('Speech playback is not available in this browser.', true); return; }
+  if(pcState.playing){
+    synth.pause();
+    pcState.playing = false;
+    pcSetPlayLabel();
+    return;
+  }
+  pcSpeak(pcState.index);
+}
+
+function pcPlayFrom(index){
+  const synth = window.speechSynthesis;
+  if(!synth){ pcStatus('Speech playback is not available in this browser.', true); return; }
+  pcSpeak(index);
+}
+
+function pcSpeak(start){
+  const synth = window.speechSynthesis;
+  const lines = pcState.episode ? pcState.episode.lines : [];
+  if(!synth || !lines.length) return;
+  synth.cancel();
+  pcState.playing = true;
+  pcSetPlayLabel();
+  let index = Math.max(0, Math.min(start || 0, lines.length - 1));
+  const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+  const hosts = pcState.episode.hosts || [];
+  const speakAt = position => {
+    if(!pcState.playing || position >= lines.length){
+      pcState.playing = false;
+      pcSetPlayLabel();
+      return;
+    }
+    pcState.index = position;
+    pcHighlight(position);
+    pcProgress(position, lines.length);
+    const line = lines[position];
+    const utter = new SpeechSynthesisUtterance(String(line.text || ''));
+    const hostIndex = Math.max(0, hosts.indexOf(line.speaker));
+    if(voices.length) utter.voice = voices[hostIndex % voices.length];
+    utter.pitch = hostIndex === 1 ? 1.15 : 0.95;
+    utter.rate = 1;
+    utter.onend = () => speakAt(position + 1);
+    utter.onerror = () => speakAt(position + 1);
+    synth.speak(utter);
+  };
+  speakAt(index);
+}
+
+function pcStop(){
+  const synth = window.speechSynthesis;
+  if(synth) synth.cancel();
+  pcState.playing = false;
+  pcSetPlayLabel();
+  pcHighlight(-1);
+  pcProgress(-1, pcState.episode ? (pcState.episode.lines || []).length || 1 : 1);
+}
+
+function pcLoadStore(){
+  const rows = readJSON(PC_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id && Array.isArray(row.lines));
+}
+
+function pcSave(silent){
+  const data = pcState.episode;
+  if(!data){ pcStatus('Generate an episode first.', true); return; }
+  const row = { ...data, id: 'pc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };
+  const list = pcLoadStore().filter(item => item.title !== row.title || item.seconds !== row.seconds);
+  storeJSON(PC_STORE, [row, ...list].slice(0, 20));
+  pcRenderSaved();
+  if(!silent) toast('Episode saved to your library');
+}
+
+function pcRenderSaved(){
+  const wrap = document.getElementById('pc-saved');
+  if(!wrap) return;
+  const rows = pcLoadStore();
+  if(!rows.length){
+    wrap.innerHTML = '<div class="pc-saved-empty">No saved episodes yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(row => {
+    const label = (row.title || 'Episode') + ' · ' + pcFmt(row.seconds || 0);
+    return '<div class="pc-saved-row">'
+      + '<button type="button" class="pc-saved-open" onclick="pcOpen(\'' + row.id + '\')">' + esc(label) + '</button>'
+      + '<button type="button" class="rs-saved-del" onclick="pcDelete(\'' + row.id + '\')" title="Delete">✕</button>'
+      + '</div>';
+  }).join('');
+}
+
+function pcOpen(id){
+  const row = pcLoadStore().find(item => item.id === id);
+  if(!row) return;
+  pcStop();
+  pcState.episode = row;
+  pcState.index = 0;
+  pcRender(row);
+  pcStatus('Loaded a saved episode.');
+}
+
+function pcDelete(id){
+  if(typeof window.confirm === 'function' && !window.confirm('Delete this saved episode?')) return;
+  storeJSON(PC_STORE, pcLoadStore().filter(row => row.id !== id));
+  pcRenderSaved();
+  toast('Deleted');
+}
+
+function pcScriptText(){
+  const data = pcState.episode;
+  if(!data) return '';
+  const lines = ['# ' + (data.title || 'Podcast episode'), ''];
+  if(data.summary) lines.push(data.summary, '');
+  (data.lines || []).forEach(line => lines.push(line.speaker + ': ' + line.text));
+  const points = data.key_points || [];
+  if(points.length){
+    lines.push('', '## Key points');
+    points.forEach(point => lines.push('- ' + point));
+  }
+  return lines.join('\n') + '\n';
+}
+
+function pcCopy(){
+  const text = pcScriptText();
+  if(!text){ pcStatus('Generate an episode first.', true); return; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(() => toast('Script copied')).catch(() => toast('Copy failed', 'warn'));
+  }else{
+    toast('Clipboard is unavailable here', 'warn');
+  }
+}
+
+function pcDownload(){
+  const text = pcScriptText();
+  if(!text){ pcStatus('Generate an episode first.', true); return; }
+  downloadTextFile(slugifyTitle(pcState.episode && pcState.episode.title, 'podcast') + '.txt', text, 'text/plain;charset=utf-8');
+}
+
+/* ═══════════════════════════════════════════════════════
+   PATCH 11 · LECTURE
+═══════════════════════════════════════════════════════ */
+const LEC_STORE = 'qf3_lectures';
+let lecState = { result:null, saved:[], recognizer:null, recording:false, startedAt:0, ticker:null };
+
+function lecStatus(message, isError){
+  const el = document.getElementById('lec-status');
+  if(!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!isError);
+}
+
+function lecLoad(){
+  lecRenderSaved();
+  lecUpdateTimer();
+  lecStatus('Record a lecture, or paste a transcript.');
+}
+
+function lecMode(mode, button){
+  const live = document.getElementById('lec-live');
+  if(live) live.style.display = mode === 'live' ? 'block' : 'none';
+  const liveTab = document.getElementById('lec-tab-live');
+  const pasteTab = document.getElementById('lec-tab-paste');
+  if(liveTab) liveTab.classList.toggle('active', mode === 'live');
+  if(pasteTab) pasteTab.classList.toggle('active', mode === 'paste');
+  if(mode === 'paste' && button) button.classList.add('active');
+}
+
+function lecSpeech(){
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+function lecToggleRec(){
+  if(lecState.recording){ lecStopRec(); return; }
+  const Recognizer = lecSpeech();
+  if(!Recognizer){
+    lecStatus('Live transcription needs Chrome or Edge over HTTPS. Paste a transcript instead.', true);
+    return;
+  }
+  const recognizer = new Recognizer();
+  recognizer.continuous = true;
+  recognizer.interimResults = true;
+  recognizer.lang = 'en-US';
+  lecState.recognizer = recognizer;
+  lecState.recording = true;
+  lecState.startedAt = Date.now();
+  let interim = '';
+  recognizer.onresult = event => {
+    let finalText = '';
+    interim = '';
+    for(let i = event.resultIndex; i < event.results.length; i += 1){
+      const transcript = event.results[i][0] ? event.results[i][0].transcript : '';
+      if(event.results[i].isFinal) finalText += transcript;
+      else interim += transcript;
+    }
+    if(finalText) lecAppend(finalText);
+    const note = document.getElementById('lec-live-note');
+    if(note) note.textContent = interim ? '…' + interim.trim() : 'Listening…';
+  };
+  recognizer.onerror = event => lecStatus('Microphone error: ' + ((event && event.error) || 'unknown') + '.', true);
+  recognizer.onend = () => {
+    if(lecState.recording){
+      // Chrome ends the session periodically; restart while the user is recording.
+      try{ recognizer.start(); }catch(err){ lecStopRec(); }
+    }
+  };
+  try{
+    recognizer.start();
+    lecState.ticker = setInterval(lecUpdateTimer, 1000);
+    lecSetRecUI(true);
+    lecStatus('Listening… speak or play the lecture.');
+  }catch(err){
+    lecState.recording = false;
+    lecStatus('Could not start the microphone.', true);
+  }
+}
+
+function lecStopRec(){
+  lecState.recording = false;
+  const recognizer = lecState.recognizer;
+  if(recognizer){ try{ recognizer.stop(); }catch(err){} }
+  lecState.recognizer = null;
+  if(lecState.ticker){ clearInterval(lecState.ticker); lecState.ticker = null; }
+  const note = document.getElementById('lec-live-note');
+  if(note) note.textContent = '';
+  lecSetRecUI(false);
+  lecStatus('Stopped. Make your study notes whenever you are ready.');
+}
+
+function lecSetRecUI(on){
+  const btn = document.getElementById('lec-rec');
+  if(!btn) return;
+  btn.textContent = on ? '■ Stop listening' : '● Start listening';
+  btn.classList.toggle('lec-rec-on', !!on);
+}
+
+function lecUpdateTimer(){
+  const el = document.getElementById('lec-timer');
+  if(!el) return;
+  const seconds = lecState.recording ? Math.round((Date.now() - lecState.startedAt) / 1000) : 0;
+  el.textContent = pcFmt(seconds);
+}
+
+function lecAppend(text){
+  const input = document.getElementById('lec-input');
+  if(!input) return;
+  const chunk = String(text || '').trim();
+  if(!chunk) return;
+  input.value = (String(input.value || '').trim() + ' ' + chunk).trim();
+}
+
+function lecClear(){
+  const input = document.getElementById('lec-input');
+  if(input) input.value = '';
+  lecState.result = null;
+  const result = document.getElementById('lec-result');
+  if(result) result.style.display = 'none';
+  lecUpdateTimer();
+  lecStatus('Cleared.');
+}
+
+function lecFilePicked(input){
+  const file = input && input.files && input.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const el = document.getElementById('lec-input');
+    if(el) el.value = String(reader.result || '').slice(0, 60000);
+    if(input) input.value = '';
+    lecStatus('Imported ' + file.name + '.');
+  };
+  reader.onerror = () => lecStatus('Could not read that file.', true);
+  try{ reader.readAsText(file); }catch(err){ lecStatus('Could not read that file.', true); }
+}
+
+async function lecRun(){
+  const input = document.getElementById('lec-input');
+  const transcript = input ? String(input.value || '').trim() : '';
+  if(transcript.length < 20){ lecStatus('Paste or dictate a little more of the lecture first.', true); return; }
+  const titleEl = document.getElementById('lec-title-input');
+  const focusEl = document.getElementById('lec-focus');
+  const title = titleEl ? String(titleEl.value || '').trim() : '';
+  const focus = focusEl ? String(focusEl.value || '').trim() : '';
+  const style = otSelectValue('lec-style', 'notes');
+  const btn = document.getElementById('lec-go');
+  if(btn) btn.disabled = true;
+  lecStatus('Turning the lecture into notes…');
+  try{
+    const data = await postJSON('/api/tools/lecture', { title, transcript, focus, style });
+    lecState.result = data;
+    lecRender(data);
+    lecStatus('Notes ready.');
+  }catch(err){
+    lecStatus(err && err.message ? err.message : 'Could not build notes.', true);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function lecRender(data){
+  const result = document.getElementById('lec-result');
+  if(result) result.style.display = 'block';
+  const title = document.getElementById('lec-title');
+  if(title) title.textContent = data.title || 'Lecture';
+  const meta = document.getElementById('lec-meta');
+  if(meta){
+    const parts = [(data.word_count || 0) + ' words', data.style || 'notes'];
+    meta.textContent = parts.join(' · ');
+  }
+  const badge = document.getElementById('lec-provider');
+  if(badge) badge.textContent = data.provider || 'local';
+  const note = document.getElementById('lec-note');
+  if(note){
+    if(data.note){ note.textContent = data.note; note.style.display = 'block'; }
+    else note.style.display = 'none';
+  }
+  const summary = document.getElementById('lec-summary');
+  if(summary) summary.textContent = data.summary || '';
+  const notes = document.getElementById('lec-notes');
+  if(notes) notes.innerHTML = data.notes ? markdownToHTML(data.notes) : '';
+
+  const highlights = Array.isArray(data.highlights) ? data.highlights : [];
+  const highWrap = document.getElementById('lec-high-wrap');
+  const highList = document.getElementById('lec-highlights');
+  if(highList) highList.innerHTML = highlights.map(item => '<li>' + esc(item) + '</li>').join('');
+  if(highWrap) highWrap.style.display = highlights.length ? 'block' : 'none';
+
+  const terms = Array.isArray(data.terms) ? data.terms : [];
+  const termsWrap = document.getElementById('lec-terms-wrap');
+  const termsBox = document.getElementById('lec-terms');
+  if(termsBox) termsBox.innerHTML = terms.map(term => '<div class="lec-term"><b>' + esc(term.term) + '</b> — ' + esc(term.definition) + '</div>').join('');
+  if(termsWrap) termsWrap.style.display = terms.length ? 'block' : 'none';
+
+  const questions = Array.isArray(data.questions) ? data.questions : [];
+  const qWrap = document.getElementById('lec-q-wrap');
+  const qList = document.getElementById('lec-questions');
+  if(qList) qList.innerHTML = questions.map(item => '<li>' + esc(item) + '</li>').join('');
+  if(qWrap) qWrap.style.display = questions.length ? 'block' : 'none';
+}
+
+function lecMarkdown(){
+  const data = lecState.result;
+  if(!data) return '';
+  const lines = ['# ' + (data.title || 'Lecture notes'), ''];
+  if(data.summary) lines.push(data.summary, '');
+  if(data.notes) lines.push(data.notes, '');
+  const highlights = data.highlights || [];
+  if(highlights.length){
+    lines.push('## Highlights');
+    highlights.forEach(item => lines.push('- ' + item));
+    lines.push('');
+  }
+  const terms = data.terms || [];
+  if(terms.length){
+    lines.push('## Key terms');
+    terms.forEach(term => lines.push('- **' + term.term + '** — ' + term.definition));
+    lines.push('');
+  }
+  const questions = data.questions || [];
+  if(questions.length){
+    lines.push('## Revision questions');
+    questions.forEach(item => lines.push('- ' + item));
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function lecCopy(){
+  const text = lecMarkdown();
+  if(!text){ lecStatus('Make notes first.', true); return; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(() => toast('Notes copied')).catch(() => toast('Copy failed', 'warn'));
+  }else{
+    toast('Clipboard is unavailable here', 'warn');
+  }
+}
+
+function lecDownload(){
+  const text = lecMarkdown();
+  if(!text){ lecStatus('Make notes first.', true); return; }
+  downloadTextFile(slugifyTitle(lecState.result && lecState.result.title, 'lecture') + '.md', text, 'text/markdown;charset=utf-8');
+}
+
+function lecLoadStore(){
+  const rows = readJSON(LEC_STORE, []);
+  if(!Array.isArray(rows)) return [];
+  return rows.filter(row => row && row.id && (row.notes || row.highlights));
+}
+
+function lecSave(){
+  const data = lecState.result;
+  if(!data){ lecStatus('Make notes first.', true); return; }
+  const row = { ...data, id: 'lec' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };
+  storeJSON(LEC_STORE, [row, ...lecLoadStore()].slice(0, 20));
+  lecRenderSaved();
+  toast('Lecture saved to your library');
+}
+
+function lecRenderSaved(){
+  const wrap = document.getElementById('lec-saved');
+  if(!wrap) return;
+  const rows = lecLoadStore();
+  if(!rows.length){
+    wrap.innerHTML = '<div class="lec-saved-empty">No saved lectures yet.</div>';
+    return;
+  }
+  wrap.innerHTML = rows.map(row => {
+    const when = new Date(row.createdAt || Date.now());
+    return '<div class="lec-saved-row">'
+      + '<button type="button" class="lec-saved-open" onclick="lecOpen(\'' + row.id + '\')">' + esc(row.title || 'Lecture') + '</button>'
+      + '<span class="rs-saved-date" style="font-family:var(--mono);font-size:9px;color:var(--dim)">' + when.toLocaleDateString() + '</span>'
+      + '<button type="button" class="rs-saved-del" onclick="lecDelete(\'' + row.id + '\')" title="Delete">✕</button>'
+      + '</div>';
+  }).join('');
+}
+
+function lecOpen(id){
+  const row = lecLoadStore().find(item => item.id === id);
+  if(!row) return;
+  lecState.result = row;
+  lecRender(row);
+  lecStatus('Loaded saved lecture notes.');
+  const result = document.getElementById('lec-result');
+  if(result && result.scrollIntoView) result.scrollIntoView({ block:'start' });
+}
+
+function lecDelete(id){
+  if(typeof window.confirm === 'function' && !window.confirm('Delete these lecture notes?')) return;
+  storeJSON(LEC_STORE, lecLoadStore().filter(row => row.id !== id));
+  lecRenderSaved();
   toast('Deleted');
 }
 

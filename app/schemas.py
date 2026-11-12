@@ -171,3 +171,27 @@ class FilingIn(BaseModel):
     items: list[FilingItem] = Field(default_factory=list, max_length=300)
     mode: str = Field(default="both", max_length=20)
     folders: list[str] = Field(default_factory=list, max_length=60)
+
+
+class TranslateIn(BaseModel):
+    text: str = Field(min_length=1, max_length=30_000)
+    source: str = Field(default="auto", max_length=12)
+    target: str = Field(default="es", max_length=12)
+    formality: str = Field(default="neutral", max_length=20)
+    glossary: str = Field(default="", max_length=2_000)
+
+
+class PodcastIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=60_000)
+    hosts: list[str] = Field(default_factory=lambda: ["Alex", "Sam"], max_length=2)
+    minutes: int = Field(default=5, ge=1, le=20)
+    style: str = Field(default="conversation", max_length=20)
+    level: str = Field(default="standard", max_length=20)
+
+
+class LectureIn(BaseModel):
+    title: str = Field(default="", max_length=200)
+    transcript: str = Field(min_length=1, max_length=60_000)
+    focus: str = Field(default="", max_length=200)
+    style: str = Field(default="notes", max_length=20)
