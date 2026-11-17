@@ -27,7 +27,7 @@ from app.services import community as svc
 from app.services.community import new_id
 
 log = logging.getLogger("quizforge.community")
-router = APIRouter(prefix="/api/community", tags=["community"])
+router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
 STATUS_VISIBLE = "visible"
 

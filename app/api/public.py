@@ -12,7 +12,7 @@ from app.deps import optional_user
 from app.security import validate_username
 from app.services.quizzes import attempt_to_dict, quiz_to_dict, user_payload
 
-router = APIRouter(prefix="/api", tags=["public"])
+router = APIRouter(prefix="/api/v1", tags=["public"])
 
 
 @router.get("/public/quizzes")

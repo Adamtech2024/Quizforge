@@ -16,7 +16,7 @@ from app.db import get_db
 from app.deps import optional_user
 from app.services.quizzes import quiz_to_dict
 
-router = APIRouter(prefix="/api", tags=["quizzes"])
+router = APIRouter(prefix="/api/v1", tags=["quizzes"])
 
 
 @router.get("/quizzes/{quiz_id}")

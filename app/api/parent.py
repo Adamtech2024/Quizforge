@@ -23,7 +23,7 @@ from app.services import classrooms as svc
 from app.services.classrooms import new_id
 
 log = logging.getLogger("quizforge.parent")
-router = APIRouter(prefix="/api/parent", tags=["parent"])
+router = APIRouter(prefix="/api/v1/parent", tags=["parent"])
 
 LINK_STATUSES = ("active", "paused", "revoked")
 

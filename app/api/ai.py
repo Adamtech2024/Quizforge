@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import logging
 import re
 import shutil
+import socket
 import tempfile
-import time
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -33,38 +34,13 @@ from app.security import sanitize_filename, validate_external_url
 from app.services import extract as extract_service
 from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, build_prompt, generate, parse_questions
+from app.services.rate_limit import check_rate
 
 log = logging.getLogger("quizforge.ai")
-router = APIRouter(prefix="/api", tags=["ai"])
+router = APIRouter(prefix="/api/v1", tags=["ai"])
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_IMPORT_BYTES = 3 * 1024 * 1024
-
-# Small in-process guard. Real deployments should move this to Redis, but for a
-# single bare-metal process it is enough to stop accidental loops and abuse.
-_RATE_LIMIT: dict[str, list[float]] = {}
-_RATE_WINDOW = 60 * 60
-_RATE_MAX = 40
-
-
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    return (request.client.host if request.client else "unknown")[:64]
-
-
-def _check_rate(request: Request, bucket: str, limit: int = _RATE_MAX) -> None:
-    key = f"{bucket}:{_client_ip(request)}"
-    now = time.time()
-    stamps = [stamp for stamp in _RATE_LIMIT.get(key, []) if now - stamp < _RATE_WINDOW]
-    if len(stamps) >= limit:
-        raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
-    stamps.append(now)
-    _RATE_LIMIT[key] = stamps
-    if len(_RATE_LIMIT) > 5000:  # crude memory bound
-        for stale in [k for k, v in _RATE_LIMIT.items() if not v or now - v[-1] > _RATE_WINDOW]:
-            _RATE_LIMIT.pop(stale, None)
 
 
 class _TextExtractor(HTMLParser):
@@ -201,7 +177,10 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
         result["filename"] = safe_name
         return result
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        try:
+            shutil.rmtree(temp_dir)
+        except Exception as exc:
+            log.warning("Failed to cleanup temp directory %s: %s", temp_dir, exc)
 
 
 @router.post("/import")
@@ -209,7 +188,7 @@ async def import_quiz(
     request: Request,
     data: dict[str, Any] = Body(...),
 ):
-    _check_rate(request, "import", limit=30)
+    check_rate(request, "import", limit=30)
     url = str(data.get("url") or "").strip()
     text = str(data.get("text") or "").strip()
 
@@ -254,7 +233,7 @@ async def import_quiz(
 
 @router.post("/ai/generate")
 async def ai_generate(request: Request, data: AIGenerateIn):
-    _check_rate(request, "generate")
+    check_rate(request, "generate")
     prompt = build_prompt(data.sources, data.model_dump())
     images = [source for source in data.sources if source.get("is_image")]
 
@@ -293,7 +272,7 @@ async def ai_text(request: Request, data: AITextIn):
 
     The browser never sees provider keys; every tool goes through this route.
     """
-    _check_rate(request, "text", limit=80)
+    check_rate(request, "text", limit=80)
     try:
         raw, provider = await generate(
             data.prompt,
@@ -313,6 +292,26 @@ async def ai_text(request: Request, data: AITextIn):
         log.exception("AI text request failed")
         raise HTTPException(status_code=502, detail=f"AI request failed: {exc}")
     return {"text": raw, "provider": provider}
+
+
+def _is_safe_host(hostname: str) -> bool:
+    """Validate hostname resolves to a public IP (prevent DNS rebinding/SSRF)."""
+    try:
+        hostname = hostname.lower().rstrip(".")
+        if not hostname:
+            return False
+        
+        # Resolve hostname
+        infos = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        for info in infos:
+            ip_str = info[4][0]
+            ip = ipaddress.ip_address(ip_str)
+            # Reject private, loopback, link-local, multicast, reserved
+            if not ip.is_global:
+                return False
+        return True
+    except Exception:
+        return False
 
 
 async def _youtube_transcript(page: str) -> str:
@@ -347,6 +346,9 @@ async def _youtube_transcript(page: str) -> str:
         or caption_host.endswith(".googlevideo.com")
     ):
         return ""
+    # Validate resolved IP is public (prevent DNS rebinding)
+    if not _is_safe_host(caption_host):
+        return ""
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             response = await client.get(url)
@@ -357,6 +359,9 @@ async def _youtube_transcript(page: str) -> str:
             or final_host == "googlevideo.com"
             or final_host.endswith(".googlevideo.com")
         ):
+            return ""
+        # Validate final redirect host too
+        if not _is_safe_host(final_host):
             return ""
     except Exception:
         return ""
@@ -373,6 +378,11 @@ async def _fetch_web_source(url: str) -> tuple[str, str]:
     if not validate_external_url(url):
         raise HTTPException(status_code=400, detail="Invalid or prohibited URL for security reasons.")
     host = (urlparse(url).hostname or "").lower()
+    
+    # Pre-validate the initial host resolves to public IP
+    if not _is_safe_host(host):
+        raise HTTPException(status_code=400, detail="The host resolves to a private or invalid address.")
+    
     try:
         async with httpx.AsyncClient(
             timeout=25,
@@ -385,8 +395,13 @@ async def _fetch_web_source(url: str) -> tuple[str, str]:
             response = await client.get(url)
         if response.status_code != 200:
             raise HTTPException(status_code=400, detail="The page could not be fetched")
-        if not validate_external_url(str(response.url)):
+        final_url = str(response.url)
+        if not validate_external_url(final_url):
             raise HTTPException(status_code=400, detail="The page redirected to a prohibited address.")
+        # Validate final redirect host IP
+        final_host = (urlparse(final_url).hostname or "").lower()
+        if not _is_safe_host(final_host):
+            raise HTTPException(status_code=400, detail="The redirect target resolves to a private address.")
     except HTTPException:
         raise
     except Exception:
@@ -410,7 +425,7 @@ async def _fetch_web_source(url: str) -> tuple[str, str]:
 @router.post("/tools/summarize")
 async def summarize_source(request: Request, data: SummarizeIn):
     """Summarise pasted text, an uploaded extract, or a public URL."""
-    _check_rate(request, "summarize", limit=40)
+    check_rate(request, "summarize", limit=40)
     text = tool_service.clean_text(data.text)
     source = "Pasted text"
     if data.url.strip():
@@ -447,7 +462,7 @@ async def summarize_source(request: Request, data: SummarizeIn):
 @router.post("/tools/mindmap")
 async def build_mindmap(request: Request, data: MindmapIn):
     """Expand a topic or notes into a checked, depth-limited tree."""
-    _check_rate(request, "mindmap", limit=40)
+    check_rate(request, "mindmap", limit=40)
     topic = data.topic.strip()
     text = tool_service.clean_text(data.text)
     if not topic and not text:
@@ -480,7 +495,7 @@ async def build_mindmap(request: Request, data: MindmapIn):
 @router.post("/tools/presentation")
 async def build_presentation(request: Request, data: PresentationIn):
     """Turn a topic or notes into a slide deck with speaker notes."""
-    _check_rate(request, "presentation", limit=30)
+    check_rate(request, "presentation", limit=30)
     topic = data.topic.strip()
     text = tool_service.clean_text(data.text)
     if not topic and not text:
@@ -512,7 +527,7 @@ async def build_presentation(request: Request, data: PresentationIn):
 @router.post("/tools/roadmap")
 async def build_roadmap(request: Request, data: RoadmapIn):
     """Build a day-by-day study roadmap, with a local planner fallback."""
-    _check_rate(request, "roadmap", limit=30)
+    check_rate(request, "roadmap", limit=30)
     topic = data.topic.strip()
     text = tool_service.clean_text(data.text)
     if not topic and not text:
@@ -550,7 +565,7 @@ async def build_roadmap(request: Request, data: RoadmapIn):
 @router.post("/tools/rewrite")
 async def rewrite_text(request: Request, data: RewriteIn):
     """Rewrite text in a target tone, returning the changes for a diff view."""
-    _check_rate(request, "rewrite", limit=40)
+    check_rate(request, "rewrite", limit=40)
     text = tool_service.clean_text(data.text)
     if len(text) < 10:
         raise HTTPException(status_code=400, detail="Add at least a sentence to rewrite.")
@@ -581,7 +596,7 @@ async def rewrite_text(request: Request, data: RewriteIn):
 @router.post("/tools/essay")
 async def essay_feedback(request: Request, data: EssayIn):
     """Mark an essay against a simple rubric and return a rewrite plan."""
-    _check_rate(request, "essay", limit=30)
+    check_rate(request, "essay", limit=30)
     text = tool_service.clean_text(data.text)
     if len(re.findall(r"[A-Za-z0-9'’-]+", text)) < 40:
         raise HTTPException(status_code=400, detail="Paste at least a short paragraph to mark.")

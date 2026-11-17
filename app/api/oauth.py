@@ -35,7 +35,7 @@ from app.oauth import (
 from app.security import sign_payload, verify_payload
 
 log = logging.getLogger("quizforge.oauth")
-router = APIRouter(tags=["oauth"])
+router = APIRouter(prefix="/api/v1", tags=["oauth"])
 
 
 def _error_redirect(message: str) -> RedirectResponse:
@@ -131,12 +131,12 @@ async def oauth_callback(
     return response
 
 
-@router.get("/api/auth/oauth/providers")
+@router.get("/auth/oauth/providers")
 def oauth_providers():
     return {"providers": enabled_providers()}
 
 
-@router.get("/api/me/oauth")
+@router.get("/me/oauth")
 def list_linked_accounts(
     user: models.User = Depends(require_user),
     db: Session = Depends(get_db),
@@ -160,7 +160,7 @@ def list_linked_accounts(
     }
 
 
-@router.delete("/api/me/oauth/{provider}")
+@router.delete("/me/oauth/{provider}")
 def unlink_account(
     provider: str,
     user: models.User = Depends(require_user),

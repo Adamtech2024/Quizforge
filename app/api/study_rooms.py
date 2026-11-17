@@ -31,7 +31,7 @@ from app.services import study_rooms as svc
 from app.services.study_rooms import new_id
 
 log = logging.getLogger("quizforge.study_rooms")
-router = APIRouter(prefix="/api/study-rooms", tags=["study-rooms"])
+router = APIRouter(prefix="/api/v1/study-rooms", tags=["study-rooms"])
 
 
 def _room(db: Session, room_id: str) -> models.StudyRoom:

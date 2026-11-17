@@ -30,7 +30,7 @@ from app.services.live_quiz import new_id
 from app.services.quizzes import question_to_dict
 
 log = logging.getLogger("quizforge.live_quiz")
-router = APIRouter(prefix="/api/live-quiz", tags=["live-quiz"])
+router = APIRouter(prefix="/api/v1/live-quiz", tags=["live-quiz"])
 
 
 def _session(db: Session, code: str) -> models.LiveSession:

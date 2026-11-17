@@ -21,7 +21,7 @@ from app.services import surveys as survey_service
 from app.services.ai import AIUnavailable, generate
 
 log = logging.getLogger("quizforge.surveys")
-router = APIRouter(prefix="/api", tags=["surveys"])
+router = APIRouter(prefix="/api/v1", tags=["surveys"])
 
 SYSTEM = "You design clear, unbiased surveys. Never invent facts. Return JSON only."
 

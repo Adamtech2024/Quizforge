@@ -12,7 +12,7 @@ from app.services import media as media_service
 from app.services.ai import AIUnavailable, generate
 
 log = logging.getLogger("quizforge.media")
-router = APIRouter(prefix="/api", tags=["media"])
+router = APIRouter(prefix="/api/v1", tags=["media"])
 
 
 # ─────────────────────────── OTranslator ───────────────────────────

@@ -21,7 +21,7 @@ from app.services import mailings as mail_service
 from app.services.ai import AIUnavailable, generate
 
 log = logging.getLogger("quizforge.mailings")
-router = APIRouter(prefix="/api", tags=["mailings"])
+router = APIRouter(prefix="/api/v1", tags=["mailings"])
 
 SYSTEM = (
     "You write clear, honest study and class emails. Never invent facts, dates, links, or names. "

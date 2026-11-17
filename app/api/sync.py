@@ -14,7 +14,7 @@ from app.auth import require_user
 from app.db import get_db
 from app.services.quizzes import get_storage, record_attempt, upsert_quiz
 
-router = APIRouter(prefix="/api", tags=["sync"])
+router = APIRouter(prefix="/api/v1", tags=["sync"])
 
 
 def _ms_to_dt(value: Any) -> datetime:

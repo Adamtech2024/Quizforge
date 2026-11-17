@@ -107,6 +107,7 @@ class Settings:
     admin_emails: tuple[str, ...]
     legacy_data_dir: Path
     migrate_on_start: bool
+    redis_url: str
 
     @property
     def is_dev(self) -> bool:
@@ -165,4 +166,5 @@ settings = Settings(
     admin_emails=tuple(e.lower() for e in _csv("ADMIN_EMAILS")),
     legacy_data_dir=_absolute_path("LEGACY_DATA_DIR", "quizforge-original/data"),
     migrate_on_start=_bool("MIGRATE_ON_START", False),
+    redis_url=_str("REDIS_URL"),
 )

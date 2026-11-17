@@ -37,7 +37,7 @@ from app.services import academy as academy_service
 from app.services.ai import AIUnavailable, generate
 
 log = logging.getLogger("quizforge.courses")
-router = APIRouter(prefix="/api", tags=["courses"])
+router = APIRouter(prefix="/api/v1", tags=["courses"])
 
 SYSTEM = (
     "You are an experienced curriculum designer and teacher. Teach accurately, "
@@ -377,7 +377,7 @@ def issue_certificate(
     db.refresh(enrolment)
     payload = _enrollment_json(enrolment, row)
     payload["learnUrl"] = f"/c/{row.slug}"
-    payload["verifyUrl"] = f"/api/courses/certificate/{enrolment.certificate_code}"
+    payload["verifyUrl"] = f"/api/v1/courses/certificate/{enrolment.certificate_code}"
     return payload
 
 

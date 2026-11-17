@@ -15,7 +15,7 @@ from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, generate, stream_openrouter
 
 log = logging.getLogger("quizforge.converse")
-router = APIRouter(prefix="/api", tags=["converse"])
+router = APIRouter(prefix="/api/v1", tags=["converse"])
 
 MAX_TUTOR_TOKENS = 4096
 MAX_TUTOR_DEEP_TOKENS = 8192

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from datetime import timedelta
 
 from fastapi import Depends, HTTPException, Request, Response, status
@@ -171,6 +172,31 @@ def revoke_current_session(db: Session, request: Request) -> None:
     if session is not None:
         db.delete(session)
         db.commit()
+
+
+def validate_csrf(request: Request, db: Session = Depends(get_db)) -> None:
+    """Validate CSRF token for mutating requests."""
+    # Only validate for unsafe methods
+    if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+        return
+    
+    token = _token_from_request(request)
+    if not token:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    
+    session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
+    if session is None:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    
+    # Check CSRF token from header or cookie
+    csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
+    csrf_cookie = request.cookies.get(CSRF_COOKIE)
+    
+    # Allow either header or cookie (for form submissions)
+    provided_csrf = csrf_header or csrf_cookie
+    
+    if not provided_csrf or not hmac.compare_digest(provided_csrf, session.csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
 
 def revoke_all_sessions(db: Session, user: models.User) -> None:

@@ -40,7 +40,7 @@ from app.security import (
 )
 from app.services.email import send_password_reset
 
-router = APIRouter(prefix="/api", tags=["auth"])
+router = APIRouter(prefix="/api/v1", tags=["auth"])
 
 
 def _brief(user: models.User) -> dict:

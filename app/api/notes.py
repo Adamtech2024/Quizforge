@@ -17,7 +17,7 @@ from app.deps import optional_user
 from app.schemas import ShareNoteIn
 from app.security import iso
 
-router = APIRouter(prefix="/api/notes", tags=["notes"])
+router = APIRouter(prefix="/api/v1/notes", tags=["notes"])
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{8,32}$")
 _RATE_LIMIT: dict[str, list[float]] = {}

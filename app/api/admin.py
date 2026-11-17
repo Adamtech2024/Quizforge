@@ -13,7 +13,7 @@ from app.auth import require_admin
 from app.db import get_db
 from app.security import validate_username
 
-router = APIRouter(prefix="/api/admin", tags=["admin"])
+router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 # The original site's primary admin. Kept protected so migration cannot lock
 # the owner out of the panel.

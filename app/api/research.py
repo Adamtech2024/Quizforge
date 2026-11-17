@@ -15,7 +15,7 @@ from app.services.ai import AIUnavailable, generate
 from app.services.sources import fetch_many, search_all
 
 log = logging.getLogger("quizforge.research")
-router = APIRouter(prefix="/api", tags=["research"])
+router = APIRouter(prefix="/api/v1", tags=["research"])
 
 MAX_SOURCE_TOKENS = 2048
 
