@@ -75,7 +75,7 @@ def test_parse_essay_normalizes_and_falls_back():
 
 
 def test_rewrite_endpoint_local_fallback(client):
-    response = client.post("/api/tools/rewrite", json={"text": PARAGRAPH, "tone": "academic", "strength": 4})
+    response = client.post("/api/v1/tools/rewrite", json={"text": PARAGRAPH, "tone": "academic", "strength": 4})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -84,7 +84,7 @@ def test_rewrite_endpoint_local_fallback(client):
 
 
 def test_rewrite_endpoint_rejects_short_input(client):
-    assert client.post("/api/tools/rewrite", json={"text": "hi"}).status_code == 400
+    assert client.post("/api/v1/tools/rewrite", json={"text": "hi"}).status_code == 400
 
 
 def test_rewrite_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -93,14 +93,14 @@ def test_rewrite_endpoint_uses_ai_when_available(client, monkeypatch):
         return ('{"rewritten": "A formal version.", "changes": []}', "openrouter")
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
-    response = client.post("/api/tools/rewrite", json={"text": PARAGRAPH, "tone": "academic"})
+    response = client.post("/api/v1/tools/rewrite", json={"text": PARAGRAPH, "tone": "academic"})
     assert response.status_code == 200
     assert response.json()["provider"] == "openrouter"
     assert response.json()["rewritten"] == "A formal version."
 
 
 def test_essay_endpoint_local_fallback(client):
-    response = client.post("/api/tools/essay", json={"text": ESSAY, "question": "Discuss."})
+    response = client.post("/api/v1/tools/essay", json={"text": ESSAY, "question": "Discuss."})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -109,7 +109,7 @@ def test_essay_endpoint_local_fallback(client):
 
 
 def test_essay_endpoint_rejects_short_input(client):
-    assert client.post("/api/tools/essay", json={"text": "Too short."}).status_code == 400
+    assert client.post("/api/v1/tools/essay", json={"text": "Too short."}).status_code == 400
 
 
 def test_essay_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -117,7 +117,7 @@ def test_essay_endpoint_uses_ai_when_available(client, monkeypatch):
         return ('{"band": "Band 5", "overall": 90, "criteria": [{"name": "Task", "score": 9, "comment": "Great"}], "strengths": ["x"], "improvements": ["y"], "plan": ["z"]}', "openrouter")
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
-    response = client.post("/api/tools/essay", json={"text": ESSAY})
+    response = client.post("/api/v1/tools/essay", json={"text": ESSAY})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "openrouter"

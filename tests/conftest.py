@@ -55,7 +55,7 @@ def signup(
         payload["email"] = email
     if display_name:
         payload["displayName"] = display_name
-    return client.post("/api/auth/signup", json=payload)
+    return client.post("/api/v1/auth/signup", json=payload)
 
 
 def auth_headers(response) -> dict[str, str]:

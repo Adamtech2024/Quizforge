@@ -98,7 +98,7 @@ def test_load_object_extracts_json_from_fences():
 
 def test_academy_generate_local_fallback(client):
     res = client.post(
-        "/api/tools/academy/generate",
+        "/api/v1/tools/academy/generate",
         json={"brief": "teach beginners to bake sourdough bread", "modules": 3, "lessonsPerModule": 2},
     )
     assert res.status_code == 200
@@ -118,19 +118,19 @@ def test_academy_generate_uses_ai_when_available(client, monkeypatch):
         )
 
     monkeypatch.setattr(courses_api, "generate", fake_generate)
-    res = client.post("/api/tools/academy/generate", json={"brief": "sourdough"})
+    res = client.post("/api/v1/tools/academy/generate", json={"brief": "sourdough"})
     assert res.status_code == 200
     assert res.json()["provider"] == "openrouter"
     assert res.json()["title"] == "Sourdough Basics"
 
 
 def test_academy_generate_rejects_short_brief(client):
-    assert client.post("/api/tools/academy/generate", json={"brief": "xy"}).status_code == 400
+    assert client.post("/api/v1/tools/academy/generate", json={"brief": "xy"}).status_code == 400
 
 
 def test_academy_lesson_local_fallback(client):
     res = client.post(
-        "/api/tools/academy/lesson",
+        "/api/v1/tools/academy/lesson",
         json={"title": "Reading a chart", "courseTitle": "Music", "objectives": ["Identify notes"]},
     )
     assert res.status_code == 200
@@ -145,11 +145,11 @@ def test_academy_lesson_uses_ai_when_available(client, monkeypatch):
         return ('{"content":"## Intro\\nBody","keyTerms":[],"quiz":[],"practice":[]}', "gemini")
 
     monkeypatch.setattr(courses_api, "generate", fake_generate)
-    res = client.post("/api/tools/academy/lesson", json={"title": "Vectors"})
+    res = client.post("/api/v1/tools/academy/lesson", json={"title": "Vectors"})
     assert res.status_code == 200
     assert res.json()["provider"] == "gemini"
 
 
 def test_academy_lesson_rejects_empty_title(client):
-    assert client.post("/api/tools/academy/lesson", json={"title": " "}).status_code == 400
-    assert client.post("/api/tools/academy/lesson", json={"title": ""}).status_code == 422
+    assert client.post("/api/v1/tools/academy/lesson", json={"title": " "}).status_code == 400
+    assert client.post("/api/v1/tools/academy/lesson", json={"title": ""}).status_code == 422

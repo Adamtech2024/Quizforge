@@ -37,7 +37,7 @@ def test_parse_tutor_strips_fences():
 
 
 def test_tutor_endpoint_local_fallback(client):
-    response = client.post("/api/tutor/chat", json={"messages": [{"role": "user", "content": "Explain mitosis."}]})
+    response = client.post("/api/v1/tutor/chat", json={"messages": [{"role": "user", "content": "Explain mitosis."}]})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -46,7 +46,7 @@ def test_tutor_endpoint_local_fallback(client):
 
 
 def test_tutor_endpoint_rejects_empty(client):
-    assert client.post("/api/tutor/chat", json={"messages": []}).status_code == 400
+    assert client.post("/api/v1/tutor/chat", json={"messages": []}).status_code == 400
 
 
 def test_tutor_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -57,7 +57,7 @@ def test_tutor_endpoint_uses_ai_when_available(client, monkeypatch):
 
     monkeypatch.setattr(converse_api, "generate", fake_generate)
     response = client.post(
-        "/api/tutor/chat",
+        "/api/v1/tutor/chat",
         json={"messages": [{"role": "user", "content": "Osmosis?"}], "mode": "socratic"},
     )
     assert response.status_code == 200
@@ -66,7 +66,7 @@ def test_tutor_endpoint_uses_ai_when_available(client, monkeypatch):
 
 
 def test_tutor_stream_falls_back_to_local(client):
-    response = client.post("/api/tutor/chat/stream", json={"messages": [{"role": "user", "content": "Hi"}]})
+    response = client.post("/api/v1/tutor/chat/stream", json={"messages": [{"role": "user", "content": "Hi"}]})
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert '"provider": "local"' in response.text.replace("'", '"')
@@ -74,7 +74,7 @@ def test_tutor_stream_falls_back_to_local(client):
 
 
 def test_tutor_stream_rejects_empty(client):
-    assert client.post("/api/tutor/chat/stream", json={"messages": []}).status_code == 400
+    assert client.post("/api/v1/tutor/chat/stream", json={"messages": []}).status_code == 400
 
 
 # ─────────────────────────── VISUAL TUTOR ───────────────────────────
@@ -126,7 +126,7 @@ def test_parse_visual_clamps_bad_shapes():
 
 
 def test_visual_endpoint_local_fallback(client):
-    response = client.post("/api/tools/visual", json={"topic": "Cells", "text": NOTES, "style": "flow"})
+    response = client.post("/api/v1/tools/visual", json={"topic": "Cells", "text": NOTES, "style": "flow"})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -135,7 +135,7 @@ def test_visual_endpoint_local_fallback(client):
 
 
 def test_visual_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/visual", json={"topic": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/visual", json={"topic": "", "text": ""}).status_code == 400
 
 
 def test_visual_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -147,7 +147,7 @@ def test_visual_endpoint_uses_ai_when_available(client, monkeypatch):
         )
 
     monkeypatch.setattr(converse_api, "generate", fake_generate)
-    response = client.post("/api/tools/visual", json={"topic": "Cells", "text": NOTES})
+    response = client.post("/api/v1/tools/visual", json={"topic": "Cells", "text": NOTES})
     assert response.status_code == 200
     assert response.json()["provider"] == "openrouter"
     assert response.json()["title"] == "AI diagram"
@@ -182,7 +182,7 @@ def test_parse_debate_normalizes_and_rejects_garbage():
 
 
 def test_debate_endpoint_local_fallback(client):
-    response = client.post("/api/tools/debate", json={"motion": "Homework should be banned", "rounds": 2})
+    response = client.post("/api/v1/tools/debate", json={"motion": "Homework should be banned", "rounds": 2})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -191,7 +191,7 @@ def test_debate_endpoint_local_fallback(client):
 
 
 def test_debate_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/debate", json={"motion": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/debate", json={"motion": "", "text": ""}).status_code == 400
 
 
 # ─────────────────────────── TIME TRAVELER ───────────────────────────
@@ -216,7 +216,7 @@ def test_parse_interview_normalizes_and_rejects_garbage():
 
 
 def test_interview_endpoint_returns_start_profile(client):
-    response = client.post("/api/tools/interview", json={"figure": "Marie Curie", "topic": "radioactivity"})
+    response = client.post("/api/v1/tools/interview", json={"figure": "Marie Curie", "topic": "radioactivity"})
     assert response.status_code == 200
     data = response.json()
     assert data["figure"] == "Marie Curie"
@@ -225,7 +225,7 @@ def test_interview_endpoint_returns_start_profile(client):
 
 def test_interview_endpoint_local_fallback(client):
     response = client.post(
-        "/api/tools/interview",
+        "/api/v1/tools/interview",
         json={"figure": "Marie Curie", "question": "What did you discover?"},
     )
     assert response.status_code == 200
@@ -236,7 +236,7 @@ def test_interview_endpoint_local_fallback(client):
 
 
 def test_interview_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/interview", json={"figure": ""}).status_code == 422
+    assert client.post("/api/v1/tools/interview", json={"figure": ""}).status_code == 422
 
 
 def test_interview_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -244,7 +244,7 @@ def test_interview_endpoint_uses_ai_when_available(client, monkeypatch):
         return ('{"answer":"I worked with pitchblende.","confidence":"documented","questions":["Tell me more."]}', "openrouter")
 
     monkeypatch.setattr(converse_api, "generate", fake_generate)
-    response = client.post("/api/tools/interview", json={"figure": "Marie Curie", "question": "Your work?"})
+    response = client.post("/api/v1/tools/interview", json={"figure": "Marie Curie", "question": "Your work?"})
     assert response.status_code == 200
     assert response.json()["provider"] == "openrouter"
     assert response.json()["answer"] == "I worked with pitchblende."

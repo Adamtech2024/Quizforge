@@ -33,7 +33,7 @@ def oauth_enabled(provider: str = "google"):
 
 
 def test_oauth_providers_disabled_by_default(client):
-    response = client.get("/api/auth/oauth/providers")
+    response = client.get("/api/v1/auth/oauth/providers")
     assert response.status_code == 200
     assert response.json()["providers"] == []
 
@@ -124,7 +124,7 @@ def test_google_callback_creates_user_and_session(client, monkeypatch):
         assert callback.status_code == 303
         assert callback.headers["location"] == "/dashboard"
 
-        me = client.get("/api/me")
+        me = client.get("/api/v1/me")
         assert me.status_code == 200
         assert me.json()["user"]["username"] == "oauthuser"
         assert me.json()["user"]["email"] == "oauthuser@example.com"
@@ -138,14 +138,14 @@ def test_google_callback_creates_user_and_session(client, monkeypatch):
 
 
 def test_linked_accounts_endpoint_requires_auth(client):
-    assert client.get("/api/me/oauth").status_code == 401
+    assert client.get("/api/v1/me/oauth").status_code == 401
 
 
 def test_linked_accounts_list_and_unlink(client):
     response = signup(client, "linked", "correct-horse-battery")
     headers = auth_headers(response)
 
-    listing = client.get("/api/me/oauth", headers=headers)
+    listing = client.get("/api/v1/me/oauth", headers=headers)
     assert listing.status_code == 200
     assert listing.json()["hasPassword"] is True
     assert listing.json()["accounts"] == []
@@ -165,12 +165,12 @@ def test_linked_accounts_list_and_unlink(client):
     finally:
         db.close()
 
-    listing = client.get("/api/me/oauth", headers=headers)
+    listing = client.get("/api/v1/me/oauth", headers=headers)
     assert [row["provider"] for row in listing.json()["accounts"]] == ["github"]
 
-    removed = client.delete("/api/me/oauth/github", headers=headers)
+    removed = client.delete("/api/v1/me/oauth/github", headers=headers)
     assert removed.status_code == 200
-    assert client.get("/api/me/oauth", headers=headers).json()["accounts"] == []
+    assert client.get("/api/v1/me/oauth", headers=headers).json()["accounts"] == []
 
 
 def test_passwordless_user_cannot_unlink_only_sign_in(client):
@@ -193,7 +193,7 @@ def test_passwordless_user_cannot_unlink_only_sign_in(client):
     finally:
         db.close()
 
-    blocked = client.delete("/api/me/oauth/google", headers=headers)
+    blocked = client.delete("/api/v1/me/oauth/google", headers=headers)
     assert blocked.status_code == 400
     assert "password" in blocked.json()["detail"].lower()
 

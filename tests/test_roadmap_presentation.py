@@ -75,7 +75,7 @@ def test_parse_roadmap_normalizes_and_rejects_garbage():
 
 def test_presentation_endpoint_local_fallback(client):
     response = client.post(
-        "/api/tools/presentation",
+        "/api/v1/tools/presentation",
         json={"topic": "Cells", "text": NOTES, "slides": 5},
     )
     assert response.status_code == 200
@@ -86,7 +86,7 @@ def test_presentation_endpoint_local_fallback(client):
 
 
 def test_presentation_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/presentation", json={"topic": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/presentation", json={"topic": "", "text": ""}).status_code == 400
 
 
 def test_presentation_endpoint_uses_ai_when_available(client, monkeypatch):
@@ -99,7 +99,7 @@ def test_presentation_endpoint_uses_ai_when_available(client, monkeypatch):
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
     response = client.post(
-        "/api/tools/presentation",
+        "/api/v1/tools/presentation",
         json={"topic": "Cells", "text": NOTES},
     )
     assert response.status_code == 200
@@ -111,7 +111,7 @@ def test_presentation_endpoint_uses_ai_when_available(client, monkeypatch):
 
 def test_roadmap_endpoint_local_fallback(client):
     response = client.post(
-        "/api/tools/roadmap",
+        "/api/v1/tools/roadmap",
         json={"topic": "Cells", "text": NOTES, "days": 7, "hours_per_day": 2},
     )
     assert response.status_code == 200
@@ -122,4 +122,4 @@ def test_roadmap_endpoint_local_fallback(client):
 
 
 def test_roadmap_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/roadmap", json={"topic": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/roadmap", json={"topic": "", "text": ""}).status_code == 400

@@ -193,7 +193,7 @@ def test_depth_and_kind_constants():
 def test_sources_endpoint_local_fallback(client, monkeypatch):
     monkeypatch.setattr(research_api, "search_all", _fake_search)
     monkeypatch.setattr(research_api, "fetch_many", _fake_fetch)
-    response = client.post("/api/tools/sources", json={"query": "How does photosynthesis work?"})
+    response = client.post("/api/v1/tools/sources", json={"query": "How does photosynthesis work?"})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "local"
@@ -212,7 +212,7 @@ def test_sources_endpoint_uses_ai_when_available(client, monkeypatch):
         return ('{"answer":"Light energy becomes chemical energy [1].","key_points":["Plants store energy [1]"]}', "openrouter")
 
     monkeypatch.setattr(research_api, "generate", fake_generate)
-    response = client.post("/api/tools/sources", json={"query": "photosynthesis", "depth": "quick"})
+    response = client.post("/api/v1/tools/sources", json={"query": "photosynthesis", "depth": "quick"})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "openrouter"
@@ -227,7 +227,7 @@ def test_sources_endpoint_reports_no_results(client, monkeypatch):
 
     monkeypatch.setattr(research_api, "search_all", empty_search)
     monkeypatch.setattr(research_api, "fetch_many", _fake_fetch)
-    response = client.post("/api/tools/sources", json={"query": "averyobscurething"})
+    response = client.post("/api/v1/tools/sources", json={"query": "averyobscurething"})
     assert response.status_code == 200
     data = response.json()
     assert data["sources"] == []
@@ -241,19 +241,19 @@ def test_sources_endpoint_survives_search_failure(client, monkeypatch):
 
     monkeypatch.setattr(research_api, "search_all", broken_search)
     monkeypatch.setattr(research_api, "fetch_many", _fake_fetch)
-    response = client.post("/api/tools/sources", json={"query": "anything"})
+    response = client.post("/api/v1/tools/sources", json={"query": "anything"})
     assert response.status_code == 200
     assert any("could not be reached" in warning for warning in response.json()["warnings"])
 
 
 def test_sources_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/sources", json={"query": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/sources", json={"query": "", "text": ""}).status_code == 400
 
 
 def test_sources_endpoint_accepts_pasted_text(client, monkeypatch):
     monkeypatch.setattr(research_api, "search_all", _fake_search)
     monkeypatch.setattr(research_api, "fetch_many", _fake_fetch)
-    response = client.post("/api/tools/sources", json={"query": "", "text": NOTES})
+    response = client.post("/api/v1/tools/sources", json={"query": "", "text": NOTES})
     assert response.status_code == 200
     assert response.json()["query"]
 
@@ -345,7 +345,7 @@ def test_filing_prompt_lists_items():
 
 def test_filing_endpoint_local_fallback(client):
     response = client.post(
-        "/api/tools/filing",
+        "/api/v1/tools/filing",
         json={"items": [{"id": "n1", "kind": "note", "title": "Photosynthesis", "text": "Plant cells and light."}]},
     )
     assert response.status_code == 200
@@ -361,11 +361,11 @@ def test_filing_endpoint_uses_ai_when_available(client, monkeypatch):
         return ('{"folders":["Biology"],"assignments":[{"id":"n1","folder":"Biology","tags":["cell"],"reason":"cells","confidence":"high"}]}', "openrouter")
 
     monkeypatch.setattr(research_api, "generate", fake_generate)
-    response = client.post("/api/tools/filing", json={"items": [{"id": "n1", "title": "Cells", "text": "Mitochondria"}]})
+    response = client.post("/api/v1/tools/filing", json={"items": [{"id": "n1", "title": "Cells", "text": "Mitochondria"}]})
     assert response.status_code == 200
     assert response.json()["provider"] == "openrouter"
     assert response.json()["assignments"][0]["folder"] == "Biology"
 
 
 def test_filing_endpoint_rejects_empty(client):
-    assert client.post("/api/tools/filing", json={"items": []}).status_code == 400
+    assert client.post("/api/v1/tools/filing", json={"items": []}).status_code == 400

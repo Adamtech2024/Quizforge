@@ -15,7 +15,7 @@ SAMPLE = (
 
 
 def test_ai_text_reports_unavailable(client):
-    response = client.post("/api/ai/text", json={"prompt": "Explain osmosis."})
+    response = client.post("/api/v1/ai/text", json={"prompt": "Explain osmosis."})
     assert response.status_code == 503
     assert "AI provider" in response.json()["detail"]
 
@@ -28,7 +28,7 @@ def test_ai_text_returns_provider_output(client, monkeypatch):
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
     response = client.post(
-        "/api/ai/text",
+        "/api/v1/ai/text",
         json={"prompt": "Explain osmosis.", "system": "Be precise."},
     )
     assert response.status_code == 200
@@ -37,7 +37,7 @@ def test_ai_text_returns_provider_output(client, monkeypatch):
 
 def test_summarize_local_fallback_keeps_real_quotes(client):
     response = client.post(
-        "/api/tools/summarize",
+        "/api/v1/tools/summarize",
         json={"text": SAMPLE, "length": "brief"},
     )
     assert response.status_code == 200
@@ -52,12 +52,12 @@ def test_summarize_local_fallback_keeps_real_quotes(client):
 
 
 def test_summarize_rejects_short_input(client):
-    response = client.post("/api/tools/summarize", json={"text": "Too short."})
+    response = client.post("/api/v1/tools/summarize", json={"text": "Too short."})
     assert response.status_code == 400
 
 
 def test_summarize_rejects_private_url(client):
-    response = client.post("/api/tools/summarize", json={"url": "http://127.0.0.1/secret"})
+    response = client.post("/api/v1/tools/summarize", json={"url": "http://127.0.0.1/secret"})
     assert response.status_code == 400
 
 
@@ -73,7 +73,7 @@ def test_summarize_uses_ai_and_drops_fabricated_quotes(client, monkeypatch):
         )
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
-    response = client.post("/api/tools/summarize", json={"text": SAMPLE})
+    response = client.post("/api/v1/tools/summarize", json={"text": SAMPLE})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "gemini"
@@ -83,7 +83,7 @@ def test_summarize_uses_ai_and_drops_fabricated_quotes(client, monkeypatch):
 
 def test_mindmap_local_outline(client):
     notes = "# Cell biology\n- Nucleus\n  - DNA storage\n- Mitochondria\n  - ATP production\n"
-    response = client.post("/api/tools/mindmap", json={"topic": "The cell", "text": notes})
+    response = client.post("/api/v1/tools/mindmap", json={"topic": "The cell", "text": notes})
     assert response.status_code == 200
     data = response.json()
     assert data["title"] == "The cell"
@@ -96,7 +96,7 @@ def test_mindmap_local_outline(client):
 
 
 def test_mindmap_requires_input(client):
-    assert client.post("/api/tools/mindmap", json={}).status_code == 400
+    assert client.post("/api/v1/tools/mindmap", json={}).status_code == 400
 
 
 def test_mindmap_uses_ai_tree(client, monkeypatch):
@@ -104,7 +104,7 @@ def test_mindmap_uses_ai_tree(client, monkeypatch):
         return '{"title":"Osmosis","children":[{"title":"Definition","children":[]}]}', "openrouter"
 
     monkeypatch.setattr(ai_api, "generate", fake_generate)
-    response = client.post("/api/tools/mindmap", json={"topic": "Osmosis"})
+    response = client.post("/api/v1/tools/mindmap", json={"topic": "Osmosis"})
     assert response.status_code == 200
     data = response.json()
     assert data["provider"] == "openrouter"

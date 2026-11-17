@@ -22,7 +22,7 @@ def make_user(client, name):
 
 def create_live(client, headers, questions=None, title="Cell quiz", seconds=60):
     response = client.post(
-        "/api/live-quiz",
+        "/api/v1/live-quiz",
         json={
             "title": title,
             "questions": QUESTIONS if questions is None else questions,
@@ -36,7 +36,7 @@ def create_live(client, headers, questions=None, title="Cell quiz", seconds=60):
 
 def join_live(client, code, headers=None, name="", token=""):
     return client.post(
-        "/api/live-quiz/join",
+        "/api/v1/live-quiz/join",
         json={"code": code, "name": name, "playerToken": token},
         headers=headers or {},
     )
@@ -44,18 +44,18 @@ def join_live(client, code, headers=None, name="", token=""):
 
 def live_state(client, code, headers=None, token=""):
     suffix = f"?playerToken={token}" if token else ""
-    return client.get(f"/api/live-quiz/{code}/state{suffix}", headers=headers or {})
+    return client.get(f"/api/v1/live-quiz/{code}/state{suffix}", headers=headers or {})
 
 
 def answer(client, code, token, index, choice):
     return client.post(
-        f"/api/live-quiz/{code}/answer",
+        f"/api/v1/live-quiz/{code}/answer",
         json={"playerToken": token, "questionIndex": index, "choice": choice},
     )
 
 
 def test_create_join_lobby_and_host_only_start(client):
-    assert client.post("/api/live-quiz", json={"questions": QUESTIONS}).status_code == 401
+    assert client.post("/api/v1/live-quiz", json={"questions": QUESTIONS}).status_code == 401
 
     host = make_user(client, "livehost")
     created = create_live(client, host)
@@ -86,8 +86,8 @@ def test_create_join_lobby_and_host_only_start(client):
     assert join_live(client, session["code"], name="").status_code == 400
 
     assert live_state(client, session["code"], token=anon_token).json()["player"]["score"] == 0
-    assert client.post(f"/api/live-quiz/{session['code']}/start", headers=guest).status_code == 403
-    started = client.post(f"/api/live-quiz/{session['code']}/start", headers=host)
+    assert client.post(f"/api/v1/live-quiz/{session['code']}/start", headers=guest).status_code == 403
+    started = client.post(f"/api/v1/live-quiz/{session['code']}/start", headers=host)
     assert started.status_code == 200, started.text
     assert started.json()["session"]["status"] == "active"
     assert started.json()["question"]["index"] == 0
@@ -107,7 +107,7 @@ def test_answers_scoring_reveal_and_finish(client):
     one_headers = make_user(client, "scoreone")
     player_one = join_live(client, code, one_headers).json()["token"]
     player_two = join_live(client, code, make_user(client, "scoretwo")).json()["token"]
-    assert client.post(f"/api/live-quiz/{code}/start", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/start", headers=host).status_code == 200
 
     right = answer(client, code, player_one, 0, 1)
     assert right.status_code == 200, right.text
@@ -133,7 +133,7 @@ def test_answers_scoring_reveal_and_finish(client):
     assert sum(1 for row in host_view["players"] if row["answered"]) == 2
     assert host_view["leaderboard"][0]["name"] == "scoreone"
 
-    revealed = client.post(f"/api/live-quiz/{code}/reveal", headers=host).json()
+    revealed = client.post(f"/api/v1/live-quiz/{code}/reveal", headers=host).json()
     assert revealed["session"]["revealed"] is True
     assert revealed["question"]["correct"] == 1
     assert revealed["question"]["explanation"] == "Mitochondria produce ATP."
@@ -141,21 +141,21 @@ def test_answers_scoring_reveal_and_finish(client):
     assert player_view["question"]["correct"] == 1
     assert player_view["answer"]["correct"] is False
 
-    assert client.post(f"/api/live-quiz/{code}/next", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=host).status_code == 200
     second = live_state(client, code, token=player_one).json()
     assert second["question"]["index"] == 1
     assert second["question"]["type"] == "tf"
     assert answer(client, code, player_one, 1, 0).json()["correct"] is True
 
-    finished = client.post(f"/api/live-quiz/{code}/finish", headers=host)
+    finished = client.post(f"/api/v1/live-quiz/{code}/finish", headers=host)
     assert finished.status_code == 200
     assert finished.json()["session"]["status"] == "finished"
     assert answer(client, code, player_one, 1, 0).status_code == 400
     assert join_live(client, code, name="Too late").status_code == 400
 
-    mine = client.get("/api/live-quiz/mine", headers=host).json()
+    mine = client.get("/api/v1/live-quiz/mine", headers=host).json()
     assert [row["code"] for row in mine["hosted"]] == [code]
-    joined = client.get("/api/live-quiz/mine", headers=one_headers).json()
+    joined = client.get("/api/v1/live-quiz/mine", headers=one_headers).json()
     assert [row["code"] for row in joined["joined"]] == [code]
 
 
@@ -174,16 +174,16 @@ def test_question_types_and_playable_filter(client):
     code = created["session"]["code"]
     client.cookies.clear()
     player = join_live(client, code, name="Type Tester").json()["token"]
-    assert client.post(f"/api/live-quiz/{code}/start", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/start", headers=host).status_code == 200
 
     assert answer(client, code, player, 0, 1).json()["correct"] is True
-    assert client.post(f"/api/live-quiz/{code}/next", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=host).status_code == 200
     assert answer(client, code, player, 1, 0).json()["correct"] is True
-    assert client.post(f"/api/live-quiz/{code}/next", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=host).status_code == 200
     assert answer(client, code, player, 2, "Mitochondria.").json()["correct"] is True
-    assert client.post(f"/api/live-quiz/{code}/next", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=host).status_code == 200
     assert answer(client, code, player, 3, "3.14").json()["correct"] is True
-    assert client.post(f"/api/live-quiz/{code}/next", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=host).status_code == 200
     assert answer(client, code, player, 4, [0, 2]).json()["correct"] is True
     wrong_multi = answer(client, code, player, 4, [0])
     assert wrong_multi.json()["alreadyAnswered"] is True
@@ -192,12 +192,12 @@ def test_question_types_and_playable_filter(client):
     assert state["player"]["score"] >= 5000
 
     bad = client.post(
-        "/api/live-quiz",
+        "/api/v1/live-quiz",
         json={"title": "Bad", "questions": [{"q": "Order these", "options": ["A", "B"], "correct": "0,1", "type": "ordering"}]},
         headers=host,
     )
     assert bad.status_code == 400
-    empty = client.post("/api/live-quiz", json={"title": "Empty"}, headers=host)
+    empty = client.post("/api/v1/live-quiz", json={"title": "Empty"}, headers=host)
     assert empty.status_code == 400
 
 
@@ -205,7 +205,7 @@ def test_quiz_id_visibility_and_host_permissions(client):
     owner = make_user(client, "quizowner")
     other = make_user(client, "quizother")
     public = client.post(
-        "/api/sync",
+        "/api/v1/sync",
         json={
             "quizzes": [
                 {
@@ -227,36 +227,36 @@ def test_quiz_id_visibility_and_host_permissions(client):
     assert public.status_code == 200, public.text
 
     assert client.post(
-        "/api/live-quiz", json={"quizId": "quiz_live_private"}, headers=other
+        "/api/v1/live-quiz", json={"quizId": "quiz_live_private"}, headers=other
     ).status_code == 403
     created = client.post(
-        "/api/live-quiz", json={"quizId": "quiz_live_public"}, headers=other
+        "/api/v1/live-quiz", json={"quizId": "quiz_live_public"}, headers=other
     )
     assert created.status_code == 200, created.text
     assert created.json()["session"]["questionCount"] == 2
     assert created.json()["session"]["quizTitle"] == "Public cells"
     own_private = client.post(
-        "/api/live-quiz", json={"quizId": "quiz_live_private"}, headers=owner
+        "/api/v1/live-quiz", json={"quizId": "quiz_live_private"}, headers=owner
     )
     assert own_private.status_code == 200
 
     code = created.json()["session"]["code"]
     assert client.patch(
-        f"/api/live-quiz/{code}", json={"questionSeconds": 30}, headers=other
+        f"/api/v1/live-quiz/{code}", json={"questionSeconds": 30}, headers=other
     ).status_code == 200
     assert live_state(client, code, other).json()["session"]["questionSeconds"] == 30
     assert client.patch(
-        f"/api/live-quiz/{code}", json={"questionSeconds": 30}, headers=owner
+        f"/api/v1/live-quiz/{code}", json={"questionSeconds": 30}, headers=owner
     ).status_code == 403
-    assert client.post(f"/api/live-quiz/{code}/start", headers=owner).status_code == 403
-    assert client.post(f"/api/live-quiz/{code}/start", headers=other).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/start", headers=owner).status_code == 403
+    assert client.post(f"/api/v1/live-quiz/{code}/start", headers=other).status_code == 200
     assert client.patch(
-        f"/api/live-quiz/{code}", json={"questionSeconds": 40}, headers=other
+        f"/api/v1/live-quiz/{code}", json={"questionSeconds": 40}, headers=other
     ).status_code == 400
-    assert client.post(f"/api/live-quiz/{code}/next", headers=owner).status_code == 403
-    assert client.post(f"/api/live-quiz/{code}/reveal", headers=owner).status_code == 403
-    assert client.post(f"/api/live-quiz/{code}/finish", headers=owner).status_code == 403
-    assert client.delete(f"/api/live-quiz/{code}", headers=owner).status_code == 403
+    assert client.post(f"/api/v1/live-quiz/{code}/next", headers=owner).status_code == 403
+    assert client.post(f"/api/v1/live-quiz/{code}/reveal", headers=owner).status_code == 403
+    assert client.post(f"/api/v1/live-quiz/{code}/finish", headers=owner).status_code == 403
+    assert client.delete(f"/api/v1/live-quiz/{code}", headers=owner).status_code == 403
 
 
 def test_player_reconnect_kick_and_delete(client):
@@ -274,17 +274,17 @@ def test_player_reconnect_kick_and_delete(client):
     assert again.json()["state"]["player"]["id"] == player_id
 
     assert client.post(
-        f"/api/live-quiz/{code}/players/{player_id}/remove", headers=host
+        f"/api/v1/live-quiz/{code}/players/{player_id}/remove", headers=host
     ).status_code == 200
     kicked = live_state(client, code, token=token).json()
     assert kicked["player"]["status"] == "removed"
-    assert client.post(f"/api/live-quiz/{code}/start", headers=host).status_code == 200
+    assert client.post(f"/api/v1/live-quiz/{code}/start", headers=host).status_code == 200
     assert answer(client, code, token, 0, 1).status_code == 403
     assert join_live(client, code, name="Kick Me", token=token).status_code == 403
 
-    assert client.delete(f"/api/live-quiz/{code}", headers=host).status_code == 200
+    assert client.delete(f"/api/v1/live-quiz/{code}", headers=host).status_code == 200
     assert live_state(client, code).status_code == 404
-    assert client.get("/api/live-quiz/mine", headers=host).json()["hosted"] == []
+    assert client.get("/api/v1/live-quiz/mine", headers=host).json()["hosted"] == []
 
 
 def test_answer_validation_and_state_shape(client):
@@ -294,12 +294,12 @@ def test_answer_validation_and_state_shape(client):
     client.cookies.clear()
     token = join_live(client, code, name="Validator").json()["token"]
     assert answer(client, code, token, 0, 1).status_code == 400  # lobby
-    client.post(f"/api/live-quiz/{code}/start", headers=host)
+    client.post(f"/api/v1/live-quiz/{code}/start", headers=host)
     assert answer(client, code, token, 9, 1).status_code == 400
     assert answer(client, code, token, 0, None).status_code == 400
     assert answer(client, code, token, 0, 99).status_code == 200  # valid shape, wrong answer
     assert client.post(
-        f"/api/live-quiz/{code}/answer",
+        f"/api/v1/live-quiz/{code}/answer",
         json={"playerToken": "not-a-real-token", "questionIndex": 0, "choice": 1},
     ).status_code == 404
     state = live_state(client, code, token=token).json()

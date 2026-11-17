@@ -104,7 +104,7 @@ def test_translate_uses_ai_when_available(client, monkeypatch):
         return ('{"translation":"Hola mundo","notes":[],"terms":[]}', "openrouter")
 
     monkeypatch.setattr(media_api, "generate", fake_generate)
-    response = client.post("/api/tools/translate", json={"text": "Hello world", "target": "es"})
+    response = client.post("/api/v1/tools/translate", json={"text": "Hello world", "target": "es"})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "openrouter"
@@ -120,7 +120,7 @@ def test_translate_falls_back_to_keyless(client, monkeypatch):
         return "Bonjour le monde"
 
     monkeypatch.setattr(media_service, "mymemory_translate", fake_mymemory)
-    response = client.post("/api/tools/translate", json={"text": "Hello world", "target": "fr"})
+    response = client.post("/api/v1/tools/translate", json={"text": "Hello world", "target": "fr"})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "local"
@@ -135,7 +135,7 @@ def test_translate_handles_keyless_failure(client, monkeypatch):
         raise media_service.TranslateUnavailable("offline")
 
     monkeypatch.setattr(media_service, "mymemory_translate", boom)
-    response = client.post("/api/tools/translate", json={"text": "Hello world", "target": "de"})
+    response = client.post("/api/v1/tools/translate", json={"text": "Hello world", "target": "de"})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "local"
@@ -145,7 +145,7 @@ def test_translate_handles_keyless_failure(client, monkeypatch):
 
 def test_translate_same_language_short_circuits(client):
     response = client.post(
-        "/api/tools/translate",
+        "/api/v1/tools/translate",
         json={"text": "Hello world", "source": "en", "target": "en"},
     )
     assert response.status_code == 200
@@ -155,8 +155,8 @@ def test_translate_same_language_short_circuits(client):
 
 
 def test_translate_rejects_blank(client):
-    assert client.post("/api/tools/translate", json={"text": "   "}).status_code == 400
-    assert client.post("/api/tools/translate", json={"text": ""}).status_code == 422
+    assert client.post("/api/v1/tools/translate", json={"text": "   "}).status_code == 400
+    assert client.post("/api/v1/tools/translate", json={"text": ""}).status_code == 422
 
 
 # ─────────────────────────── Podcast endpoint ───────────────────────────
@@ -173,7 +173,7 @@ def test_podcast_uses_ai_when_available(client, monkeypatch):
         )
 
     monkeypatch.setattr(media_api, "generate", fake_generate)
-    response = client.post("/api/tools/podcast", json={"topic": "Cells", "text": LECTURE})
+    response = client.post("/api/v1/tools/podcast", json={"topic": "Cells", "text": LECTURE})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "openrouter"
@@ -184,7 +184,7 @@ def test_podcast_uses_ai_when_available(client, monkeypatch):
 
 def test_podcast_local_fallback(client, monkeypatch):
     monkeypatch.setattr(media_api, "generate", _no_ai)
-    response = client.post("/api/tools/podcast", json={"topic": "Cells", "text": LECTURE, "hosts": ["Ada", "Bo"]})
+    response = client.post("/api/v1/tools/podcast", json={"topic": "Cells", "text": LECTURE, "hosts": ["Ada", "Bo"]})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "local"
@@ -193,7 +193,7 @@ def test_podcast_local_fallback(client, monkeypatch):
 
 
 def test_podcast_rejects_empty(client):
-    assert client.post("/api/tools/podcast", json={"topic": "", "text": ""}).status_code == 400
+    assert client.post("/api/v1/tools/podcast", json={"topic": "", "text": ""}).status_code == 400
 
 
 # ─────────────────────────── Lecture endpoint ───────────────────────────
@@ -210,7 +210,7 @@ def test_lecture_uses_ai_when_available(client, monkeypatch):
         )
 
     monkeypatch.setattr(media_api, "generate", fake_generate)
-    response = client.post("/api/tools/lecture", json={"transcript": LECTURE, "title": "Photosynthesis"})
+    response = client.post("/api/v1/tools/lecture", json={"transcript": LECTURE, "title": "Photosynthesis"})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "gemini"
@@ -221,7 +221,7 @@ def test_lecture_uses_ai_when_available(client, monkeypatch):
 
 def test_lecture_local_fallback(client, monkeypatch):
     monkeypatch.setattr(media_api, "generate", _no_ai)
-    response = client.post("/api/tools/lecture", json={"transcript": LECTURE})
+    response = client.post("/api/v1/tools/lecture", json={"transcript": LECTURE})
     assert response.status_code == 200
     body = response.json()
     assert body["provider"] == "local"
@@ -230,7 +230,7 @@ def test_lecture_local_fallback(client, monkeypatch):
 
 
 def test_lecture_rejects_short_transcript(client):
-    assert client.post("/api/tools/lecture", json={"transcript": "too short"}).status_code == 400
+    assert client.post("/api/v1/tools/lecture", json={"transcript": "too short"}).status_code == 400
 
 
 @pytest.mark.parametrize("code,expected", [("auto", "auto"), ("es", "es"), ("zz", "en"), ("", "en")])
