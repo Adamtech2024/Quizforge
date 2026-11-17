@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+import uuid
 from collections import defaultdict
 from typing import Any, Optional
 
@@ -21,33 +22,45 @@ _RATE_LIMIT_MAX_ENTRIES = 10000
 
 # Redis client (lazy initialization)
 _redis_client: Optional[redis.Redis] = None
+_redis_failed_at: float = 0.0
+_REDIS_RETRY_SECONDS = 30
 
 
 def _get_redis() -> Optional[redis.Redis]:
-    """Get Redis client, initializing if needed."""
-    global _redis_client
+    """Get Redis client, initializing if needed.
+
+    Failures are cached for _REDIS_RETRY_SECONDS so a down Redis doesn't
+    add a connect timeout to every request.
+    """
+    global _redis_client, _redis_failed_at
     if _redis_client is not None:
         return _redis_client
-    
+
     # Try to connect to Redis if configured
     redis_url = getattr(settings, "redis_url", None)
     if not redis_url:
         return None
-    
+
+    now = time.time()
+    if now - _redis_failed_at < _REDIS_RETRY_SECONDS:
+        return None  # recently failed; don't retry yet
+
     try:
-        _redis_client = redis.from_url(
+        client = redis.from_url(
             redis_url,
             socket_connect_timeout=2,
             socket_timeout=2,
             decode_responses=True,
         )
         # Test connection
-        _redis_client.ping()
+        client.ping()
+        _redis_client = client
         log.info("Redis rate limiter connected")
         return _redis_client
     except Exception as exc:
         log.warning("Redis unavailable, using in-memory fallback: %s", exc)
         _redis_client = None
+        _redis_failed_at = now
         return None
 
 
@@ -105,25 +118,25 @@ def check_rate(
     redis_client = _get_redis()
     
     if redis_client:
-        # Use Redis sorted set for sliding window
+        # Use Redis sorted set for sliding window (atomic via MULTI pipeline)
         try:
-            # Remove old entries
-            redis_client.zremrangebyscore(key, 0, now - window)
-            
-            # Count current requests
-            current = redis_client.zcard(key)
-            
-            if current >= limit:
+            # Unique member per request so same-microsecond calls don't collide
+            member = f"{now:.6f}:{uuid.uuid4().hex}"
+            pipe = redis_client.pipeline(transaction=True)
+            pipe.zremrangebyscore(key, 0, now - window)
+            pipe.zadd(key, {member: now})
+            pipe.zcard(key)
+            pipe.expire(key, window + 1)
+            results = pipe.execute()
+            current = int(results[2])
+
+            if current > limit:
                 ttl = redis_client.ttl(key)
                 raise HTTPException(
                     status_code=429,
                     detail="Too many requests. Try again later.",
                     headers={"Retry-After": str(max(1, ttl))},
                 )
-            
-            # Add current request
-            redis_client.zadd(key, {str(now): now})
-            redis_client.expire(key, window + 1)
             return
         except HTTPException:
             raise
@@ -147,31 +160,36 @@ def check_rate(
     _RATE_LIMIT_MEMORY[key] = stamps
 
 
-def get_rate_limit_info(request: Request, bucket: str, window: int = _RATE_WINDOW) -> dict[str, Any]:
+def get_rate_limit_info(
+    request: Request,
+    bucket: str,
+    limit: int = 40,
+    window: int = _RATE_WINDOW,
+) -> dict[str, Any]:
     """Get current rate limit status for a client."""
     client_ip = _client_ip(request)
     key = f"ratelimit:{bucket}:{client_ip}"
     now = time.time()
-    
+
     redis_client = _get_redis()
-    
+
     if redis_client:
         try:
             redis_client.zremrangebyscore(key, 0, now - window)
             current = redis_client.zcard(key)
             ttl = redis_client.ttl(key)
             return {
-                "limit": 40,  # Default, should be passed in
-                "remaining": max(0, 40 - current),
+                "limit": limit,
+                "remaining": max(0, limit - current),
                 "reset": int(now + ttl) if ttl > 0 else int(now + window),
             }
         except Exception:
             pass
-    
+
     # In-memory fallback
     stamps = [stamp for stamp in _RATE_LIMIT_MEMORY.get(key, []) if now - stamp < window]
     return {
-        "limit": 40,
-        "remaining": max(0, 40 - len(stamps)),
+        "limit": limit,
+        "remaining": max(0, limit - len(stamps)),
         "reset": int(now + window),
     }

@@ -151,7 +151,7 @@ def _quizlet_questions(raw: str) -> list[dict[str, Any]]:
 
 @router.post("/ai/upload")
 async def upload_file(request: Request, file: UploadFile = File(...)):
-    _check_rate(request, "upload", limit=60)
+    check_rate(request, "upload", limit=60)
     safe_name = sanitize_filename(file.filename or "upload")
     temp_dir = Path(tempfile.mkdtemp(prefix="qf-upload-"))
     path = temp_dir / safe_name

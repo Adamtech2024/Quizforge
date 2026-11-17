@@ -21,7 +21,14 @@ const DB = {
   get(k){try{return JSON.parse(localStorage.getItem('qf3_'+k))}catch{return null}},
   set(k,v){localStorage.setItem('qf3_'+k,JSON.stringify(v));DB.sync()},
   del(k){localStorage.removeItem('qf3_'+k)},
+  _syncTimer:null,
   sync(){
+    // Debounce: merging cloud data fires several DB.set calls in a row —
+    // coalesce them into one sync request ~1.5s after the last change.
+    clearTimeout(DB._syncTimer);
+    DB._syncTimer=setTimeout(DB._doSync,1500);
+  },
+  _doSync(){
     const user=DB.get('user');
     if(!user)return;
     const quizzes=DB.get('quizzes')||[];
@@ -637,7 +644,7 @@ async function handleFiles(files){
     toast(`📂 Uploading ${file.name}...`,'info');
     try{
       const fd=new FormData();fd.append('file',file);
-      const r=await fetch('/api/v1/ai/upload',{method:'POST',body:fd});
+      const r=await fetch('/api/v1/ai/upload',{method:'POST',headers:authHeaders(),body:fd});
       if(!r.ok){toast(`⚠️ Failed to upload ${file.name}`,'warn');continue}
       const d=await r.json();
       d.filename=file.name;
@@ -678,7 +685,7 @@ async function generateAI(){
       difficulty:ddVals.diff,type:ddVals.type,
       focus:ddVals.focus,tone:ddVals.tone,personality:ddVals.pers
     };
-    const r=await fetch('/api/v1/ai/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const r=await fetch('/api/v1/ai/generate',{method:'POST',headers:authHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)});
     if(!r.ok){const err=await r.json().catch(()=>({}));toast('⚠️ '+(err.detail||'AI error'),'warn');return}
     const d=await r.json();
     let questions=d.questions||parseQFromRaw(d.response||'');
@@ -709,7 +716,7 @@ async function doImport(){
   if(!url&&!text){toast('⚠️ Enter a URL or paste text','warn');return}
   btn.disabled=true;status.style.display='block';status.innerHTML='<div class="pulse" style="display:inline-block;margin-right:9px"></div>Importing...';
   try{
-    const r=await fetch('/api/v1/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,text})});
+    const r=await fetch('/api/v1/import',{method:'POST',headers:authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({url,text})});
     if(!r.ok){const e=await r.json().catch(()=>({}));status.innerHTML='<span style="color:#ff8888">'+(e.detail||'Import failed')+'</span>';return}
     const d=await r.json();
     if(d.questions&&d.questions.length){
@@ -1367,7 +1374,7 @@ function toast(msg,type='success'){
   const icons={success:'✅',warn:'⚠️',error:'❌',info:'ℹ️'};
   const c=document.getElementById('toasts');
   const el=document.createElement('div');el.className='toast';
-  el.innerHTML=`<span style="font-size:17px">${icons[type]||'💬'}</span><span>${msg}</span>`;
+  el.innerHTML=`<span style="font-size:17px">${icons[type]||'💬'}</span><span>${esc(String(msg))}</span>`;
   c.appendChild(el);
   setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),300)},3000);
 }
@@ -4547,7 +4554,7 @@ async function summarizeUpload(){
   const form = new FormData();
   form.append('file', file);
   try{
-    const response = await fetch('/api/v1/ai/upload', {method: 'POST', body: form});
+    const response = await fetch('/api/v1/ai/upload', {method: 'POST', headers: authHeaders(), body: form});
     let data = {};
     try{ data = await response.json(); }catch{}
     if(!response.ok) throw new Error((data && data.detail) || 'Could not read that file');

@@ -37,6 +37,7 @@ def sync_data(
     if claimed and claimed != user.username:
         raise HTTPException(status_code=403, detail="Cannot sync another user's data")
 
+    skipped_quizzes = 0
     quizzes = data.get("quizzes")
     if isinstance(quizzes, list):
         for raw in quizzes[:500]:
@@ -44,17 +45,20 @@ def sync_data(
                 continue
             try:
                 upsert_quiz(db, user, raw)
-            except PermissionError as exc:
-                raise HTTPException(status_code=403, detail=str(exc))
+            except PermissionError:
+                # A quiz the user doesn't own (stale local copy) must not abort
+                # the whole sync — attempts/scores/activity still deserve to land.
+                skipped_quizzes += 1
 
+    skipped_attempts = 0
     attempts = data.get("attempts")
     if isinstance(attempts, list):
         for raw in attempts[-500:]:
             if isinstance(raw, dict):
                 try:
                     record_attempt(db, user, raw)
-                except PermissionError as exc:
-                    raise HTTPException(status_code=403, detail=str(exc))
+                except PermissionError:
+                    skipped_attempts += 1
 
     storage = get_storage(db, user)
     blob = dict(storage.data or {})
@@ -102,7 +106,7 @@ def sync_data(
                 )
 
     db.commit()
-    return {"status": "ok"}
+    return {"status": "ok", "skippedQuizzes": skipped_quizzes, "skippedAttempts": skipped_attempts}
 
 
 @router.post("/sync/attempts")
@@ -117,10 +121,14 @@ def sync_attempts(
 
     incoming = data.get("attempts")
     count = 0
+    skipped = 0
     if isinstance(incoming, list):
         for raw in incoming[-200:]:
             if isinstance(raw, dict):
-                record_attempt(db, user, raw)
-                count += 1
+                try:
+                    record_attempt(db, user, raw)
+                    count += 1
+                except PermissionError:
+                    skipped += 1
     db.commit()
-    return {"status": "ok", "count": count}
+    return {"status": "ok", "count": count, "skipped": skipped}
