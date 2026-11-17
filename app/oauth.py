@@ -81,7 +81,7 @@ def enabled_providers() -> list[str]:
 
 
 def redirect_uri(provider: str) -> str:
-    return f"{settings.app_base_url}/auth/{provider}/callback"
+    return f"{settings.app_base_url}/api/v1/auth/{provider}/callback"
 
 
 def make_pkce() -> tuple[str, str]:

@@ -77,7 +77,7 @@ def oauth_start(
         httponly=True,
         secure=settings.cookie_secure,
         samesite="lax",
-        path="/auth",
+        path="/api/v1/auth",
     )
     return response
 
@@ -103,7 +103,7 @@ async def oauth_callback(
     payload = verify_payload(raw_state, settings.session_secret, max_age=STATE_MAX_AGE) if raw_state else None
     if not state_matches(payload, provider, state):
         response = _error_redirect("That sign-in link expired. Please try again.")
-        response.delete_cookie(STATE_COOKIE, path="/auth")
+        response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
         return response
 
     if not code:
@@ -115,12 +115,12 @@ async def oauth_callback(
         user = resolve_user(db, provider, profile, payload.get("link_user_id"))
     except OAuthError as exc:
         response = _error_redirect(exc.message)
-        response.delete_cookie(STATE_COOKIE, path="/auth")
+        response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
         return response
     except Exception:
         log.exception("OAuth callback failed for %s", provider)
         response = _error_redirect("Could not complete sign-in. Please try again.")
-        response.delete_cookie(STATE_COOKIE, path="/auth")
+        response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
         return response
 
     token_value, csrf = create_session(db, user, request)
