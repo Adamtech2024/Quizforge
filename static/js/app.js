@@ -51,7 +51,7 @@ let qDraft        = [];
 let aiProvider    = 'openrouter';
 let activeView    = 'home';
 
-const ddVals = {cat:'General',depth:'fast',count:'10',diff:'Mixed',type:'Mixed',focus:'Balanced',tone:'Neutral',pers:'Standard'};
+const ddVals = {cat:'General',count:'10',diff:'Mixed',type:'Mixed',focus:'Balanced',tone:'Neutral',pers:'Standard'};
 
 function normalizeQuestion(raw){
   raw=raw||{};
@@ -608,9 +608,7 @@ function selectProvider(p){
   aiProvider=p;
   document.querySelectorAll('.pcard').forEach(c=>c.classList.remove('active'));
   document.getElementById('pcard-'+p).classList.add('active');
-  document.getElementById('autron-opts').style.display=p==='autron'?'block':'none';
   document.getElementById('pcard-openrouter').querySelector('.pcard-check').textContent=p==='openrouter'?'✓':'';
-  document.getElementById('pcard-autron').querySelector('.pcard-check').textContent=p==='autron'?'✓':'';
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -676,11 +674,10 @@ async function generateAI(){
   const status=document.getElementById('ai-status');
   const statusText=document.getElementById('ai-status-text');
   btn.disabled=true;status.classList.add('on');
-  statusText.textContent=aiProvider==='autron'?'AuTron 5 Neo is thinking...':'AI is generating...';
+  statusText.textContent='AI is generating...';
   try{
     const payload={
       sources:aiSources,provider:aiProvider,
-      autron_mode:ddVals.depth,
       count:parseInt(ddVals.count),
       difficulty:ddVals.diff,type:ddVals.type,
       focus:ddVals.focus,tone:ddVals.tone,personality:ddVals.pers
@@ -1604,7 +1601,8 @@ async function loadExploreAndOpenSharedQuiz(){
 
 async function bootstrapSession(){
   try{
-    const r=await fetch('/api/v1/me');
+    const r=await fetch('/api/v1/me',{headers:authHeaders()});
+    if(r.status===401||r.status===403)setAuthToken(null);
     if(!r.ok)throw new Error('Not authorized');
     const d=await r.json();
     if(!d.user||!d.user.username){

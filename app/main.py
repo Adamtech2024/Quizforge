@@ -154,32 +154,40 @@ async def csrf_protection(request: Request, call_next):
     
     # For API endpoints, require CSRF token
     if request.url.path.startswith("/api/"):
-        # Get session token from Authorization header or cookie
+        # Try the cookie session first, then a bearer token. A stale value
+        # in either place must not mask a valid session in the other.
+        session_tokens = []
+        cookie_token = request.cookies.get("qf_session")
+        if cookie_token:
+            session_tokens.append(cookie_token)
         auth_header = request.headers.get("authorization", "")
-        session_token = None
         if auth_header.lower().startswith("bearer "):
-            session_token = auth_header[7:].strip()
-        else:
-            session_token = request.cookies.get("qf_session")
-        
-        if not session_token:
+            bearer = auth_header[7:].strip()
+            if bearer and bearer not in session_tokens:
+                session_tokens.append(bearer)
+
+        if not session_tokens:
             return JSONResponse(
                 {"detail": "Sign in required"},
                 status_code=401,
             )
-        
+
         # Validate session and CSRF
         from app.db import SessionLocal
         from app import models
         from app.security import hash_token
         import hmac
-        
+
         db = SessionLocal()
         try:
-            session = db.query(models.AuthSession).filter(
-                models.AuthSession.token_hash == hash_token(session_token)
-            ).first()
-            
+            session = None
+            for token in session_tokens:
+                session = db.query(models.AuthSession).filter(
+                    models.AuthSession.token_hash == hash_token(token)
+                ).first()
+                if session:
+                    break
+
             if not session:
                 return JSONResponse(
                     {"detail": "Sign in required"},

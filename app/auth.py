@@ -129,39 +129,55 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def _token_from_request(request: Request) -> str | None:
+def _session_tokens(request: Request) -> list[str]:
+    """Return candidate session tokens, cookie first.
+
+    Browsers can hold a stale bearer token in localStorage after a
+    server-side session reset. Trying both means a stale value in either
+    place can't lock out a valid session in the other.
+    """
+    tokens: list[str] = []
+    cookie_token = request.cookies.get(SESSION_COOKIE)
+    if cookie_token:
+        tokens.append(cookie_token)
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
-        return header[7:].strip() or None
-    return request.cookies.get(SESSION_COOKIE)
+        bearer = header[7:].strip()
+        if bearer and bearer not in tokens:
+            tokens.append(bearer)
+    return tokens
+
+
+def _token_from_request(request: Request) -> str | None:
+    tokens = _session_tokens(request)
+    return tokens[0] if tokens else None
 
 
 def resolve_session(db: Session, request: Request) -> tuple[models.User | None, models.AuthSession | None]:
-    token = _token_from_request(request)
-    if not token:
-        return None, None
-    session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
-    if session is None:
-        return None, None
-    expires = session.expires_at
-    if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=utcnow().tzinfo)
-    if expires <= utcnow():
-        db.delete(session)
-        db.commit()
-        return None, None
-    user = db.get(models.User, session.user_id)
-    if user is None or user.is_banned:
-        return None, None
+    for token in _session_tokens(request):
+        session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
+        if session is None:
+            continue
+        expires = session.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=utcnow().tzinfo)
+        if expires <= utcnow():
+            db.delete(session)
+            db.commit()
+            continue
+        user = db.get(models.User, session.user_id)
+        if user is None or user.is_banned:
+            continue
 
-    # Avoid a write on every request; once a minute is enough for presence.
-    last = session.last_seen_at
-    if last.tzinfo is None:
-        last = last.replace(tzinfo=utcnow().tzinfo)
-    if (utcnow() - last).total_seconds() > 60:
-        session.last_seen_at = utcnow()
-        db.commit()
-    return user, session
+        # Avoid a write on every request; once a minute is enough for presence.
+        last = session.last_seen_at
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=utcnow().tzinfo)
+        if (utcnow() - last).total_seconds() > 60:
+            session.last_seen_at = utcnow()
+            db.commit()
+        return user, session
+    return None, None
 
 
 def revoke_current_session(db: Session, request: Request) -> None:
@@ -180,11 +196,7 @@ def validate_csrf(request: Request, db: Session = Depends(get_db)) -> None:
     if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
         return
     
-    token = _token_from_request(request)
-    if not token:
-        raise HTTPException(status_code=401, detail="Sign in required")
-    
-    session = db.scalar(select(models.AuthSession).where(models.AuthSession.token_hash == hash_token(token)))
+    _, session = resolve_session(db, request)
     if session is None:
         raise HTTPException(status_code=401, detail="Sign in required")
     

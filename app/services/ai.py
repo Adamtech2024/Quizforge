@@ -59,14 +59,20 @@ def normalize_question(raw: dict) -> dict:
         qtype = "tf"
     if qtype not in {"mcq", "tf", "fill", "multiselect"}:
         qtype = "mcq"
-    correct: Any = raw.get("correct", 0)
+    correct: Any = raw.get("correct", raw.get("answer", 0))
     if qtype == "multiselect":
         correct = str(correct or "0")
     else:
+        if isinstance(correct, str):
+            letter = correct.strip().upper()
+            if len(letter) == 1 and letter in "ABCD":
+                correct = ord(letter) - 65
         try:
             correct = int(correct or 0)
         except (TypeError, ValueError):
             correct = 0
+        if options:
+            correct = max(0, min(correct, len(options) - 1))
     return {
         "q": str(raw.get("q") or raw.get("question") or raw.get("text") or "").strip(),
         "options": [str(option) for option in options],
@@ -147,7 +153,9 @@ async def _openrouter(
     if response.status_code >= 300:
         raise AIUnavailable(f"OpenRouter error {response.status_code}: {response.text[:200]}")
     data = response.json()
-    return data.get("choices", [{}])[0].get("message", {}).get("content", "")
+    choices = data.get("choices") or [{}]
+    message = choices[0].get("message") or {}
+    return message.get("content") or ""
 
 
 async def _gemini(
@@ -271,17 +279,24 @@ async def generate(
 ) -> tuple[str, str]:
     requested = (requested or "").lower()
     order = list(settings.ai_provider_order)
-    if requested in {"openrouter", "gemini", "ollama", "autron"}:
-        preferred = "ollama" if requested == "autron" else requested
-        order = [preferred] + [provider for provider in order if provider != preferred]
+    if requested in {"openrouter", "gemini", "ollama"}:
+        order = [requested] + [provider for provider in order if provider != requested]
 
     errors: list[str] = []
     for provider in order:
         try:
             if provider == "openrouter":
-                raw = await _openrouter(
-                    prompt, images, settings.openrouter_model, system, temperature, max_tokens
-                )
+                try:
+                    raw = await _openrouter(
+                        prompt, images, settings.openrouter_model, system, temperature, max_tokens
+                    )
+                except Exception:
+                    fallback = settings.openrouter_fallback_model
+                    if not fallback or fallback == settings.openrouter_model:
+                        raise
+                    raw = await _openrouter(
+                        prompt, images, fallback, system, temperature, max_tokens
+                    )
             elif provider == "gemini":
                 raw = await _gemini(prompt, images, system, temperature, max_tokens)
             elif provider == "ollama":
