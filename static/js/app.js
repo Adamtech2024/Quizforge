@@ -3817,7 +3817,8 @@ function trainRenderRetention(){
 ═══════════════════════════════════════════════════════ */
 function reviewMissed(){
   if(!playState.wrong || !playState.wrong.length){ toast("⚠️ No missed questions to review", "warn"); return; }
-  const missedList = playState.wrong.map(w => (w.question ? w.question : w));
+  const missedList = playState.wrong.map(i => playState.questions[i]).filter(Boolean);
+  if(!missedList.length){ toast("⚠️ No missed questions to review", "warn"); return; }
   playState = {
     mode: "study",
     questions: shuffle(missedList),
@@ -3830,6 +3831,9 @@ function reviewMissed(){
     timer: null,
     elapsed: 0,
     answered: false,
+    graded: false,
+    writtenAnswer: "",
+    requestedCount: 0,
     answers: [],
     adaptiveLevel: 5,
     lastAnswerTime: Date.now()
