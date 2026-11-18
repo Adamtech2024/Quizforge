@@ -243,7 +243,7 @@ async def ai_generate(request: Request, data: AIGenerateIn):
         log.warning("AI generation unavailable: %s", exc)
         raise HTTPException(
             status_code=503,
-            detail="No AI provider is available right now. Add an OpenRouter key or start Ollama.",
+            detail="No AI provider is available right now. Add GEMINI_API_KEY or OPENROUTER_API_KEY to .env, or start Ollama.",
         )
     except Exception as exc:  # pragma: no cover - defensive
         log.exception("AI generation failed")
@@ -286,7 +286,7 @@ async def ai_text(request: Request, data: AITextIn):
         log.warning("AI text unavailable: %s", exc)
         raise HTTPException(
             status_code=503,
-            detail="No AI provider is available right now. Add an OpenRouter key or start Ollama.",
+            detail="No AI provider is available right now. Add GEMINI_API_KEY or OPENROUTER_API_KEY to .env, or start Ollama.",
         )
     except Exception as exc:  # pragma: no cover - defensive
         log.exception("AI text request failed")

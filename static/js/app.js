@@ -48,7 +48,8 @@ let exploreAll    = [];
 let exploreFilter = 'all';
 let aiSources     = [];
 let qDraft        = [];
-let aiProvider    = 'openrouter';
+let aiProvider    = 'gemini';
+let aiProviderTouched = false;
 let activeView    = 'home';
 
 const ddVals = {cat:'General',count:'10',diff:'Mixed',type:'Mixed',focus:'Balanced',tone:'Neutral',pers:'Standard'};
@@ -656,9 +657,43 @@ function addQuestionImage(i,input){
 ═══════════════════════════════════════════════════════ */
 function selectProvider(p){
   aiProvider=p;
-  document.querySelectorAll('.pcard').forEach(c=>c.classList.remove('active'));
-  document.getElementById('pcard-'+p).classList.add('active');
-  document.getElementById('pcard-openrouter').querySelector('.pcard-check').textContent=p==='openrouter'?'✓':'';
+  aiProviderTouched=true;
+  paintProviderSelection();
+  const card=document.getElementById('pcard-'+p);
+  if(card&&card.classList.contains('unavailable')){
+    toast(p==='gemini'?'Gemini needs GEMINI_API_KEY in .env — requests will fall back to OpenRouter':'This provider is not configured — requests will use the fallback chain','warn');
+  }
+}
+function paintProviderSelection(){
+  document.querySelectorAll('#provider-cards .pcard').forEach(card=>{
+    const on=card.dataset.provider===aiProvider;
+    card.classList.toggle('active',on);
+    const check=card.querySelector('.pcard-check');
+    if(check)check.textContent=on?'✓':'';
+  });
+}
+async function loadProviderStatus(){
+  try{
+    const r=await fetch('/api/v1/ai/health');
+    if(!r.ok)return;
+    const h=await r.json();
+    const ready={openrouter:!!h.openrouter,gemini:!!h.gemini,ollama:!!h.ollama};
+    document.querySelectorAll('#provider-cards .pcard').forEach(card=>{
+      const p=card.dataset.provider;
+      const ok=!!ready[p];
+      card.classList.toggle('unavailable',!ok);
+      const state=card.querySelector('.pcard-state');
+      if(state){
+        state.textContent=ok?'Ready':(p==='gemini'?'Add GEMINI_API_KEY':'Not configured');
+        state.classList.toggle('ok',ok);
+        state.classList.toggle('bad',!ok);
+      }
+    });
+    if(!aiProviderTouched){
+      const preferred=ready.gemini?'gemini':'openrouter';
+      if(preferred!==aiProvider){aiProvider=preferred;paintProviderSelection()}
+    }
+  }catch(e){}
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -16832,6 +16867,7 @@ function liveCopyCode(){
   }
   loadExploreAndOpenSharedQuiz();
   bootstrapSession();
+  loadProviderStatus();
   const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
   if(resetToken)showResetForm();
 })();
