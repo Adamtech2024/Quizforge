@@ -145,7 +145,7 @@ settings = Settings(
     openrouter_site_url=_str("OPENROUTER_SITE_URL", _str("APP_BASE_URL")),
     openrouter_app_name=_str("OPENROUTER_APP_NAME", "QuizForge"),
     gemini_api_key=_str("GEMINI_API_KEY"),
-    gemini_model=_str("GEMINI_MODEL", "gemini-3.1-flash-lite"),
+    gemini_model=_str("GEMINI_MODEL", "gemini-3.5-flash-lite"),
     ollama_base_url=_str("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
     ollama_model=_str("OLLAMA_MODEL", "llama3.2:3b"),
 
