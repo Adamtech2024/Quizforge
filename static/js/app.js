@@ -57,7 +57,7 @@ function normalizeQuestion(raw){
   raw=raw||{};
   const rawType=(raw.type||'').toLowerCase();
   const isTF=rawType==='tf'||((raw.options||[]).length===2&&['true','false'].includes(String((raw.options||[])[0]||'').toLowerCase()));
-  const type=isTF?'tf':(['mcq','fill','multiselect'].includes(rawType)?rawType:'mcq');
+  const type=isTF?'tf':(['mcq','fill','multiselect','short','long'].includes(rawType)?rawType:'mcq');
   const rawCorrect=raw.correct;
   let correct;
   if(type==='multiselect') correct=String(rawCorrect||'0');
@@ -67,6 +67,7 @@ function normalizeQuestion(raw){
     q:String(raw.q||raw.question||raw.text||'').trim(),
     options:Array.isArray(raw.options)?raw.options.map(v=>String(v||'')):[],
     correct:correct,
+    answer:String(raw.answer||''),
     explanation:String(raw.explanation||''),
     type:type,
     image:String(raw.image||'')
@@ -546,15 +547,21 @@ function addQ(tmpl=null){
 }
 function renderQList(){
   const c=document.getElementById('q-list');c.innerHTML='';
+  const typeLabels={mcq:'Multiple Choice',tf:'True/False',short:'Short Answer',long:'Long Answer',fill:'Fill in the Blank',multiselect:'Multiple Select'};
   qDraft.forEach((q,i)=>{
     const div=document.createElement('div');div.className='q-item';
-    const typeLabels={tf:'True/False',mcq:'Multiple Choice',fill:'Fill in the Blank',multiselect:'Multiple Select'};
-    const isMS=q.type==='multiselect';
-    const msCorrectArr=isMS?(q.correct||'').split(',').filter(Boolean):[];
+    const qtype=q.type||'mcq';
+    const isMS=qtype==='multiselect';
+    const isWritten=qtype==='short'||qtype==='long';
+    const writtenValue=(q.answer||(Array.isArray(q.options)?q.options[0]:'')||'');
+    if(!Array.isArray(q.options))q.options=[];
+    const msCorrectArr=isMS?String(q.correct||'').split(',').filter(Boolean):[];
     div.innerHTML=`
       <div class="q-item-hd">
         <div class="q-num">${i+1}</div>
-        <div style="flex:1;font-size:12.5px;font-weight:600;color:var(--muted)">${typeLabels[q.type]||'Multiple Choice'}</div>
+        <select class="input" style="flex:1;max-width:180px;padding:5px 8px;font-size:12px;font-weight:600" onchange="setQType(${i},this.value)">
+          ${Object.entries(typeLabels).map(([value,label])=>`<option value="${value}"${qtype===value?' selected':''}>${label}</option>`).join('')}
+        </select>
         <button class="btn btn-ghost btn-icon btn-sm" onclick="removeQ(${i})" style="color:var(--dim)">✕</button>
       </div>
       <label class="label">Question</label>
@@ -562,23 +569,66 @@ function renderQList(){
       ${q.image?`<div style="position:relative;margin-bottom:9px;display:inline-block"><img src="${esc(q.image)}" style="max-height:120px;border-radius:var(--rs);border:1px solid var(--border)"/><button class="btn btn-ghost btn-icon btn-sm" onclick="qDraft[${i}].image='';renderQList()" style="position:absolute;top:-6px;right:-6px;background:var(--bg);border-radius:50%;padding:2px;font-size:12px">✕</button></div>`:''}
       <button class="btn btn-ghost btn-sm" onclick="document.getElementById('q-img-${i}').click()" style="margin-bottom:9px;font-size:12px">🖼 ${q.image?'Change Image':'Add Image'}</button>
       <input type="file" id="q-img-${i}" accept="image/*" style="display:none" onchange="addQuestionImage(${i},this)"/>
-      <label class="label">${isMS?'Options (choose all correct)':q.type==='fill'?'Accepted Answers (first is canonical)':'Options'}</label>
-      <div class="opt-grid">
-        ${['A','B','C','D'].map((lt,oi)=>`
-          <div class="opt-wrap ${isMS?msCorrectArr.includes(String(oi))?'correct':'':q.correct===oi?'correct':''}">
-            <span class="opt-char">${lt}</span>
-            <input class="input" value="${esc(q.options[oi]||'')}" onchange="qDraft[${i}].options[${oi}]=this.value" placeholder="${q.type==='fill'?'Accepted answer...':'Option '+lt+'...'}"/>
-          </div>`).join('')}
-      </div>
-      <div class="correct-sel">
-        <span>${isMS?'Correct (toggle):':'Correct:'}</span>
-        ${['A','B','C','D'].map((lt,oi)=>`<button class="cbtn ${isMS?msCorrectArr.includes(String(oi))?'active':'':q.correct===oi?'active':''}" onclick="setCorrect(${i},${oi})">${lt}</button>`).join('')}
-      </div>
+      ${isWritten?`
+        <label class="label">${qtype==='long'?'Model Answer (shown after the learner answers)':'Answer (separate alternatives with |)'}</label>
+        ${qtype==='long'
+          ? `<textarea class="input" rows="4" style="width:100%;box-sizing:border-box;margin-bottom:9px" onchange="qDraft[${i}].options=[this.value];qDraft[${i}].answer=this.value" placeholder="Enter the expected answer...">${esc(writtenValue)}</textarea>`
+          : `<input class="input" value="${esc(writtenValue)}" onchange="qDraft[${i}].options=[this.value];qDraft[${i}].answer=this.value" placeholder="e.g. Evaporation | Evaporation of water" style="margin-bottom:9px"/>`}
+      `:`
+        <label class="label">${isMS?'Options (choose all correct)':qtype==='fill'?'Accepted Answers (first is canonical)':'Options'}</label>
+        <div class="opt-grid">
+          ${['A','B','C','D'].map((lt,oi)=>`
+            <div class="opt-wrap ${isMS?msCorrectArr.includes(String(oi))?'correct':'':q.correct===oi?'correct':''}">
+              <span class="opt-char">${lt}</span>
+              <input class="input" value="${esc(q.options[oi]||'')}" onchange="qDraft[${i}].options[${oi}]=this.value" placeholder="${qtype==='fill'?'Accepted answer...':'Option '+lt+'...'}"/>
+            </div>`).join('')}
+        </div>
+        <div class="correct-sel">
+          <span>${isMS?'Correct (toggle):':'Correct:'}</span>
+          ${['A','B','C','D'].map((lt,oi)=>`<button class="cbtn ${isMS?msCorrectArr.includes(String(oi))?'active':'':q.correct===oi?'active':''}" onclick="setCorrect(${i},${oi})">${lt}</button>`).join('')}
+        </div>
+      `}
       <label class="label" style="margin-top:7px">Explanation (optional)</label>
       <input class="input" value="${esc(q.explanation||'')}" onchange="qDraft[${i}].explanation=this.value" placeholder="Why is this answer correct?"/>
     `;
     c.appendChild(div);
   });
+}
+function setQType(qi,type){
+  const q=qDraft[qi];
+  if(!q)return;
+  const prevType=q.type||'mcq';
+  if(!Array.isArray(q.options))q.options=[];
+  q.type=type;
+  if(type==='tf'){
+    q.options=['True','False'];q.correct=q.correct===1?1:0;
+  }else if(type==='multiselect'){
+    if(q.options.length<2)q.options=['','','',''];
+    if(typeof q.correct!=='string')q.correct='0';
+  }else if(type==='fill'){
+    if(!q.options.length)q.options=[''];
+    if(typeof q.correct!=='string')q.correct='0';
+  }else if(type==='short'||type==='long'){
+    let existing=String(q.answer||'').trim();
+    if(prevType==='fill'){
+      const joined=q.options.map(o=>String(o||'').trim()).filter(Boolean).join(' | ');
+      if(joined)existing=joined;
+    }else if(prevType==='mcq'||prevType==='tf'){
+      const idx=typeof q.correct==='number'?q.correct:(parseInt(q.correct,10)||0);
+      const picked=String(q.options[idx]||q.options[0]||'').trim();
+      if(picked)existing=picked;
+    }else if(!existing){
+      existing=String(q.options[0]||'').trim();
+    }
+    q.answer=existing;q.options=[existing];q.correct=0;
+  }else{
+    const written=String((prevType==='short'||prevType==='long')?(q.answer||q.options[0]||''):'').trim();
+    if(q.options.length<2)q.options=['','','',''];
+    if(written)q.options[0]=written;
+    if(typeof q.correct!=='number')q.correct=0;
+    q.answer='';
+  }
+  renderQList();
 }
 function setCorrect(qi,oi){
   const q=qDraft[qi];
@@ -731,6 +781,8 @@ function saveQuiz(publish){
   const title=document.getElementById('q-title').value.trim();
   if(!title){toast('⚠️ Add a title','warn');return}
   if(!qDraft.length){toast('⚠️ Add at least one question','warn');return}
+  const missingAnswer=qDraft.findIndex(q=>(q.type==='short'||q.type==='long')&&!String((q.options&&q.options[0])||q.answer||'').trim());
+  if(missingAnswer>=0){toast('⚠️ Question '+(missingAnswer+1)+' needs an answer','warn');return}
   const quizzes=DB.get('quizzes')||[];
   const now=Date.now();
   const id=editingId||'qf3_'+now+'_'+Math.random().toString(36).slice(2,7);
@@ -777,16 +829,18 @@ function likeQuiz(){
 /* ═══════════════════════════════════════════════════════
    PLAY ENGINE
 ═══════════════════════════════════════════════════════ */
-function startPlay(mode){
+function startPlay(mode,requestedCount){
   if(!currentQuiz||!(currentQuiz.questions||[]).length){toast('⚠️ No questions in this quiz','warn');return}
   const quizzes=DB.get('quizzes')||[];
   const idx=quizzes.findIndex(q=>q.id===currentQuiz.id);
   if(idx>=0){quizzes[idx].plays=(quizzes[idx].plays||0)+1;DB.set('quizzes',quizzes)}
   currentQuiz.plays=(currentQuiz.plays||0)+1;
   addActivity('play',`Played <strong>"${currentQuiz.title}"</strong> in ${mode} mode`);
-  const allQ=shuffle([...currentQuiz.questions]);
+  const requested=typeof requestedCount==='number'?requestedCount:(parseInt((document.getElementById('play-count')||{}).value||'0',10)||0);
+  let allQ=shuffle([...currentQuiz.questions]);
+  if(requested>0&&requested<allQ.length)allQ=allQ.slice(0,requested);
   playState={mode,questions:allQ,current:0,score:0,
-    wrong:[],streak:0,mastered:new Set(),startTime:Date.now(),timer:null,elapsed:0,answered:false,
+    wrong:[],streak:0,mastered:new Set(),startTime:Date.now(),timer:null,elapsed:0,answered:false,graded:false,writtenAnswer:'',requestedCount:requested,
     answers:[],adaptiveLevel:5,lastAnswerTime:Date.now()};
   document.getElementById('play-title').textContent=currentQuiz.title;
   const b=document.getElementById('play-badge');
@@ -804,6 +858,17 @@ function startPlay(mode){
   nav('play');renderQ();
 }
 function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr}
+function populatePlayCount(total){
+  const sel=document.getElementById('play-count');
+  if(!sel)return;
+  const counts=[0];
+  if(total<=10){for(let n=1;n<total;n++)counts.push(n);}
+  else counts.push(...[5,10,15,20,25,30,40,50].filter(n=>n<total));
+  sel.innerHTML=counts.map(n=>`<option value="${n}">${n===0?'All questions ('+total+')':n+' question'+(n===1?'':'s')}</option>`).join('');
+  sel.value='0';
+  const hint=document.getElementById('play-count-hint');
+  if(hint)hint.textContent='Applies to Study, Test, Practice and Adaptive';
+}
 function updateTimer(){
   playState.elapsed++;
   const m=Math.floor(playState.elapsed/60),s=playState.elapsed%60;
@@ -815,6 +880,8 @@ function renderQ(){
   const ps=playState,q=ps.questions[ps.current],type=q.type||'mcq';
   if(!q){endPlay();return}
   ps.answered=false;
+  ps.graded=false;
+  ps.writtenAnswer='';
   const total=ps.questions.length;
   document.getElementById('q-counter').textContent=`Question ${ps.current+1} of ${total}`;
   document.getElementById('q-text').textContent=q.q;
@@ -825,7 +892,7 @@ function renderQ(){
   document.getElementById('next-btn').style.display='none';
   document.getElementById('exp-area').innerHTML='';
   if(ps.mode==='practice'){
-    document.getElementById('mastery-fill').style.width=Math.round((ps.mastered.size/currentQuiz.questions.length)*100)+'%';
+    document.getElementById('mastery-fill').style.width=Math.round((ps.mastered.size/(ps.questions.length||1))*100)+'%';
     document.getElementById('streak-el').textContent=`🔥 ${ps.streak} streak`;
   }
   if(ps.mode==='adaptive'){
@@ -843,6 +910,14 @@ function renderQ(){
       <button class="opt-btn" onclick="toggleMS(${i})" data-idx="${i}">
         <span class="opt-letter">${'ABCD'[i]||i}</span><span>${esc(opt)}</span>
       </button>`).join('')+'<button class="btn btn-primary" onclick="answerMS()" style="margin-top:14px;width:100%">Submit Selection</button>';
+  }else if(type==='short'||type==='long'){
+    const isLong=type==='long';
+    document.getElementById('opts-list').innerHTML=`<div style="margin:20px 0">
+      ${isLong
+        ? `<textarea class="input" id="written-input" rows="5" placeholder="Write your answer..." style="width:100%;padding:14px;font-size:16px;box-sizing:border-box"></textarea>`
+        : `<input class="input" id="written-input" placeholder="Type your answer..." style="width:100%;padding:14px;font-size:16px;box-sizing:border-box" onkeydown="if(event.key==='Enter')answerWritten()"/>`}
+      <button class="btn btn-primary" onclick="answerWritten()" style="margin-top:12px;width:100%">Submit Answer</button>
+    </div>`;
   }else{
     document.getElementById('opts-list').innerHTML=opts.map((opt,i)=>`
       <button class="opt-btn" onclick="answerQ(${i})">
@@ -891,6 +966,52 @@ function answerFill(){
   showExpAfterAnswer(correct,q);
 }
 
+function answerWritten(){
+  if(playState.answered)return;
+  const q=playState.questions[playState.current];
+  const el=document.getElementById('written-input');
+  const input=(el?el.value:'').trim();
+  if(!input){toast('⚠️ Type an answer first','warn');return}
+  playState.answered=true;
+  playState.writtenAnswer=input;
+  if(q.type==='short'&&answersMatch(acceptedFillAnswers(q),input)){
+    finishWritten(true,q,input);return;
+  }
+  const model=questionAnswerText(q);
+  document.getElementById('opts-list').innerHTML=`
+    <div style="padding:16px;border-radius:var(--rs);background:var(--surface);border:1px solid var(--border);margin:18px 0">
+      <div style="font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px">Your answer</div>
+      <div style="font-size:15px;line-height:1.6;margin-bottom:14px;white-space:pre-wrap">${esc(input)}</div>
+      <div style="font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px">Model answer</div>
+      <div style="font-size:15px;line-height:1.6;margin-bottom:16px;white-space:pre-wrap;color:#7eda96">${esc(model||'—')}</div>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:10px">How did you do?</div>
+      <div style="display:flex;gap:9px" id="written-grade-row">
+        <button class="btn btn-primary written-grade-btn" style="flex:1" onclick="gradeWritten(true)">✅ I got it</button>
+        <button class="btn btn-secondary written-grade-btn" style="flex:1" onclick="gradeWritten(false)">❌ I missed it</button>
+      </div>
+    </div>`;
+}
+function gradeWritten(ok){
+  if(!playState.answered||playState.graded)return;
+  const q=playState.questions[playState.current];
+  finishWritten(ok,q,playState.writtenAnswer||'');
+}
+function finishWritten(correct,q,given){
+  if(playState.graded)return;
+  playState.graded=true;
+  const gradeRow=document.getElementById('written-grade-row');
+  if(gradeRow)gradeRow.innerHTML='<div style="font-size:13.5px;font-weight:600;color:'+(correct?'#7eda96':'#ff8888')+'">You marked this '+(correct?'correct ✅':'incorrect ❌')+'</div>';
+  if(correct){playState.score++;playState.streak++;if(playState.mode==='practice')playState.mastered.add(playState.current)}
+  else{playState.streak=0;if(playState.mode==='practice')playState.wrong.push(playState.current)}
+  if(playState.mode==='adaptive'){
+    if(correct&&playState.streak>=2)playState.adaptiveLevel=Math.min(10,playState.adaptiveLevel+1);
+    else if(!correct)playState.adaptiveLevel=Math.max(1,playState.adaptiveLevel-1);
+    if(!correct)playState.wrong.push(playState.current);
+  }
+  playState.answers.push({questionIndex:playState.current,selected:given,correct:correct});
+  showExpAfterAnswer(correct,q);
+}
+
 function toggleMS(idx){
   if(playState.answered)return;
   const ps=playState;
@@ -934,7 +1055,7 @@ function showExpAfterAnswer(correct,q){
   }
   document.getElementById('next-btn').style.display='flex';
   if(playState.mode==='practice'){
-    document.getElementById('mastery-fill').style.width=Math.round((playState.mastered.size/currentQuiz.questions.length)*100)+'%';
+    document.getElementById('mastery-fill').style.width=Math.round((playState.mastered.size/(playState.questions.length||1))*100)+'%';
     document.getElementById('streak-el').textContent=`🔥 ${playState.streak} streak`;
   }
   if(playState.mode==='adaptive'){
@@ -949,11 +1070,11 @@ function nextQ(){
   playState.current++;
   if(playState.current>=playState.questions.length){
     if(playState.mode==='practice'&&playState.wrong.length){
-      playState.questions=playState.wrong.map(i=>currentQuiz.questions[i]);
+      playState.questions=playState.wrong.map(i=>playState.questions[i]).filter(Boolean);
       playState.wrong=[];playState.current=0;
       toast('🔁 Reviewing '+playState.questions.length+' wrong answer(s)');
     }else if(playState.mode==='adaptive'&&playState.wrong.length){
-      playState.questions=shuffle(playState.wrong.map(i=>currentQuiz.questions[i]));
+      playState.questions=shuffle(playState.wrong.map(i=>playState.questions[i]).filter(Boolean));
       playState.wrong=[];playState.current=0;
       toast('🧠 Adaptive review: '+playState.questions.length+' question(s)');
     }else{endPlay();return}
@@ -996,7 +1117,7 @@ function endPlay(){
   document.getElementById('prog-fill').style.width='100%';
   DB.sync();
 }
-function restartPlay(){if(currentQuiz)startPlay(playState.mode)}
+function restartPlay(){if(currentQuiz)startPlay(playState.mode,playState.requestedCount)}
 function exitPlay(){
   if(playState.timer)clearInterval(playState.timer);
   if(currentQuiz){nav('detail',true);history.replaceState({},'',getQuizShareUrl(currentQuiz.id))}
@@ -1439,7 +1560,7 @@ function enhanceCreateControls(){
     div.onclick=()=>selDD(ddKey,value);
     menu.appendChild(div);
   };
-  ['Scenario-Based','Fill in the Blank','Definition Match','Exam-Style','Multiple Select'].forEach(v=>addOption('dm-type','type',v));
+  ['Scenario-Based','Fill in the Blank','Definition Match','Exam-Style','Multiple Select','Short Answer','Long Answer'].forEach(v=>addOption('dm-type','type',v));
   ['Critical Thinking','Problem Solving','Recall','Analysis','Examples','Exam Prep'].forEach(v=>addOption('dm-focus','focus',v));
   ['Encouraging','Exam-Style','Playful','Concise','Detailed','Professional'].forEach(v=>addOption('dm-tone','tone',v));
 }
@@ -1574,6 +1695,7 @@ function openDetail(id){
   document.getElementById('d-auth').textContent=currentQuiz.author||'Anonymous';
   document.getElementById('d-plays').textContent=(currentQuiz.plays||0).toLocaleString()+' plays';
   document.getElementById('d-likes').textContent=(currentQuiz.likes||0).toLocaleString();
+  populatePlayCount((currentQuiz.questions||[]).length);
   const tags=document.getElementById('d-tags');
   if(tags)tags.innerHTML=(currentQuiz.tags||[]).map(tag=>`<div class="chip"><span>#${esc(tag)}</span></div>`).join('');
   const fcDesc=document.getElementById('d-fc-desc');
@@ -2014,7 +2136,7 @@ function labPractice(quizId){
   const quiz = labFindQuiz(quizId);
   if(!quiz){ toast('⚠️ Quiz not found — open it from Explore first', 'warn'); return; }
   currentQuiz = normalizeQuiz(quiz);
-  startPlay('study');
+  startPlay('study', 0);
 }
 
 function labTimerRender(){
@@ -2515,6 +2637,7 @@ function answersMatch(accepted, value){
 function acceptedFillAnswers(q){
   const raw = [];
   if(Array.isArray(q.options)) raw.push(...q.options);
+  if(typeof q.answer === 'string' && q.answer.trim()) raw.push(q.answer);
   if(Array.isArray(q.correct)) raw.push(...q.correct);
   else if(typeof q.correct === 'string') raw.push(q.correct);
   else if(typeof q.correct === 'number' && q.options && q.options[q.correct] != null) raw.push(q.options[q.correct]);
@@ -2526,6 +2649,7 @@ function acceptedFillAnswers(q){
 
 function questionAnswerText(q){
   if(!q) return '';
+  if(q.type === 'short' || q.type === 'long') return (q.options || [])[0] || q.answer || '';
   if(q.type === 'fill') return (q.options || [])[0] || (typeof q.correct === 'string' ? q.correct : '');
   if(q.type === 'multiselect') return examCorrectSet(q).map(idx => (q.options || [])[idx]).filter(Boolean).join('; ');
   const idx = typeof q.correct === 'number' ? q.correct : (parseInt(q.correct, 10) || 0);
@@ -2623,8 +2747,10 @@ function startExam(resume){
     qDiv.id = "exam-q-" + i;
 
     let optionsHTML = "";
-    if(q.type === "fill"){
+    if(q.type === "fill" || q.type === "short"){
       optionsHTML = `<input class="exam-fill-input" placeholder="Type your answer here..." oninput="examAnswer(${i}, this.value)" />`;
+    } else if(q.type === "long"){
+      optionsHTML = `<textarea class="exam-fill-input" rows="4" placeholder="Write your answer here..." oninput="examAnswer(${i}, this.value)"></textarea>`;
     } else if(q.type === "multiselect"){
       const picked = new Set(Array.isArray(examState.answers[i]) ? examState.answers[i].map(Number) : []);
       optionsHTML = '<div class="exam-mcq-opts exam-multi-opts">' + (q.options || []).map((opt, j) =>
@@ -2667,7 +2793,7 @@ function startExam(resume){
     `;
     container.appendChild(qDiv);
 
-    if(q.type === "fill"){
+    if(q.type === "fill" || q.type === "short" || q.type === "long"){
       const input = qDiv.querySelector(".exam-fill-input");
       if(input) input.value = String(examState.answers[i] || "");
     }
@@ -2763,12 +2889,20 @@ function submitExam(auto){
   if(examState.timer){ clearInterval(examState.timer); examState.timer = null; }
 
   let correct = 0;
+  let gradable = 0;
   examState.questions.forEach((q, i) => {
     const ans = examState.answers[i];
     const qEl = document.getElementById("exam-q-" + i);
     let isCorrect = false;
 
-    if(q.type === "fill"){
+    // Long answers are free-form and self-marked against the model answer.
+    if(q.type === "long"){
+      if(qEl) qEl.style.borderColor = "rgba(200,168,75,.5)";
+      return;
+    }
+    gradable++;
+
+    if(q.type === "fill" || q.type === "short"){
       isCorrect = answersMatch(acceptedFillAnswers(q), ans);
     } else if(q.type === "multiselect"){
       const picked = Array.isArray(ans) ? [...ans].map(Number).sort((a, b) => a - b) : [];
@@ -2787,7 +2921,7 @@ function submitExam(auto){
     }
   });
 
-  const total = examState.questions.length || 1;
+  const total = gradable || 1;
   const pct = Math.round((correct / total) * 100);
 
   document.querySelectorAll(".mark-scheme").forEach(el => el.classList.add("visible"));
@@ -2801,7 +2935,10 @@ function submitExam(auto){
 
   const titles = pct >= 90 ? "Outstanding Distinction!" : pct >= 70 ? "Merit — Well Done!" : pct >= 50 ? "Pass" : "Revise & Retake";
   document.getElementById("exam-res-title").textContent = titles;
-  document.getElementById("exam-res-sub").textContent = auto ? "Time expired — submitted automatically" : "Here is your result";
+  const longCount = examState.questions.filter(q => q.type === "long").length;
+  document.getElementById("exam-res-sub").textContent = auto
+    ? "Time expired — submitted automatically"
+    : (longCount ? "Long answers are not auto-marked — compare them with the mark scheme" : "Here is your result");
 
   const circ = document.getElementById("exam-res-circle");
   if(circ){ setTimeout(() => { circ.style.strokeDashoffset = 427.26 * (1 - pct / 100); }, 100); }

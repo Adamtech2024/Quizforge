@@ -150,7 +150,7 @@ def upsert_quiz(db: Session, user: models.User, data: dict[str, Any]) -> models.
             if not prompt:
                 continue
             qtype = str(raw.get("type") or "mcq").lower()
-            if qtype not in {"mcq", "tf", "fill", "multiselect", "short", "numeric", "cloze", "ordering", "matching"}:
+            if qtype not in {"mcq", "tf", "fill", "multiselect", "short", "long", "numeric", "cloze", "ordering", "matching"}:
                 qtype = "mcq"
             options = raw.get("options") if isinstance(raw.get("options"), list) else []
             correct = raw.get("correct", 0)

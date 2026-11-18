@@ -355,6 +355,11 @@
       <button class="btn btn-danger btn-sm" id="d-admin-del-btn" style="display:none" onclick="adminDeleteQuizFromDetail()">🗑 Admin Delete</button>
     </div>
   </div>
+  <div style="max-width:960px;margin:18px auto 0;padding:0 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <label for="play-count" style="font-size:13px;font-weight:600;color:var(--muted)">Questions to play</label>
+    <select class="input" id="play-count" style="max-width:200px;padding:8px 10px"></select>
+    <span id="play-count-hint" style="font-size:12px;color:var(--dim)"></span>
+  </div>
   <div class="mode-cards">
     <div class="mode-card" onclick="startPlay('study')"><div class="mode-icon">📖</div><div class="mode-name">Study</div><div class="mode-desc">Instant feedback with explanations after each answer</div></div>
     <div class="mode-card" onclick="startPlay('test')"><div class="mode-icon">⏱️</div><div class="mode-name">Test</div><div class="mode-desc">Timed exam — no hints, score revealed at the end</div></div>
@@ -3481,6 +3486,6 @@ Jun,86</textarea>
   </div>
 </div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=3"></script>
+<script src="/static/js/app.js?v=4"></script>
 </body>
 </html>
