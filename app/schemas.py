@@ -47,7 +47,7 @@ class DeleteAccountIn(BaseModel):
 
 class AIGenerateIn(BaseModel):
     sources: list[dict[str, Any]] = Field(default_factory=list)
-    provider: str = "openrouter"
+    provider: str = ""
     count: int = Field(default=10, ge=1, le=50)
     difficulty: str = "Medium"
     type: str = "Mixed"

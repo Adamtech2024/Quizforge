@@ -48,8 +48,19 @@ let exploreAll    = [];
 let exploreFilter = 'all';
 let aiSources     = [];
 let qDraft        = [];
-let aiProvider    = 'gemini';
-let aiProviderTouched = false;
+const AI_PROVIDERS = ['openrouter', 'gemini'];
+function storedAiProvider(){
+  const m=document.cookie.match(/(?:^|;\s*)qf_ai_provider=([^;]+)/);
+  const v=m?decodeURIComponent(m[1]).trim().toLowerCase():'';
+  return AI_PROVIDERS.includes(v)?v:'';
+}
+function setStoredAiProvider(p){
+  if(!AI_PROVIDERS.includes(p))return;
+  document.cookie='qf_ai_provider='+encodeURIComponent(p)+'; path=/; max-age=31536000; SameSite=Lax';
+}
+let aiProvider    = storedAiProvider() || 'gemini';
+let aiProviderTouched = !!storedAiProvider();
+let aiModels = {};
 let activeView    = 'home';
 
 const ddVals = {cat:'General',count:'10',diff:'Mixed',type:'Mixed',focus:'Balanced',tone:'Neutral',pers:'Standard'};
@@ -656,8 +667,10 @@ function addQuestionImage(i,input){
    AI PROVIDER
 ═══════════════════════════════════════════════════════ */
 function selectProvider(p){
+  if(!AI_PROVIDERS.includes(p))return;
   aiProvider=p;
   aiProviderTouched=true;
+  setStoredAiProvider(p);
   paintProviderSelection();
   const card=document.getElementById('pcard-'+p);
   if(card&&card.classList.contains('unavailable')){
@@ -671,6 +684,14 @@ function paintProviderSelection(){
     const check=card.querySelector('.pcard-check');
     if(check)check.textContent=on?'✓':'';
   });
+  document.querySelectorAll('.ai-engine-opt').forEach(btn=>{
+    btn.classList.toggle('active',btn.dataset.provider===aiProvider);
+  });
+  const note=document.getElementById('ai-engine-note');
+  if(note){
+    const model=aiModels[aiProvider];
+    note.textContent='Applies to every AI tool, and is remembered on this device.'+(model?' Using '+model+'.':'');
+  }
 }
 async function loadProviderStatus(){
   try{
@@ -678,6 +699,8 @@ async function loadProviderStatus(){
     if(!r.ok)return;
     const h=await r.json();
     const ready={openrouter:!!h.openrouter,gemini:!!h.gemini,ollama:!!h.ollama};
+    aiModels=h.models||{};
+    paintProviderSelection();
     document.querySelectorAll('#provider-cards .pcard').forEach(card=>{
       const p=card.dataset.provider;
       const ok=!!ready[p];
@@ -688,6 +711,9 @@ async function loadProviderStatus(){
         state.classList.toggle('ok',ok);
         state.classList.toggle('bad',!ok);
       }
+    });
+    document.querySelectorAll('.ai-engine-opt').forEach(btn=>{
+      btn.classList.toggle('unavailable',!ready[btn.dataset.provider]);
     });
     if(!aiProviderTouched){
       const preferred=ready.gemini?'gemini':'openrouter';
@@ -16867,6 +16893,7 @@ function liveCopyCode(){
   }
   loadExploreAndOpenSharedQuiz();
   bootstrapSession();
+  paintProviderSelection();
   loadProviderStatus();
   const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
   if(resetToken)showResetForm();

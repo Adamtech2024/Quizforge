@@ -1,14 +1,19 @@
-"""AI provider chain: OpenRouter first, then Gemini, then local Ollama."""
+"""AI provider chain: Gemini, then OpenRouter, then local Ollama."""
 
 from __future__ import annotations
 
 import json
 import re
+from contextvars import ContextVar
 from typing import Any
 
 import httpx
 
 from app.config import settings
+
+# Provider chosen by the current visitor (set from the qf_ai_provider cookie
+# by middleware in app.main). Empty means "use AI_PROVIDER_ORDER".
+provider_preference: ContextVar[str] = ContextVar("provider_preference", default="")
 
 
 class AIUnavailable(RuntimeError):
@@ -218,6 +223,9 @@ async def stream_openrouter(
     Raises ``AIUnavailable`` before the first token if the provider cannot be
     reached, so callers can fall back to the non-streaming chain.
     """
+    preferred = (provider_preference.get() or "").strip().lower()
+    if preferred and preferred != "openrouter":
+        raise AIUnavailable(f"Streaming is only available on OpenRouter, not {preferred}")
     if not settings.openrouter_api_key or not settings.openrouter_model:
         raise AIUnavailable("OpenRouter is not configured")
     content: list[dict] = [{"type": "text", "text": prompt}]
@@ -277,7 +285,7 @@ async def generate(
     temperature: float = 0.7,
     max_tokens: int = 8192,
 ) -> tuple[str, str]:
-    requested = (requested or "").lower()
+    requested = (requested or provider_preference.get() or "").lower()
     order = list(settings.ai_provider_order)
     if requested in {"openrouter", "gemini", "ollama"}:
         order = [requested] + [provider for provider in order if provider != requested]

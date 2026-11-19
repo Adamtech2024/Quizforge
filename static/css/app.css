@@ -243,6 +243,17 @@ nav{position:fixed;top:0;left:0;right:0;height:var(--nav);display:flex;align-ite
 .pcard-state.bad{color:#c98b4b}
 .pcard.unavailable{opacity:.6}
 
+/* AI engine switch (tools page) */
+.ai-engine-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+.ai-engine-label{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ai-engine-opts{display:flex;gap:8px;flex-wrap:wrap}
+.ai-engine-opt{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:var(--body);font-size:12.5px;font-weight:600;cursor:pointer;transition:all var(--ease)}
+.ai-engine-opt:hover{border-color:var(--border2);color:var(--text)}
+.ai-engine-opt.active{border-color:var(--gold);background:rgba(200,168,75,.12);color:var(--gold2)}
+.ai-engine-opt.unavailable{opacity:.55}
+.ai-engine-tag{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 5px;border-radius:4px;background:rgba(126,218,150,.14);color:#7eda96}
+.ai-engine-note{font-size:11.5px;color:var(--dim)}
+
 /* Source tabs */
 .src-tabs{display:flex;gap:0;overflow:hidden;border-radius:var(--rs);border:1px solid var(--border);margin-bottom:14px}
 .src-tab{flex:1;padding:9px 11px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:600;background:var(--surface);border:none;color:var(--muted);transition:all var(--ease);font-family:var(--body)}

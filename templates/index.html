@@ -6,7 +6,7 @@
 <title>QuizForge — Build Knowledge</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=1">
+<link rel="stylesheet" href="/static/css/app.css?v=2">
 </head>
 <body>
 <div id="toasts"></div>
@@ -541,6 +541,14 @@
     <div class="view-hd tools-hd">
       <h1 class="view-title">All Tools</h1>
       <p class="view-sub">Every QuizForge workspace in one place. All free, no credits, no paywall.</p>
+    </div>
+    <div class="ai-engine-bar">
+      <span class="ai-engine-label">AI engine</span>
+      <div class="ai-engine-opts">
+        <button class="ai-engine-opt" data-provider="gemini" onclick="selectProvider('gemini')">💎 Gemini</button>
+        <button class="ai-engine-opt" data-provider="openrouter" onclick="selectProvider('openrouter')">✨ OpenRouter <span class="ai-engine-tag">free</span></button>
+      </div>
+      <span class="ai-engine-note" id="ai-engine-note">Applies to every AI tool, and is remembered on this device.</span>
     </div>
     <div class="tools-controls">
       <input class="input tools-search" id="tools-search" type="search" placeholder="Search tools… e.g. flashcards, essay, mindmap" oninput="filterTools(this.value)" autocomplete="off"/>
@@ -3494,6 +3502,6 @@ Jun,86</textarea>
   </div>
 </div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=5"></script>
+<script src="/static/js/app.js?v=6"></script>
 </body>
 </html>

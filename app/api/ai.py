@@ -263,6 +263,11 @@ def ai_health():
         "openrouter": bool(settings.openrouter_api_key and settings.openrouter_model),
         "gemini": bool(settings.gemini_api_key),
         "ollama": bool(settings.ollama_base_url),
+        "models": {
+            "openrouter": settings.openrouter_model,
+            "gemini": settings.gemini_model,
+            "ollama": settings.ollama_model,
+        },
     }
 
 

@@ -38,6 +38,7 @@ from app.api.errors import (
 )
 from app.config import settings
 from app.db import init_db
+from app.services.ai import provider_preference
 
 log = logging.getLogger("quizforge")
 logging.basicConfig(
@@ -123,6 +124,16 @@ async def limit_body_size(request: Request, call_next):
                 status_code=413,
             )
     return await call_next(request)
+
+
+@app.middleware("http")
+async def ai_provider_choice(request: Request, call_next):
+    """Honour the visitor's AI engine choice (qf_ai_provider cookie)."""
+    token = provider_preference.set((request.cookies.get("qf_ai_provider") or "").strip().lower())
+    try:
+        return await call_next(request)
+    finally:
+        provider_preference.reset(token)
 
 
 # Paths exempt from CSRF validation (OAuth callbacks, webhooks, etc.)
