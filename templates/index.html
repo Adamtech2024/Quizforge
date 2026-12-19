@@ -11,6 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/app.css?v=4">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="toasts"></div>
@@ -285,22 +287,15 @@
       <!-- AI Tab -->
       <div id="tab-ai" class="tab-panel">
 
-        <!-- Provider Cards -->
-        <div class="form-sec-title">🤖 AI Provider</div>
+        <!-- Provider Status (single engine: Gemini default, OpenRouter fallback) -->
+        <div class="form-sec-title">🤖 AI Engine</div>
         <div class="provider-cards" id="provider-cards">
-          <div class="pcard active" id="pcard-gemini" data-provider="gemini" onclick="selectProvider('gemini')">
+          <div class="pcard active" id="pcard-gemini" data-provider="gemini">
             <div class="pcard-check">✓</div>
             <div class="pcard-icon">💎</div>
-            <div class="pcard-name">Gemini</div>
-            <div class="pcard-desc">Gemini 3.5 Flash Lite<br>Fastest — needs a free API key</div>
+            <div class="pcard-name">Gemini 3.1 Flash Lite</div>
+            <div class="pcard-desc">Default engine · Automatic fallback to OpenRouter if unavailable</div>
             <div class="pcard-state" data-state="gemini">Checking…</div>
-          </div>
-          <div class="pcard" id="pcard-openrouter" data-provider="openrouter" onclick="selectProvider('openrouter')">
-            <div class="pcard-check"></div>
-            <div class="pcard-icon">✨</div>
-            <div class="pcard-name">OpenRouter</div>
-            <div class="pcard-desc">Free cloud models<br>Automatic model fallback</div>
-            <div class="pcard-state" data-state="openrouter">Checking…</div>
           </div>
         </div>
 
@@ -603,6 +598,24 @@
         </div>
       </div>
     </div>
+    <div class="settings-card">
+      <h3>🧪 PWA &amp; Offline Mode <span class="badge badge-gold">Unstable Dev</span></h3>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5">Experimental opt-in preview. Not published as stable yet — caches the app shell for offline use and queues quiz attempts until you reconnect.</p>
+      <div class="settings-row">
+        <div>
+          <div style="font-weight:500">Enable Unstable Dev PWA</div>
+          <div id="pwa-dev-status" style="font-size:12px;color:var(--muted)">Disabled (default)</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="pwa-dev-toggle" onchange="qfTogglePwaDev(this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="settings-row" style="margin-top:8px">
+        <div>
+          <div style="font-weight:500">Offline quiz queue</div>
+          <div id="pwa-queue-status" style="font-size:12px;color:var(--muted)">0 queued attempts</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="qfFlushOfflineQueue()">Sync queue</button>
+      </div>
+    </div>
     <div class="donate-card">
       <div style="font-size:26px;margin-bottom:11px">☕ 💜 ✨</div>
       <div style="font-family:var(--head);font-size:22px;font-weight:700;margin-bottom:7px">Support QuizForge</div>
@@ -616,6 +629,16 @@
 <div id="view-admin" class="view">
   <div class="admin-layout">
     <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title">🔧 Admin Panel</h1><p class="view-sub">Manage users and quizzes across QuizForge</p></div>
+    <div class="admin-section">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
+        <h2 style="margin:0">Server Health &amp; Backups</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-secondary btn-sm" onclick="adminRunBackup()">💾 Backup now</button>
+          <button class="btn btn-ghost btn-sm" onclick="loadAdminHealth()">↻ Refresh</button>
+        </div>
+      </div>
+      <div id="admin-health-box" style="font-size:13px;color:var(--muted)">Loading health…</div>
+    </div>
     <div class="admin-section">
       <h2>Users <span id="admin-user-count" style="font-weight:400;color:var(--muted)"></span></h2>
       <div id="admin-user-list"></div>
@@ -638,11 +661,8 @@
     </div>
     <div class="ai-engine-bar">
       <span class="ai-engine-label">AI engine</span>
-      <div class="ai-engine-opts">
-        <button class="ai-engine-opt" data-provider="gemini" onclick="selectProvider('gemini')">💎 Gemini</button>
-        <button class="ai-engine-opt" data-provider="openrouter" onclick="selectProvider('openrouter')">✨ OpenRouter <span class="ai-engine-tag">free</span></button>
-      </div>
-      <span class="ai-engine-note" id="ai-engine-note">Applies to every AI tool, and is remembered on this device.</span>
+      <span class="ai-engine-opt active">💎 Gemini 3.1 Flash Lite</span>
+      <span class="ai-engine-note" id="ai-engine-note">Default engine with automatic OpenRouter fallback.</span>
     </div>
     <div class="tools-controls">
       <input class="input tools-search" id="tools-search" type="search" placeholder="Search tools… e.g. flashcards, essay, mindmap" oninput="filterTools(this.value)" autocomplete="off"/>
@@ -3142,6 +3162,7 @@ Jun,86</textarea>
       <div class="mail-tabs">
         <button class="tab-btn active" id="cls-tab-teaching" onclick="clsTab('teaching')">🎓 Teaching</button>
         <button class="tab-btn" id="cls-tab-joined" onclick="clsTab('joined')">📚 My classes</button>
+        <button class="tab-btn" id="cls-tab-assignments" onclick="clsTab('assignments')">📋 My assignments</button>
       </div>
 
       <div class="cls-panel" id="cls-panel-teaching">
@@ -3180,6 +3201,11 @@ Jun,86</textarea>
           <button class="btn btn-primary btn-sm" onclick="clsJoin(true)">Join class</button>
         </div>
         <div class="cls-grid" id="cls-joined-list"></div>
+      </div>
+
+      <div class="cls-panel" id="cls-panel-assignments" style="display:none">
+        <div id="cls-my-asg-summary" class="cls-asg-meta" style="margin-bottom:10px"></div>
+        <div id="cls-my-asg-list"></div>
       </div>
 
       <div class="cls-detail" id="cls-detail" style="display:none"></div>
@@ -3597,6 +3623,6 @@ Jun,86</textarea>
   </div>
 </div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=8"></script>
+<script src="/static/js/app.js?v=9"></script>
 </body>
 </html>

@@ -223,9 +223,6 @@ async def stream_openrouter(
     Raises ``AIUnavailable`` before the first token if the provider cannot be
     reached, so callers can fall back to the non-streaming chain.
     """
-    preferred = (provider_preference.get() or "").strip().lower()
-    if preferred and preferred != "openrouter":
-        raise AIUnavailable(f"Streaming is only available on OpenRouter, not {preferred}")
     if not settings.openrouter_api_key or not settings.openrouter_model:
         raise AIUnavailable("OpenRouter is not configured")
     content: list[dict] = [{"type": "text", "text": prompt}]
@@ -285,9 +282,9 @@ async def generate(
     temperature: float = 0.7,
     max_tokens: int = 8192,
 ) -> tuple[str, str]:
-    requested = (requested or provider_preference.get() or "").lower()
+    requested = (requested or "").lower()
     order = list(settings.ai_provider_order)
-    if requested in {"openrouter", "gemini", "ollama"}:
+    if requested in {"gemini", "openrouter", "ollama"}:
         order = [requested] + [provider for provider in order if provider != requested]
 
     errors: list[str] = []

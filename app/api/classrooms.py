@@ -252,6 +252,108 @@ def joined_classrooms(
     return {"classes": out}
 
 
+@router.get("/classrooms/my-assignments")
+def my_assignments(
+    user: models.User = Depends(require_user), db: Session = Depends(get_db)
+):
+    """Student-facing list of assignments across all joined classrooms."""
+    memberships = list(
+        db.scalars(
+            select(models.ClassroomMember).where(models.ClassroomMember.user_id == user.id)
+        ).all()
+    )
+    if not memberships:
+        return {"assignments": [], "summary": {"total": 0, "pending": 0, "overdue": 0, "graded": 0}}
+
+    member_by_class = {m.classroom_id: m for m in memberships}
+    class_ids = list(member_by_class.keys())
+    classes = {
+        c.id: c
+        for c in db.scalars(
+            select(models.Classroom).where(models.Classroom.id.in_(class_ids))
+        ).all()
+    }
+    assignments = list(
+        db.scalars(
+            select(models.ClassroomAssignment)
+            .where(models.ClassroomAssignment.classroom_id.in_(class_ids))
+            .order_by(models.ClassroomAssignment.created_at.desc())
+        ).all()
+    )
+    asg_ids = [a.id for a in assignments]
+    member_ids = [m.id for m in memberships]
+    subs_by_asg: dict[str, models.ClassroomSubmission] = {}
+    if asg_ids and member_ids:
+        for sub in db.scalars(
+            select(models.ClassroomSubmission).where(
+                models.ClassroomSubmission.assignment_id.in_(asg_ids),
+                models.ClassroomSubmission.member_id.in_(member_ids),
+            )
+        ).all():
+            subs_by_asg[sub.assignment_id] = sub
+
+    now = datetime.now(timezone.utc)
+    items: list[dict] = []
+    pending = overdue = graded = 0
+
+    for asg in assignments:
+        cls = classes.get(asg.classroom_id)
+        if cls is None:
+            continue
+        sub = subs_by_asg.get(asg.id)
+        status = (sub.status if sub is not None else "assigned").lower()
+        due = asg.due_at
+        if due is not None and due.tzinfo is None:
+            due = due.replace(tzinfo=timezone.utc)
+        is_overdue = bool(due is not None and due < now and status == "assigned")
+        if status == "graded":
+            graded += 1
+        elif status == "assigned":
+            pending += 1
+            if is_overdue:
+                overdue += 1
+        items.append(
+            {
+                "id": asg.id,
+                "title": asg.title,
+                "instructions": asg.instructions,
+                "quizId": asg.quiz_id,
+                "classroomId": cls.id,
+                "classroomName": cls.name,
+                "subject": cls.subject,
+                "dueAt": _iso(asg.due_at),
+                "isOverdue": is_overdue,
+                "points": asg.points,
+                "status": status,
+                "score": sub.score if sub is not None else None,
+                "total": sub.total if sub is not None else None,
+                "percentage": sub.percentage if sub is not None else None,
+                "feedback": sub.feedback if sub is not None else "",
+            }
+        )
+
+    # Sort: overdue first, then upcoming by due date, then undated, then graded
+    def _sort_key(item: dict):
+        if item["status"] == "graded":
+            return (3, item["dueAt"] or "9999")
+        if item["isOverdue"]:
+            return (0, item["dueAt"] or "")
+        if item["dueAt"]:
+            return (1, item["dueAt"])
+        return (2, item["title"].lower())
+
+    items.sort(key=_sort_key)
+    return {
+        "assignments": items,
+        "summary": {
+            "total": len(items),
+            "pending": pending,
+            "overdue": overdue,
+            "graded": graded,
+        },
+    }
+
+
 @router.post("/classrooms/join")
 def join_classroom(
     data: ClassroomJoinIn,

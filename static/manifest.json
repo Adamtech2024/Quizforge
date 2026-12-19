@@ -1,0 +1,18 @@
+{
+  "name": "QuizForge (Unstable Dev)",
+  "short_name": "QuizForge Dev",
+  "description": "Unstable Dev preview: installable QuizForge shell with offline quiz queue.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07070a",
+  "theme_color": "#07070a",
+  "icons": [
+    {
+      "src": "/static/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

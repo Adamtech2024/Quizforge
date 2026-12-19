@@ -1758,3 +1758,39 @@ posts, and mailings are untouched.
   Node test harness 11/11 passed; `node --check static/js/app.js` and
   `python3 -m py_compile` clean. Full `pytest` run happens on the target i7
   (sandbox has Pydantic 1.10 while `requirements.txt` requires 2.x).
+
+---
+
+## Version 2.2 — Gemini 3.1 default, Classroom push-back, Bulk I/O, Question Bank, Rich Math, Ops & Unstable Dev PWA (2026-12-19)
+
+### Changed
+
+- **Single AI engine chain** (`app/config.py`, `app/services/ai.py`, `app/main.py`, `templates/index.html`, `static/js/app.js`):
+  - Removed the two-option OpenRouter/Gemini picker and `qf_ai_provider` cookie override (including the old boot-time `selectProvider('openrouter')`).
+  - Default provider order is now **Gemini → OpenRouter → Ollama**, with default Gemini model switched to **`gemini-3.1-flash-lite`**.
+
+### Added
+
+- **Google Classroom grade push-back** (`app/services/gclass.py`, `app/api/gclass.py`, `static/js/app.js`):
+  - Added `scale_local_to_google`, `patch_student_submission_grade`, and `POST /api/v1/gclass/classrooms/{classroom_id}/assignments/{assignment_id}/push-grades` to push locally graded scores back to Google Classroom (with optional `draftOnly` mode).
+  - Added **⬆️ Push grades** button on posted assignments in the teacher Classroom view.
+- **Student "My assignments" dashboard** (`app/api/classrooms.py`, `templates/index.html`, `static/js/app.js`):
+  - Added `GET /api/v1/classrooms/my-assignments` across all joined classrooms with due dates, overdue flags, grades, feedback, and summary counts.
+  - Added **📋 My assignments** tab in Classrooms with one-click **Start quiz** action.
+- **PWA & offline quiz queue — Unstable Dev** (`static/manifest.json`, `static/sw.js`, `templates/index.html`, `static/js/app.js`):
+  - Marked explicitly as **Unstable Dev** and **off by default** (opt-in toggle in Settings); service worker is not auto-registered unless opted in.
+  - Adds `localStorage`-backed offline attempt queue (`qf_offline_queue`) with auto-flush on reconnect and manual **Sync queue** button.
+- **Bulk import/export** (`app/services/bulk_io.py`, `app/api/bulk_io.py`):
+  - Zero-dependency stdlib exporters & importers for **JSON**, **CSV**, **Quizlet TSV**, **Anki TSV**, and **Anki `.apkg`** (`GET /api/v1/quizzes/{quiz_id}/export`, `POST /api/v1/quizzes/import-bulk`, `POST /api/v1/quizzes/import-file`).
+- **Question bank, tags & weak-spots quiz builder** (`app/api/bank.py`):
+  - Added `GET /api/v1/bank/tags`, `GET /api/v1/bank/questions`, and `POST /api/v1/bank/weak-spots-quiz` to reuse questions across quizzes and generate randomized review quizzes from missed attempts.
+- **Lightweight Markdown + KaTeX rendering** (`templates/index.html`, `static/js/app.js`):
+  - Added deferred KaTeX assets and XSS-safe `renderRichText()` supporting inline code, bold/italic, line breaks, `$...$`, and `$$...$$` with graceful fallback.
+- **Ops health & automated SQLite backups** (`app/services/backups.py`, `app/api/admin.py`, `app/main.py`, `templates/index.html`, `static/js/app.js`):
+  - Safe online daily SQLite backup via `sqlite3.backup()` with rotation (`keep=14`) in `var/backups/`.
+  - Added `GET /api/v1/admin/health` (DB size, disk free space, active sessions, totals, AI provider chain status, backup summary) and `POST /api/v1/admin/backup`.
+  - Added **Server Health & Backups** card in the Admin Panel.
+
+### Note on Security & Polish
+
+- Items 1–3 (encrypting Classroom tokens at rest, tightening CSRF header requirement, and Alembic migrations for `gclass_*`) were intentionally left untouched for the owner to implement separately.

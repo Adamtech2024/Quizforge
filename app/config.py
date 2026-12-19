@@ -139,7 +139,7 @@ settings = Settings(
     oauth_github_enabled=_bool("OAUTH_GITHUB_ENABLED", False),
     google_classroom_enabled=_bool("GOOGLE_CLASSROOM_ENABLED", False),
 
-    ai_provider_order=tuple(p.strip().lower() for p in _csv("AI_PROVIDER_ORDER")) or ("openrouter", "gemini", "ollama"),
+    ai_provider_order=tuple(p.strip().lower() for p in _csv("AI_PROVIDER_ORDER")) or ("gemini", "openrouter", "ollama"),
     openrouter_api_key=_str("OPENROUTER_API_KEY"),
     openrouter_base_url=_str("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
     openrouter_model=_str("OPENROUTER_MODEL"),
@@ -147,7 +147,7 @@ settings = Settings(
     openrouter_site_url=_str("OPENROUTER_SITE_URL", _str("APP_BASE_URL")),
     openrouter_app_name=_str("OPENROUTER_APP_NAME", "QuizForge"),
     gemini_api_key=_str("GEMINI_API_KEY"),
-    gemini_model=_str("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+    gemini_model=_str("GEMINI_MODEL", "gemini-3.1-flash-lite"),
     ollama_base_url=_str("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
     ollama_model=_str("OLLAMA_MODEL", "llama3.2:3b"),
 

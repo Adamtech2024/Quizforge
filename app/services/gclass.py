@@ -333,6 +333,59 @@ async def list_student_submissions(token: str, course_id: str, coursework_id: st
     return [normalize_submission(item) for item in raw]
 
 
+def scale_local_to_google(
+    score: Any,
+    local_points: Any,
+    max_points: Any,
+) -> float:
+    """Scale a local QuizForge score onto a Classroom courseWork maxPoints scale."""
+    try:
+        sc = max(0.0, float(score))
+    except (TypeError, ValueError):
+        sc = 0.0
+    try:
+        lp = float(local_points)
+    except (TypeError, ValueError):
+        lp = 0.0
+    try:
+        mx = float(max_points)
+    except (TypeError, ValueError):
+        mx = 0.0
+    if mx <= 0:
+        return round(sc, 2)
+    if lp <= 0:
+        return round(min(sc, mx), 2)
+    pct = max(0.0, min(1.0, sc / lp))
+    return round(pct * mx, 2)
+
+
+async def patch_student_submission_grade(
+    token: str,
+    course_id: str,
+    coursework_id: str,
+    submission_id: str,
+    *,
+    assigned_grade: float,
+    draft_only: bool = False,
+) -> dict:
+    """Write a grade back to a Google Classroom studentSubmission."""
+    grade = max(0.0, float(assigned_grade))
+    if draft_only:
+        body = {"draftGrade": grade}
+        mask = "draftGrade"
+    else:
+        body = {"assignedGrade": grade, "draftGrade": grade}
+        mask = "assignedGrade,draftGrade"
+    raw = await _request(
+        token,
+        "PATCH",
+        f"courses/{course_id}/courseWork/{coursework_id}/studentSubmissions/{submission_id}",
+        params={"updateMask": mask},
+        json_body=body,
+    )
+    return normalize_submission(raw)
+
+
 # ───────────────────── grade / status mapping (pure) ─────────────────────
 
 

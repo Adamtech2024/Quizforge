@@ -17,6 +17,8 @@ from app import __version__, models
 from app.api import admin as admin_api
 from app.api import ai as ai_api
 from app.api import auth as auth_api
+from app.api import bank as bank_api
+from app.api import bulk_io as bulk_io_api
 from app.api import classrooms as classrooms_api
 from app.api import community as community_api
 from app.api import live_quiz as live_quiz_api
@@ -64,6 +66,12 @@ async def lifespan(_app: FastAPI):
 
         summary = migrate_legacy(settings.legacy_data_dir)
         log.info("Legacy migration: %s", summary)
+    try:
+        from app.services.backups import create_backup
+
+        create_backup(force=False, keep=14)
+    except Exception:
+        log.warning("Daily SQLite backup skipped", exc_info=True)
     log.info("QuizForge %s ready (env=%s)", __version__, settings.app_env)
     yield
 
@@ -82,6 +90,8 @@ app.include_router(oauth_api.router)
 app.include_router(og_api.router)
 app.include_router(public_api.router)
 app.include_router(sync_api.router)
+app.include_router(bulk_io_api.router)
+app.include_router(bank_api.router)
 app.include_router(quizzes_api.router)
 app.include_router(ai_api.router)
 app.include_router(converse_api.router)
@@ -133,8 +143,8 @@ async def limit_body_size(request: Request, call_next):
 
 @app.middleware("http")
 async def ai_provider_choice(request: Request, call_next):
-    """Honour the visitor's AI engine choice (qf_ai_provider cookie)."""
-    token = provider_preference.set((request.cookies.get("qf_ai_provider") or "").strip().lower())
+    """Default AI provider chain is Gemini (3.1 Flash Lite) -> OpenRouter -> Ollama."""
+    token = provider_preference.set("")
     try:
         return await call_next(request)
     finally:

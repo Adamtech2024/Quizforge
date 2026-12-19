@@ -967,3 +967,125 @@ async def gclass_sync_assignment(
     return _sync_submissions(
         db, classroom, link, assignment, mapping, students, submissions
     )
+
+
+@router.post("/classrooms/{classroom_id}/assignments/{assignment_id}/push-grades")
+async def gclass_push_grades(
+    classroom_id: str,
+    assignment_id: str,
+    request: Request,
+    payload: dict = Body(default={}),
+    user: models.User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Push locally graded ClassroomSubmission scores back to Google Classroom."""
+    check_rate(request, "gclass", limit=60)
+    classroom = _teacher_classroom(db, user, classroom_id)
+    conn = _require_connection(db, user)
+    link = _require_course_link(db, classroom.id)
+    assignment = _assignment_for(db, classroom, assignment_id)
+    mapping = db.scalar(
+        select(models.GClassCourseworkLink).where(
+            models.GClassCourseworkLink.assignment_id == assignment.id
+        )
+    )
+    if mapping is None or mapping.course_link_id != link.id:
+        raise HTTPException(
+            status_code=409,
+            detail="Post this assignment to Google Classroom before pushing grades.",
+        )
+    draft_only = bool(payload.get("draftOnly", False))
+
+    roster_by_member = {
+        rl.member_id: rl
+        for rl in db.scalars(
+            select(models.GClassRosterLink).where(
+                models.GClassRosterLink.course_link_id == link.id
+            )
+        ).all()
+        if rl.member_id is not None
+    }
+    local_subs = [
+        sub
+        for sub in db.scalars(
+            select(models.ClassroomSubmission).where(
+                models.ClassroomSubmission.assignment_id == assignment.id,
+                models.ClassroomSubmission.status == "graded",
+            )
+        ).all()
+        if sub.score is not None
+    ]
+    if not local_subs:
+        return {"ok": True, "pushed": 0, "skipped": 0, "errors": [], "draftOnly": draft_only}
+
+    try:
+        token = await _access_token(db, conn)
+        remote_subs = await gclass.list_student_submissions(
+            token, link.course_id, mapping.coursework_id
+        )
+    except GClassAPIError as exc:
+        raise _google_error(db, conn, exc) from exc
+
+    remote_by_google = {r["userId"]: r for r in remote_subs if r.get("userId") and r.get("id")}
+    max_points = float(mapping.max_points or assignment.points or 100.0)
+    local_points = float(assignment.points or max_points or 100.0)
+
+    pushed = 0
+    skipped = 0
+    errors: list[dict] = []
+    now = _now()
+
+    for sub in local_subs:
+        rl = roster_by_member.get(sub.member_id)
+        if rl is None:
+            skipped += 1
+            continue
+        remote = remote_by_google.get(rl.google_user_id)
+        if remote is None:
+            skipped += 1
+            continue
+        grade = gclass.scale_local_to_google(sub.score, local_points, max_points)
+        try:
+            updated = await gclass.patch_student_submission_grade(
+                token,
+                link.course_id,
+                mapping.coursework_id,
+                remote["id"],
+                assigned_grade=grade,
+                draft_only=draft_only,
+            )
+            state_row = db.scalar(
+                select(models.GClassSubmissionState).where(
+                    models.GClassSubmissionState.coursework_link_id == mapping.id,
+                    models.GClassSubmissionState.google_user_id == rl.google_user_id,
+                )
+            )
+            if state_row is None:
+                state_row = models.GClassSubmissionState(
+                    coursework_link_id=mapping.id,
+                    google_user_id=rl.google_user_id,
+                )
+                db.add(state_row)
+            state_row.member_id = sub.member_id
+            state_row.state = str(updated.get("state") or state_row.state or "RETURNED")[:30]
+            if draft_only:
+                state_row.draft_grade = grade
+            else:
+                state_row.assigned_grade = grade
+                state_row.draft_grade = grade
+            state_row.updated_at = now
+            pushed += 1
+        except GClassAPIError as exc:
+            errors.append({"memberId": sub.member_id, "error": exc.message})
+
+    mapping.synced_at = now
+    mapping.updated_at = now
+    db.commit()
+    return {
+        "ok": True,
+        "pushed": pushed,
+        "skipped": skipped,
+        "errors": errors,
+        "draftOnly": draft_only,
+        "syncedAt": _iso(now),
+    }

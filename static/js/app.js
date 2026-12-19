@@ -48,18 +48,9 @@ let exploreAll    = [];
 let exploreFilter = 'all';
 let aiSources     = [];
 let qDraft        = [];
-const AI_PROVIDERS = ['openrouter', 'gemini'];
-function storedAiProvider(){
-  const m=document.cookie.match(/(?:^|;\s*)qf_ai_provider=([^;]+)/);
-  const v=m?decodeURIComponent(m[1]).trim().toLowerCase():'';
-  return AI_PROVIDERS.includes(v)?v:'';
-}
-function setStoredAiProvider(p){
-  if(!AI_PROVIDERS.includes(p))return;
-  document.cookie='qf_ai_provider='+encodeURIComponent(p)+'; path=/; max-age=31536000; SameSite=Lax';
-}
-let aiProvider    = storedAiProvider() || 'gemini';
-let aiProviderTouched = !!storedAiProvider();
+const AI_PROVIDERS = ['gemini', 'openrouter'];
+let aiProvider    = 'gemini';
+let aiProviderTouched = false;
 let aiModels = {};
 let activeView    = 'home';
 
@@ -874,31 +865,15 @@ function addQuestionImage(i,input){
 /* ═══════════════════════════════════════════════════════
    AI PROVIDER
 ═══════════════════════════════════════════════════════ */
-function selectProvider(p){
-  if(!AI_PROVIDERS.includes(p))return;
-  aiProvider=p;
-  aiProviderTouched=true;
-  setStoredAiProvider(p);
+function selectProvider(){
+  aiProvider='gemini';
   paintProviderSelection();
-  const card=document.getElementById('pcard-'+p);
-  if(card&&card.classList.contains('unavailable')){
-    toast(p==='gemini'?'Gemini needs GEMINI_API_KEY in .env — requests will fall back to OpenRouter':'This provider is not configured — requests will use the fallback chain','warn');
-  }
 }
 function paintProviderSelection(){
-  document.querySelectorAll('#provider-cards .pcard').forEach(card=>{
-    const on=card.dataset.provider===aiProvider;
-    card.classList.toggle('active',on);
-    const check=card.querySelector('.pcard-check');
-    if(check)check.textContent=on?'✓':'';
-  });
-  document.querySelectorAll('.ai-engine-opt').forEach(btn=>{
-    btn.classList.toggle('active',btn.dataset.provider===aiProvider);
-  });
   const note=document.getElementById('ai-engine-note');
   if(note){
-    const model=aiModels[aiProvider];
-    note.textContent='Applies to every AI tool, and is remembered on this device.'+(model?' Using '+model+'.':'');
+    const model=aiModels.gemini||'gemini-3.1-flash-lite';
+    note.textContent='Default: '+model+' · Automatic OpenRouter fallback when needed.';
   }
 }
 async function loadProviderStatus(){
@@ -909,23 +884,16 @@ async function loadProviderStatus(){
     const ready={openrouter:!!h.openrouter,gemini:!!h.gemini,ollama:!!h.ollama};
     aiModels=h.models||{};
     paintProviderSelection();
-    document.querySelectorAll('#provider-cards .pcard').forEach(card=>{
-      const p=card.dataset.provider;
-      const ok=!!ready[p];
+    const card=document.getElementById('pcard-gemini');
+    if(card){
+      const ok=ready.gemini||ready.openrouter||ready.ollama;
       card.classList.toggle('unavailable',!ok);
       const state=card.querySelector('.pcard-state');
       if(state){
-        state.textContent=ok?'Ready':(p==='gemini'?'Add GEMINI_API_KEY':'Not configured');
+        state.textContent=ready.gemini?'Ready (Gemini)':(ready.openrouter?'Fallback: OpenRouter':(ready.ollama?'Fallback: Ollama':'Not configured'));
         state.classList.toggle('ok',ok);
         state.classList.toggle('bad',!ok);
       }
-    });
-    document.querySelectorAll('.ai-engine-opt').forEach(btn=>{
-      btn.classList.toggle('unavailable',!ready[btn.dataset.provider]);
-    });
-    if(!aiProviderTouched){
-      const preferred=ready.gemini?'gemini':'openrouter';
-      if(preferred!==aiProvider){aiProvider=preferred;paintProviderSelection()}
     }
   }catch(e){}
 }
@@ -1451,6 +1419,7 @@ async function loadAppVersion(){
 }
 function loadSettings(){
   renderAboutVersion();
+  qfRenderPwaDev();
   if(currentUser){
     document.getElementById('s-name').value=currentUser.displayName||'';
     document.getElementById('s-user').value=currentUser.username||'';
@@ -1458,6 +1427,97 @@ function loadSettings(){
     loadOAuthSettings();
   }
   document.getElementById('dark-toggle').checked=document.documentElement.getAttribute('data-theme')!=='light';
+}
+/* ── PWA & Offline Quiz Queue (Unstable Dev, opt-in only) ── */
+const QF_OFFLINE_QUEUE_KEY = 'qf_offline_queue';
+const QF_PWA_DEV_KEY = 'qf_pwa_dev';
+function qfLoadOfflineQueue(){
+  try{ return JSON.parse(localStorage.getItem(QF_OFFLINE_QUEUE_KEY) || '[]') || []; }catch{ return []; }
+}
+function qfSaveOfflineQueue(items){
+  try{ localStorage.setItem(QF_OFFLINE_QUEUE_KEY, JSON.stringify(items || [])); }catch{}
+  qfRenderPwaDev();
+}
+function qfQueueAttempt(attempt){
+  if(!attempt) return;
+  const q = qfLoadOfflineQueue();
+  q.push(Object.assign({queuedAt: Date.now()}, attempt));
+  qfSaveOfflineQueue(q);
+}
+async function qfFlushOfflineQueue(){
+  const q = qfLoadOfflineQueue();
+  if(!q.length){ qfRenderPwaDev(); return; }
+  if(!navigator.onLine){ toast('Still offline — queue will sync when you reconnect','warn'); return; }
+  try{
+    const r = await fetch('/api/v1/sync/attempts', {
+      method: 'POST',
+      headers: authHeaders({'Content-Type':'application/json'}),
+      body: JSON.stringify({attempts: q}),
+    });
+    if(r.ok){
+      qfSaveOfflineQueue([]);
+      toast('Synced ' + q.length + ' queued attempt' + (q.length === 1 ? '' : 's'));
+    }else{
+      toast('Could not sync offline queue yet','warn');
+    }
+  }catch{
+    toast('Offline sync failed — will retry later','warn');
+  }
+}
+function qfEnsureManifestLink(on){
+  let link = document.querySelector('link[rel="manifest"]');
+  if(on && !link){
+    link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = '/static/manifest.json';
+    document.head.appendChild(link);
+  }else if(!on && link){
+    link.remove();
+  }
+}
+async function qfTogglePwaDev(enabled){
+  localStorage.setItem(QF_PWA_DEV_KEY, enabled ? '1' : '0');
+  qfEnsureManifestLink(enabled);
+  if(!('serviceWorker' in navigator)){
+    qfRenderPwaDev();
+    toast('Service workers are not supported in this browser','warn');
+    return;
+  }
+  try{
+    if(enabled){
+      await navigator.serviceWorker.register('/static/sw.js');
+      toast('Unstable Dev PWA enabled');
+    }else{
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+      if(window.caches){
+        const keys = await caches.keys();
+        await Promise.all(keys.filter(k => k.startsWith('qf-unstable-dev-')).map(k => caches.delete(k)));
+      }
+      toast('Unstable Dev PWA disabled & cache cleared');
+    }
+  }catch(e){
+    toast('PWA toggle failed: ' + (e.message || 'error'),'warn');
+  }
+  qfRenderPwaDev();
+}
+function qfRenderPwaDev(){
+  const on = localStorage.getItem(QF_PWA_DEV_KEY) === '1';
+  const cb = document.getElementById('pwa-dev-toggle');
+  if(cb) cb.checked = on;
+  const st = document.getElementById('pwa-dev-status');
+  if(st) st.textContent = on ? 'Enabled (Unstable Dev — opt-in)' : 'Disabled (default)';
+  const qs = document.getElementById('pwa-queue-status');
+  if(qs){
+    const n = qfLoadOfflineQueue().length;
+    qs.textContent = n + ' queued attempt' + (n === 1 ? '' : 's') + (navigator.onLine ? '' : ' (offline)');
+  }
+}
+window.addEventListener('online', () => { if(qfLoadOfflineQueue().length) qfFlushOfflineQueue(); qfRenderPwaDev(); });
+window.addEventListener('offline', () => qfRenderPwaDev());
+if(localStorage.getItem(QF_PWA_DEV_KEY) === '1' && 'serviceWorker' in navigator){
+  qfEnsureManifestLink(true);
+  navigator.serviceWorker.register('/static/sw.js').catch(() => {});
 }
 async function saveProfile(){
   if(!currentUser){openModal('modal-login');return}
@@ -1542,6 +1602,7 @@ function loadAdminPanel(){
   if(!currentUser){openModal('modal-login');return}
   adminSelectedUser = null;
   document.getElementById('admin-quiz-section').style.display='none';
+  loadAdminHealth();
   const list=document.getElementById('admin-user-list');
   list.innerHTML='<div class="pulse" style="display:inline-block;margin-right:9px"></div>Loading...';
   fetch('/api/v1/admin/users?username='+encodeURIComponent(currentUser.username),{headers:authHeaders()})
@@ -1808,6 +1869,74 @@ function addActivity(type,text){
 function toggleMenu(){document.getElementById('nav-links').classList.toggle('open')}
 function closeMenu(){document.getElementById('nav-links').classList.remove('open')}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+/* Lightweight, XSS-safe Markdown + KaTeX renderer for question text/explanations. */
+function renderRichText(raw){
+  let s = String(raw || '');
+  const mathTokens = [];
+  const stash = (tex, displayMode) => {
+    const idx = mathTokens.length;
+    mathTokens.push({tex, displayMode});
+    return '\u0000MATH' + idx + '\u0000';
+  };
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => stash(tex, true));
+  s = s.replace(/(?<!\$)\$(?!\$)([^\$\n]+?)(?<!\$)\$(?!\$)/g, (_, tex) => stash(tex, false));
+  s = esc(s);
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(/\n/g, '<br>');
+  s = s.replace(/\u0000MATH(\d+)\u0000/g, (_, idx) => {
+    const tok = mathTokens[Number(idx)];
+    if(!tok) return '';
+    if(window.katex && typeof window.katex.renderToString === 'function'){
+      try{
+        return window.katex.renderToString(tok.tex, {displayMode: tok.displayMode, throwOnError: false});
+      }catch{}
+    }
+    return tok.displayMode ? '<code>$$' + esc(tok.tex) + '$$</code>' : '<code>$' + esc(tok.tex) + '$</code>';
+  });
+  return s;
+}
+
+async function loadAdminHealth(){
+  const box = document.getElementById('admin-health-box');
+  if(!box) return;
+  try{
+    const r = await fetch('/api/v1/admin/health', {headers: authHeaders()});
+    if(!r.ok) throw new Error('Could not load server health');
+    const h = await r.json();
+    const ai = h.ai || {};
+    const bk = h.backups || {};
+    const order = (ai.order || []).join(' → ') || 'gemini → openrouter';
+    box.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+        '<div class="gclass-panel"><b>Database</b><br>' + esc(h.dbSizeMB + ' MB') + '</div>' +
+        '<div class="gclass-panel"><b>Disk free</b><br>' + esc(h.diskFreeGB + ' / ' + h.diskTotalGB + ' GB') + '</div>' +
+        '<div class="gclass-panel"><b>Active sessions</b><br>' + esc(h.activeSessions) + '</div>' +
+        '<div class="gclass-panel"><b>Totals</b><br>' + esc(h.users + ' users · ' + h.quizzes + ' quizzes · ' + h.attempts + ' attempts') + '</div>' +
+        '<div class="gclass-panel"><b>AI chain</b><br>' + esc(order) + '<br><span class="gclass-muted">' +
+          'Gemini: ' + (ai.geminiConfigured ? 'ready (' + esc(ai.geminiModel || '') + ')' : 'missing key') +
+          ' · OpenRouter: ' + (ai.openrouterConfigured ? 'ready' : 'missing key') + '</span></div>' +
+        '<div class="gclass-panel"><b>Backups</b><br>' + esc((bk.count || 0) + ' stored') +
+          (bk.latest ? '<br><span class="gclass-muted">' + esc(bk.latest) + '</span>' : '') + '</div>' +
+      '</div>';
+  }catch(err){
+    box.textContent = err.message || 'Could not load server health';
+  }
+}
+
+async function adminRunBackup(){
+  try{
+    const r = await fetch('/api/v1/admin/backup', {method:'POST', headers: authHeaders()});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || 'Backup failed');
+    toast(d.created ? ('Backup created: ' + d.path) : ('Backup status: ' + (d.reason || 'up to date')));
+    loadAdminHealth();
+  }catch(err){
+    toast(err.message || 'Backup failed', 'error');
+  }
+}
 
 function getCategoryEmoji(cat){
   const map={science:'🔬',history:'📜',tech:'💻',language:'🌍',maths:'📐',general:'🎯',geography:'🗺',art:'🎨',music:'🎵',sports:'🏅',business:'💼',medicine:'🩺',programming:'⌨️',literature:'📚',economics:'📈',politics:'🏛'};
@@ -14380,26 +14509,77 @@ function clsShowDetail(show){
   const tp = document.getElementById('cls-panel-teaching');
   const jp = document.getElementById('cls-panel-joined');
   const det = document.getElementById('cls-detail');
+  const ap = document.getElementById('cls-panel-assignments');
   if(show){
     if(tabs) tabs.style.display = 'none';
     if(tp) tp.style.display = 'none';
     if(jp) jp.style.display = 'none';
+    if(ap) ap.style.display = 'none';
     if(det) det.style.display = 'block';
   }else{
     if(tabs) tabs.style.display = 'flex';
     if(det) det.style.display = 'none';
     if(tp) tp.style.display = clsState.tab === 'teaching' ? 'block' : 'none';
     if(jp) jp.style.display = clsState.tab === 'joined' ? 'block' : 'none';
+    if(ap) ap.style.display = clsState.tab === 'assignments' ? 'block' : 'none';
   }
 }
 
 function clsTab(tab){
-  clsState.tab = tab === 'joined' ? 'joined' : 'teaching';
+  clsState.tab = (tab === 'joined' || tab === 'assignments') ? tab : 'teaching';
   clsShowDetail(false);
   const t1 = document.getElementById('cls-tab-teaching');
   const t2 = document.getElementById('cls-tab-joined');
+  const t3 = document.getElementById('cls-tab-assignments');
   if(t1) t1.classList.toggle('active', clsState.tab === 'teaching');
   if(t2) t2.classList.toggle('active', clsState.tab === 'joined');
+  if(t3) t3.classList.toggle('active', clsState.tab === 'assignments');
+  if(clsState.tab === 'assignments') clsLoadMyAssignments();
+}
+
+async function clsLoadMyAssignments(){
+  const list = document.getElementById('cls-my-asg-list');
+  const sum = document.getElementById('cls-my-asg-summary');
+  if(!list) return;
+  list.innerHTML = '<div class="mail-empty">Loading assignments…</div>';
+  try{
+    const data = await apiJSON('/api/v1/classrooms/my-assignments','GET');
+    const items = data.assignments || [];
+    const s = data.summary || {};
+    if(sum){
+      sum.textContent = (s.total || 0) + ' total · ' + (s.pending || 0) + ' to do' +
+        (s.overdue ? ' · ' + s.overdue + ' overdue' : '') + ' · ' + (s.graded || 0) + ' graded';
+    }
+    if(!items.length){
+      list.innerHTML = '<div class="mail-empty">No assignments yet. Join a class to see your work here.</div>';
+      return;
+    }
+    list.innerHTML = items.map(a => {
+      let badge = '<span class="badge badge-gold">To do</span>';
+      if(a.status === 'graded') badge = '<span class="badge badge-green">Graded' + (a.percentage != null ? ' · ' + a.percentage + '%' : '') + '</span>';
+      else if(a.status === 'late') badge = '<span class="badge badge-red">Late</span>';
+      else if(a.status === 'submitted') badge = '<span class="badge badge-blue">Submitted</span>';
+      else if(a.isOverdue) badge = '<span class="badge badge-red">Overdue</span>';
+      const scoreTxt = (a.status === 'graded' && a.score != null) ? (' · ' + a.score + '/' + (a.total || a.points) + ' pts') : '';
+      const startBtn = a.quizId
+        ? '<button class="btn btn-primary btn-sm" onclick="openDetail(\'' + esc(a.quizId) + '\')">▶ Start quiz</button>'
+        : '';
+      return '<div class="cls-asg">' +
+        '<div class="cls-asg-head"><b>' + esc(a.title) + '</b> ' + badge + '</div>' +
+        '<div class="cls-asg-meta">' + esc(a.classroomName || 'Class') +
+          (a.subject ? ' · ' + esc(a.subject) : '') +
+          ' · ' + (a.dueAt ? 'due ' + esc(clsFmtDate(a.dueAt)) : 'no due date') +
+          ' · ' + (a.points || 0) + ' pts' + scoreTxt + '</div>' +
+        (a.instructions ? '<div class="cls-asg-inst">' + esc(a.instructions) + '</div>' : '') +
+        (a.feedback ? '<div class="gclass-muted">Feedback: ' + esc(a.feedback) + '</div>' : '') +
+        '<div class="cls-asg-actions">' + startBtn +
+          '<button class="btn btn-ghost btn-sm" onclick="clsOpen(\'' + esc(a.classroomId) + '\')">Open class</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }catch(err){
+    list.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load assignments') + '</div>';
+  }
 }
 
 function clsToggleCreate(show){
@@ -14598,6 +14778,7 @@ function clsTeacherSections(c){
           gcActions =
             (gcLink ? '<a class="btn btn-ghost btn-sm" href="' + esc(gcLink) + '" target="_blank" rel="noopener">↗ Classroom</a>' : '') +
             '<button class="btn btn-secondary btn-sm" onclick="gclassSyncAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')">🔄 Sync grades</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="gclassPushGrades(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')">⬆️ Push grades</button>' +
             '<button class="btn btn-ghost btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\',true)">Update post</button>';
         }else{
           gcActions = '<button class="btn btn-secondary btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')">📤 Post to Google Classroom</button>';
@@ -15104,6 +15285,18 @@ async function gclassSyncAssignment(classroomId, assignmentId){
     toast(msg);
     await clsOpen(classroomId);
   }catch(err){ gclassApiErr(err, 'Could not sync grades from Google Classroom'); }
+}
+
+async function gclassPushGrades(classroomId, assignmentId){
+  try{
+    const res = await postJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) +
+      '/assignments/' + encodeURIComponent(assignmentId) + '/push-grades', {});
+    let msg = 'Pushed ' + (res.pushed || 0) + ' grade' + (res.pushed === 1 ? '' : 's') + ' to Google Classroom';
+    if(res.skipped) msg += ' · ' + res.skipped + ' skipped';
+    if(res.errors && res.errors.length) msg += ' · ' + res.errors.length + ' failed';
+    toast(msg);
+    await clsOpen(classroomId);
+  }catch(err){ gclassApiErr(err, 'Could not push grades to Google Classroom'); }
 }
 
 function gclassDisconnect(){
@@ -17347,7 +17540,7 @@ function liveCopyCode(){
   if(theme==='light')document.documentElement.setAttribute('data-theme','light');
   updateNav();enhanceCreateControls();addQ();
   renderShowcase();
-  selectProvider('openrouter');
+  paintProviderSelection();
   loadOAuthProviders();
   loadAppVersion();
   selDD('diff','Mixed');

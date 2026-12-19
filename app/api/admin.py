@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -10,8 +13,10 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.auth import require_admin
+from app.config import settings
 from app.db import get_db
 from app.security import validate_username
+from app.services import backups
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -180,3 +185,64 @@ def audit_log(
             for row in rows
         ]
     }
+
+
+@router.get("/health")
+def admin_health(
+    _admin: models.User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Ops health snapshot: DB size, disk free space, AI provider status, active sessions, backups."""
+    db_size = 0
+    url = str(settings.database_url or "")
+    if url.startswith("sqlite:///"):
+        db_path = Path(url[len("sqlite:///"):])
+        if not db_path.is_absolute():
+            db_path = settings.base_dir / db_path
+        if db_path.exists():
+            db_size = db_path.stat().st_size
+
+    usage = shutil.disk_usage(settings.base_dir)
+    now = datetime.now(timezone.utc)
+    active_sessions = int(
+        db.scalar(
+            select(func.count())
+            .select_from(models.AuthSession)
+            .where(models.AuthSession.expires_at > now)
+        )
+        or 0
+    )
+    users_count = int(db.scalar(select(func.count()).select_from(models.User)) or 0)
+    quizzes_count = int(db.scalar(select(func.count()).select_from(models.Quiz)) or 0)
+    attempts_count = int(db.scalar(select(func.count()).select_from(models.Attempt)) or 0)
+
+    return {
+        "dbSizeBytes": db_size,
+        "dbSizeMB": round(db_size / (1024 * 1024), 2),
+        "diskFreeBytes": usage.free,
+        "diskFreeGB": round(usage.free / (1024 ** 3), 2),
+        "diskTotalGB": round(usage.total / (1024 ** 3), 2),
+        "activeSessions": active_sessions,
+        "users": users_count,
+        "quizzes": quizzes_count,
+        "attempts": attempts_count,
+        "ai": {
+            "order": list(settings.ai_provider_order),
+            "geminiConfigured": bool(settings.gemini_api_key),
+            "geminiModel": settings.gemini_model,
+            "openrouterConfigured": bool(settings.openrouter_api_key),
+            "ollamaBaseUrl": settings.ollama_base_url,
+        },
+        "backups": backups.backup_summary(),
+    }
+
+
+@router.post("/backup")
+def admin_run_backup(
+    admin: models.User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    result = backups.create_backup(force=True)
+    _audit(db, admin, "manual_backup", str(result.get("path") or ""), result)
+    db.commit()
+    return result
