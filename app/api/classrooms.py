@@ -324,10 +324,45 @@ def classroom_detail(
             roster.append(entry)
         today = datetime.now(timezone.utc).date()
         today_rows = [a for a in attendance if a.day == today]
+        gclass_link = db.scalar(
+            select(models.GClassCourseLink).where(
+                models.GClassCourseLink.classroom_id == row.id
+            )
+        )
+        gclass_payload = None
+        teacher_assignments = _teacher_assignments(assignments, submissions)
+        if gclass_link is not None:
+            gclass_payload = {
+                "courseId": gclass_link.course_id,
+                "courseName": gclass_link.course_name,
+                "courseSection": gclass_link.course_section,
+                "enrollmentCode": gclass_link.enrollment_code,
+                "alternateLink": gclass_link.alternate_link,
+                "linkedAt": _iso(gclass_link.created_at),
+            }
+            mappings = {
+                cw.assignment_id: cw
+                for cw in db.scalars(
+                    select(models.GClassCourseworkLink).where(
+                        models.GClassCourseworkLink.course_link_id == gclass_link.id
+                    )
+                ).all()
+            }
+            for item in teacher_assignments:
+                cw = mappings.get(item["id"])
+                if cw is not None:
+                    item["gclass"] = {
+                        "courseworkId": cw.coursework_id,
+                        "alternateLink": cw.alternate_link,
+                        "state": cw.state,
+                        "postedAt": _iso(cw.posted_at),
+                        "syncedAt": _iso(cw.synced_at),
+                    }
         base.update(
             {
+                "gclass": gclass_payload,
                 "roster": roster,
-                "assignments": _teacher_assignments(assignments, submissions),
+                "assignments": teacher_assignments,
                 "attendance": {
                     "summary": svc.attendance_summary(attendance),
                     "today": {

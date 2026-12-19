@@ -229,4 +229,4 @@ def test_certificates_can_be_disabled(client):
 def test_publish_route_helper_still_exported():
     # Guard against accidental removal of the module-level import seams.
     assert hasattr(courses_api, "generate")
-    assert courses_api.router.prefix == "/api"
+    assert courses_api.router.prefix == "/api/v1"

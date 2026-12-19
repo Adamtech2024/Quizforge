@@ -109,25 +109,115 @@ def build_authorize_url(provider: Provider, state: str, challenge: str) -> str:
     return f"{provider.authorize_url}?{urlencode(params)}"
 
 
-async def exchange_code(provider: Provider, code: str, verifier: str) -> str:
-    data = {
-        "client_id": provider.client_id,
-        "client_secret": provider.client_secret,
-        "code": code,
-        "redirect_uri": redirect_uri(provider.name),
-        "grant_type": "authorization_code",
-        "code_verifier": verifier,
-    }
+async def _token_request(
+    provider: Provider,
+    data: dict,
+    *,
+    failure_code: str = "token_exchange_failed",
+    failure_message: str = "The provider rejected the sign-in attempt.",
+) -> dict:
     headers = {"Accept": "application/json"}
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post(provider.token_url, data=data, headers=headers)
     if response.status_code >= 300:
-        raise OAuthError("The provider rejected the sign-in attempt.", "token_exchange_failed")
+        raise OAuthError(failure_message, failure_code)
     payload = response.json()
-    token = str(payload.get("access_token") or "")
-    if not token:
+    if not payload.get("access_token"):
         raise OAuthError("The provider did not return an access token.", "token_missing")
-    return token
+    return payload
+
+
+async def exchange_code_full(
+    provider: Provider,
+    code: str,
+    verifier: str,
+    redirect: str | None = None,
+) -> dict:
+    """Exchange an authorization code and return the full token payload.
+
+    Includes ``refresh_token`` when the provider granted offline access.
+    """
+    data = {
+        "client_id": provider.client_id,
+        "client_secret": provider.client_secret,
+        "code": code,
+        "redirect_uri": redirect or redirect_uri(provider.name),
+        "grant_type": "authorization_code",
+        "code_verifier": verifier,
+    }
+    return await _token_request(provider, data)
+
+
+async def exchange_code(provider: Provider, code: str, verifier: str) -> str:
+    payload = await exchange_code_full(provider, code, verifier)
+    return str(payload.get("access_token") or "")
+
+
+async def refresh_access_token(provider: Provider, refresh_token: str) -> dict:
+    """Use a stored offline refresh token to mint a new access token."""
+    data = {
+        "client_id": provider.client_id,
+        "client_secret": provider.client_secret,
+        "refresh_token": refresh_token,
+        "grant_type": "refresh_token",
+    }
+    return await _token_request(
+        provider,
+        data,
+        failure_code="reauth_required",
+        failure_message="Google Classroom access expired. Please reconnect your account.",
+    )
+
+
+# Scopes for the Google Classroom integration (separate from plain login).
+CLASSROOM_SCOPES = " ".join(
+    [
+        "openid",
+        "email",
+        "profile",
+        "https://www.googleapis.com/auth/classroom.courses.readonly",
+        "https://www.googleapis.com/auth/classroom.rosters.readonly",
+        "https://www.googleapis.com/auth/classroom.coursework.students",
+        "https://www.googleapis.com/auth/classroom.profile.emails",
+    ]
+)
+
+
+def classroom_provider() -> Provider | None:
+    """Google OAuth client configured for Classroom scopes, if enabled."""
+    if not settings.google_classroom_enabled:
+        return None
+    if not (settings.google_client_id and settings.google_client_secret):
+        return None
+    return Provider(
+        name="google",
+        client_id=settings.google_client_id,
+        client_secret=settings.google_client_secret,
+        authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        token_url="https://oauth2.googleapis.com/token",
+        scope=CLASSROOM_SCOPES,
+        userinfo_url="https://openidconnect.googleapis.com/v1/userinfo",
+    )
+
+
+def classroom_redirect_uri() -> str:
+    return f"{settings.app_base_url}/api/v1/gclass/callback"
+
+
+def build_classroom_authorize_url(provider: Provider, state: str, challenge: str) -> str:
+    params = {
+        "client_id": provider.client_id,
+        "redirect_uri": classroom_redirect_uri(),
+        "response_type": "code",
+        "scope": provider.scope,
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "access_type": "offline",
+        "prompt": "consent",
+        "include_granted_scopes": "true",
+    }
+    return f"{provider.authorize_url}?{urlencode(params)}"
 
 
 async def fetch_profile(provider: Provider, token: str) -> dict:

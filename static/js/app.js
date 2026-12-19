@@ -482,6 +482,214 @@ function animN(id,target){
 }
 
 /* ═══════════════════════════════════════════════════════
+   LANDING — INTERACTIVE DEMO (on-device, no signup)
+   Generation logic is pure so it can be unit-tested in node.
+═══════════════════════════════════════════════════════ */
+const LANDING_STOPWORDS = new Set([
+  "the","a","an","and","or","but","if","then","than","that","this","these","those",
+  "of","to","in","on","at","by","for","with","about","into","through","during","after",
+  "before","between","within","without","across","against","along","around","because",
+  "is","are","was","were","be","been","being","am","do","does","did","done","have","has","had",
+  "it","its","they","them","their","theirs","we","our","ours","you","your","yours","he","him",
+  "his","she","her","hers","i","me","my","as","from","up","down","out","off","over","under",
+  "again","more","most","much","many","some","such","very","can","cannot","will","would",
+  "just","should","now","also","may","might","must","shall","could","which","what","who",
+  "whom","when","where","why","how","all","any","both","each","few","nor","not","no","only",
+  "own","same","so","too","s","t","re","d","ll","ve","y","there","here","where","while"
+]);
+
+function landingSentences(text){
+  return String(text || "")
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+|\n+|;+/)
+    .map(s => s.trim())
+    .filter(s => s.length >= 20 && s.length <= 220 && /\w/.test(s));
+}
+
+function landingTokens(sentence){
+  return String(sentence || "").match(/[A-Za-z][A-Za-z'-]+|\d[\d.,]*/g) || [];
+}
+
+function landingIsStop(word){ return LANDING_STOPWORDS.has(String(word || "").toLowerCase()); }
+
+function landingScoreSentence(sentence){
+  const words = landingTokens(sentence);
+  if(words.length < 5) return -1;
+  let score = 0;
+  const caps = words.filter((w, i) => i > 0 && /^[A-Z]/.test(w) && w.length > 2);
+  score += caps.length * 3;                                  // proper nouns
+  if(/\d/.test(sentence)) score += 2;                        // numbers / dates
+  const len = sentence.length;
+  if(len >= 50 && len <= 140) score += 2; else if(len < 50) score -= 1;
+  const content = words.filter(w => !landingIsStop(w) && w.length >= 3).length;
+  if(words.length && content / words.length < 0.4) score -= 3;
+  score += words.filter(w => w.length >= 6 && !landingIsStop(w)).length;
+  return score;
+}
+
+function landingPickKeyWord(sentence){
+  const words = landingTokens(sentence);
+  let best = null, bestScore = -1;
+  words.forEach((w, i) => {
+    if(w.length < 4 || landingIsStop(w)) return;
+    let s = 0;
+    if(i > 0 && /^[A-Z]/.test(w)) s += 5;   // proper noun mid-sentence
+    if(/^\d/.test(w)) s += 4;               // numeric fact
+    s += Math.min(w.length, 12) / 4;        // longer words make better blanks
+    if(w.length >= 7) s += 1;
+    if(s > bestScore){ bestScore = s; best = { w, i }; }
+  });
+  return best;
+}
+
+function landingDistractors(word, full, n){
+  const seen = new Set([String(word).toLowerCase()]);
+  const pool = [];
+  for(const w of landingTokens(full)){
+    if(w.length < 4 || landingIsStop(w)) continue;
+    const k = w.toLowerCase();
+    if(seen.has(k)) continue;
+    seen.add(k); pool.push(w);
+  }
+  pool.sort((a, b) => b.length - a.length);
+  return pool.slice(0, n);
+}
+
+function landingReplaceWord(sentence, word, placeholder){
+  const esc = String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp("\\b" + esc + "\\b");
+  return re.test(sentence) ? sentence.replace(re, placeholder) : sentence;
+}
+
+function buildDemoQuestions(text, max){
+  max = max || 4;
+  const sentences = landingSentences(text);
+  if(!sentences.length) return [];
+  const full = sentences.join(" ");
+  const ranked = sentences
+    .map(s => ({ s, score: landingScoreSentence(s) }))
+    .filter(o => o.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const picked = [];
+  for(const { s } of ranked){
+    if(picked.length >= max) break;
+    if(!picked.includes(s)) picked.push(s);
+  }
+  const kinds = ["Fill in the blank", "Multiple choice", "Flashcard", "Fill in the blank"];
+  const out = [];
+  picked.forEach((sentence, idx) => {
+    const key = landingPickKeyWord(sentence);
+    if(!key) return;
+    const blanked = landingReplaceWord(sentence, key.w, "_____");
+    const kind = kinds[idx % kinds.length];
+    const q = { kind, text: blanked, answer: key.w };
+    if(kind === "Multiple choice"){
+      q.options = landingDistractors(key.w, full, 3);
+    }
+    out.push(q);
+  });
+  return out;
+}
+
+function shuffleArr(arr){
+  const a = arr.slice();
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function demoEscapeBlank(text){
+  return esc(text).replace(/_____/g, '<span class="demo-q-blank">_____</span>');
+}
+
+function renderDemoQ(q){
+  let opts = "";
+  if(q.options && q.options.length){
+    const chips = shuffleArr([q.answer].concat(q.options))
+      .map(o => '<span class="demo-opt" data-correct="' + (o === q.answer ? "1" : "0") + '">' + esc(o) + "</span>")
+      .join("");
+    opts = '<div class="demo-opts">' + chips + "</div>";
+  }
+  return '<div class="demo-q" onclick="revealDemoQ(this)">'
+    + '<span class="demo-q-kind">' + esc(q.kind) + "</span>"
+    + '<div class="demo-q-text">' + demoEscapeBlank(q.text) + "</div>"
+    + opts
+    + '<div class="demo-q-answer">Answer: <b>' + esc(q.answer) + "</b></div>"
+    + '<div class="demo-q-hint">Tap to reveal</div>'
+    + "</div>";
+}
+
+function revealDemoQ(el){
+  el.classList.add("revealed");
+  el.querySelectorAll(".demo-opt").forEach(o => { if(o.dataset.correct === "1") o.classList.add("correct"); });
+}
+
+function runLandingDemo(){
+  const ta = document.getElementById("demo-text");
+  const out = document.getElementById("demo-output");
+  if(!ta || !out) return;
+  const text = ta.value.trim();
+  if(!text){
+    out.innerHTML = '<div class="demo-empty"><div class="demo-empty-icon">✍️</div><div>Paste some text first, then hit “Build a quiz”.</div></div>';
+    return;
+  }
+  const qs = buildDemoQuestions(text, 4);
+  if(!qs.length){
+    out.innerHTML = '<div class="demo-empty"><div class="demo-empty-icon">🤔</div><div>I couldn’t find enough distinct facts in that. Try a few more sentences with specific names, dates, or definitions.</div></div>';
+    return;
+  }
+  out.innerHTML = qs.map(renderDemoQ).join("");
+}
+
+function loadDemoSample(){
+  const ta = document.getElementById("demo-text");
+  if(!ta) return;
+  ta.value = "The mitochondria is the powerhouse of the cell. It generates most of the cell's energy as ATP through cellular respiration. Marie Curie was the first woman to win a Nobel Prize, and she discovered the elements polonium and radium. Photosynthesis converts light energy into chemical energy inside the chloroplasts of plant cells.";
+  runLandingDemo();
+}
+
+/* ═══════════════════════════════════════════════════════
+   LANDING — TOOL SHOWCASE
+═══════════════════════════════════════════════════════ */
+let showcaseCategory = "All";
+
+function renderShowcase(){
+  const grid = document.getElementById("showcase-grid");
+  const filters = document.getElementById("showcase-filters");
+  if(!grid) return;
+  const tools = allTools().filter(t => t.status === "live");
+  const cats = ["All"].concat(Array.from(new Set(tools.map(t => t.category))));
+  if(filters && !filters.dataset.ready){
+    filters.innerHTML = cats.map(c =>
+      '<button class="pill' + (c === showcaseCategory ? " active" : "") + '" data-cat="' + esc(c) +
+      '" onclick="setShowcaseCategory(\'' + esc(c).replace(/'/g, "\\'") + '\')">' + esc(c) + "</button>"
+    ).join("");
+    filters.dataset.ready = "1";
+  }
+  const rows = showcaseCategory === "All" ? tools : tools.filter(t => t.category === showcaseCategory);
+  grid.innerHTML = rows.map(t =>
+    '<button class="showcase-card" onclick="openTool(\'' + esc(t.slug) + '\')">'
+    + '<div class="showcase-card-top"><span class="showcase-card-icon">' + (t.icon || "🧰") + "</span>"
+    + '<span class="showcase-card-cat">' + esc(t.category) + "</span></div>"
+    + '<span class="showcase-card-name">' + esc(t.name) + "</span>"
+    + '<span class="showcase-card-desc">' + esc(t.desc) + "</span>"
+    + "</button>"
+  ).join("");
+  const count = document.getElementById("showcase-count");
+  if(count) count.textContent = tools.length;
+  const statTools = document.getElementById("s-tools");
+  if(statTools) statTools.textContent = tools.length;
+}
+
+function setShowcaseCategory(cat){
+  showcaseCategory = cat;
+  document.querySelectorAll("#showcase-filters .pill").forEach(p => p.classList.toggle("active", p.dataset.cat === cat));
+  renderShowcase();
+}
+
+/* ═══════════════════════════════════════════════════════
    EXPLORE
 ═══════════════════════════════════════════════════════ */
 async function loadExplore(){
@@ -1178,6 +1386,38 @@ function endPlay(){
   document.getElementById('prog-fill').style.width='100%';
   DB.sync();
 }
+async function shareResultCard(){
+  if(!currentQuiz) return;
+  const total = playState.questions.length || 1;
+  const score = playState.score || 0;
+  const pct = Math.round(100 * score / total);
+  const player = (currentUser && currentUser.username) || '';
+  const url = '/api/v1/og/result.png?quiz=' + encodeURIComponent(currentQuiz.id)
+    + '&score=' + encodeURIComponent(score)
+    + '&total=' + encodeURIComponent(total)
+    + (player ? '&player=' + encodeURIComponent(player) : '');
+  // Native share with the image file where supported (mobile).
+  try{
+    if(navigator.share && navigator.canShare){
+      const resp = await fetch(url);
+      if(resp.ok){
+        const blob = await resp.blob();
+        const file = new File([blob], 'quizforge-result.png', {type: 'image/png'});
+        if(navigator.canShare({files: [file]})){
+          await navigator.share({
+            files: [file],
+            title: 'QuizForge result',
+            text: 'I scored ' + pct + '% on "' + currentQuiz.title + '" — can you beat me?'
+          });
+          return;
+        }
+      }
+    }
+  }catch(e){}
+  // Desktop fallback: open the card in a new tab to save/share.
+  window.open(url, '_blank', 'noopener');
+}
+
 function restartPlay(){if(currentQuiz)startPlay(playState.mode,playState.requestedCount)}
 function exitPlay(){
   if(playState.timer)clearInterval(playState.timer);
@@ -14107,6 +14347,7 @@ function crsCopyCert(code){
    CLASSROOMS
 ═══════════════════════════════════════════════════════ */
 let clsState = { tab:'teaching', teaching:[], joined:[], detail:null, attDay:'' };
+let gclassState = { status:null, courses:null };
 
 function clsToday(){
   const d = new Date();
@@ -14176,17 +14417,25 @@ function clsToggleJoin(show){
 }
 
 async function clsLoad(){
-  if(!clsAuth()) return;
+  clsHandleGclassQuery();
+  if(!clsAuth()){
+    const bar = document.getElementById('gclass-bar');
+    if(bar){ bar.style.display = 'none'; bar.innerHTML = ''; }
+    return;
+  }
   clsTab(clsState.tab);
   const t = document.getElementById('cls-teaching-list');
   const j = document.getElementById('cls-joined-list');
   if(t) t.innerHTML = '<div class="mail-empty">Loading...</div>';
+  const statusReq = gclassLoadStatus();
   try{
     const data = await apiJSON('/api/v1/classrooms','GET');
+    await statusReq;
     clsState.teaching = data.teaching || [];
     clsState.joined = data.joined || [];
     clsRenderLists();
   }catch(err){
+    await statusReq;
     const msg = '<div class="mail-empty">' + esc(err.message || 'Could not load classes') + '</div>';
     if(t) t.innerHTML = msg;
     if(j) j.innerHTML = msg;
@@ -14290,8 +14539,10 @@ function clsRenderDetail(){
   (c.description ? '<p class="cls-desc">' + esc(c.description) + '</p>' : '') +
   (isTeacher && c.joinCode ? '<div class="cls-code-bar"><span>Join code</span><b>' + esc(c.joinCode) + '</b>' +
     '<button class="btn btn-ghost btn-sm" onclick="clsCopyCode(\'' + esc(c.joinCode) + '\')">🔗 Copy</button></div>' : '') +
+  (isTeacher ? gclassPanelHTML(c) : '') +
   (isTeacher ? clsTeacherSections(c) : clsStudentSections(c));
   det.innerHTML = html;
+  if(isTeacher) gclassAfterDetail(c);
 }
 
 function clsTeacherSections(c){
@@ -14332,6 +14583,26 @@ function clsTeacherSections(c){
   }else{
     html += assignments.map(a => {
       const grades = a.grades || {};
+      const gc = a.gclass || null;
+      const gcOn = !!(gclassState.status && gclassState.status.connected && c.gclass);
+      const gcLink = gc ? gclassSafeUrl(gc.alternateLink) : '';
+      let gcMeta = '';
+      let gcActions = '';
+      if(gc){
+        gcMeta = '<div class="cls-gclass-meta">📤 Posted to Google Classroom' +
+          (gcLink ? ' · <a href="' + esc(gcLink) + '" target="_blank" rel="noopener">open ↗</a>' : '') +
+          (gc.syncedAt ? ' · synced ' + esc(clsFmtDate(gc.syncedAt)) : ' · not synced yet') + '</div>';
+      }
+      if(gcOn){
+        if(gc){
+          gcActions =
+            (gcLink ? '<a class="btn btn-ghost btn-sm" href="' + esc(gcLink) + '" target="_blank" rel="noopener">↗ Classroom</a>' : '') +
+            '<button class="btn btn-secondary btn-sm" onclick="gclassSyncAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')">🔄 Sync grades</button>' +
+            '<button class="btn btn-ghost btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\',true)">Update post</button>';
+        }else{
+          gcActions = '<button class="btn btn-secondary btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')">📤 Post to Google Classroom</button>';
+        }
+      }
       const rows = members.length ? members.map(m => {
         const g = grades[String(m.id)] || null;
         const score = g && g.score != null ? g.score : '';
@@ -14349,8 +14620,10 @@ function clsTeacherSections(c){
         (a.instructions ? '<div class="cls-asg-inst">' + esc(a.instructions) + '</div>' : '') +
         '<div class="cls-asg-meta">' + (a.submittedCount||0) + ' handed in · ' + (a.gradedCount||0) + ' graded · avg ' +
           (a.average == null ? '—' : a.average + '%') + '</div>' +
+        gcMeta +
         '<div class="cls-asg-actions">' +
           '<button class="btn btn-secondary btn-sm" onclick="clsToggleGrade(\'' + esc(a.id) + '\')">Grade</button>' +
+          gcActions +
           '<button class="btn btn-ghost btn-sm" onclick="clsDeleteAssignment(\'' + esc(a.id) + '\')">Delete</button>' +
         '</div>' +
         '<div class="cls-grade" id="cls-grade-' + esc(a.id) + '" style="display:none">' + rows + '</div>' +
@@ -14615,6 +14888,235 @@ async function clsLoadReports(){
         clsReportRows(card.rows) + '</div>').join('')
       : '<div class="mail-empty">No students to report on yet.</div>';
   }catch(err){ box.innerHTML = '<div class="mail-empty">' + esc(err.message || 'Could not load report cards') + '</div>'; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   GOOGLE CLASSROOM (two-way: post assignments, pull grades)
+═══════════════════════════════════════════════════════ */
+
+function clsHandleGclassQuery(){
+  let params;
+  try{ params = new URLSearchParams(location.search); }catch(e){ return; }
+  const ok = params.get('gclass');
+  const err = params.get('gclass_error');
+  if(!ok && !err) return;
+  if(ok === 'connected') toast('Google Classroom connected');
+  if(err) toast('Google Classroom: ' + err, 'warn');
+  params.delete('gclass');
+  params.delete('gclass_error');
+  const qs = params.toString();
+  history.replaceState({}, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+}
+
+function gclassSafeUrl(url){
+  const s = String(url || '');
+  return /^https:\/\//i.test(s) ? s : '';
+}
+
+function gclassConnect(){
+  window.location.href = '/api/v1/gclass/connect';
+}
+
+async function gclassLoadStatus(){
+  if(!currentUser){
+    gclassState.status = null;
+    gclassRenderBar();
+    return null;
+  }
+  try{
+    gclassState.status = await apiJSON('/api/v1/gclass/status','GET');
+  }catch(err){
+    gclassState.status = {enabled:false, configured:false, connected:false, account:null, links:{}, error: err.message || ''};
+  }
+  gclassRenderBar();
+  return gclassState.status;
+}
+
+function gclassRenderBar(){
+  const bar = document.getElementById('gclass-bar');
+  if(!bar) return;
+  const s = gclassState.status;
+  if(!currentUser || !s || !s.enabled || !s.configured){
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  bar.style.display = 'flex';
+  if(s.connected){
+    const email = (s.account && s.account.email) || '';
+    bar.innerHTML = '<div class="gclass-bar-info"><span class="gclass-dot"></span><b>Google Classroom</b>' +
+        '<span class="gclass-muted">Connected' + (email ? ' as ' + esc(email) : '') + '</span></div>' +
+      '<div class="gclass-bar-actions"><button class="btn btn-ghost btn-sm" onclick="gclassDisconnect()">Disconnect</button></div>';
+  }else{
+    const reauth = !!(s.account && s.account.reauthRequired);
+    bar.innerHTML = '<div class="gclass-bar-info"><span class="gclass-dot off"></span><b>Google Classroom</b>' +
+        '<span class="gclass-muted">' + (reauth ? 'Connection expired — reconnect to resume posting and grade sync.' : 'Post assignments to Google Classroom and pull completion and grades back automatically.') + '</span></div>' +
+      '<div class="gclass-bar-actions"><button class="btn btn-primary btn-sm" onclick="gclassConnect()">' +
+        (reauth ? 'Reconnect Google Classroom' : 'Connect Google Classroom') + '</button></div>';
+  }
+}
+
+function gclassPanelHTML(c){
+  const s = gclassState.status;
+  if(!s || !s.enabled || !s.configured) return '';
+  if(!s.connected){
+    const reauth = !!(s.account && s.account.reauthRequired);
+    return '<div class="gclass-panel"><div class="gclass-head"><b>Google Classroom</b>' +
+        '<span class="gclass-muted">' + (reauth ? 'Reconnect required' : 'Not connected') + '</span></div>' +
+      '<p class="gclass-hint">' + (reauth
+        ? 'Your Google Classroom connection expired. Reconnect to resume posting assignments and syncing grades.'
+        : 'Connect Google Classroom to post assignments to your Google course and sync completion and grades back into this class.') + '</p>' +
+      '<div><button class="btn btn-primary btn-sm" onclick="gclassConnect()">' +
+        (reauth ? 'Reconnect Google Classroom' : 'Connect Google Classroom') + '</button></div></div>';
+  }
+  if(!c.gclass){
+    const email = (s.account && s.account.email) || '';
+    return '<div class="gclass-panel"><div class="gclass-head"><b>Google Classroom</b>' +
+        '<span class="gclass-muted">Connected' + (email ? ' as ' + esc(email) : '') + '</span></div>' +
+      '<p class="gclass-hint">Link this class to one of your Google Classroom courses to post assignments and import students.</p>' +
+      '<div class="gclass-row"><select class="input" id="gclass-course-select"><option value="">Loading courses…</option></select>' +
+        '<button class="btn btn-primary btn-sm" onclick="gclassLink(\'' + esc(c.id) + '\')">Link course</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="gclassLoadCourses(true)" title="Refresh Google courses">↻</button></div>' +
+      '<div id="gclass-course-note" class="gclass-muted"></div></div>';
+  }
+  const g = c.gclass;
+  const link = gclassSafeUrl(g.alternateLink);
+  const title = g.courseName || 'Google Classroom course';
+  return '<div class="gclass-panel"><div class="gclass-head"><b>Google Classroom</b><span class="badge badge-green">Linked</span></div>' +
+    '<div class="gclass-linked">' +
+      (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">📚 ' + esc(title) + ' ↗</a>' : '📚 ' + esc(title)) +
+      (g.courseSection ? ' <span class="gclass-muted">' + esc(g.courseSection) + '</span>' : '') +
+      (g.enrollmentCode ? ' <span class="gclass-muted">· Google code ' + esc(g.enrollmentCode) + '</span>' : '') +
+    '</div>' +
+    '<p class="gclass-hint">Import the Google roster, then post any assignment below. “Sync grades” pulls completion and marks from Google Classroom back into this class.</p>' +
+    '<div class="gclass-actions">' +
+      '<button class="btn btn-secondary btn-sm" onclick="gclassImportRoster(\'' + esc(c.id) + '\')">⬇️ Import Google roster</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="gclassUnlink(\'' + esc(c.id) + '\')">Unlink</button>' +
+    '</div></div>';
+}
+
+function gclassAfterDetail(c){
+  const s = gclassState.status;
+  if(s && s.enabled && s.configured && s.connected && !c.gclass) gclassLoadCourses();
+}
+
+async function gclassLoadCourses(force){
+  const sel = document.getElementById('gclass-course-select');
+  if(!sel) return;
+  const note = document.getElementById('gclass-course-note');
+  if(gclassState.courses && !force){
+    gclassFillCourses();
+    return;
+  }
+  sel.innerHTML = '<option value="">Loading courses…</option>';
+  try{
+    const data = await apiJSON('/api/v1/gclass/courses','GET');
+    gclassState.courses = data.courses || [];
+    gclassFillCourses();
+  }catch(err){
+    const selNow = document.getElementById('gclass-course-select');
+    const noteNow = document.getElementById('gclass-course-note');
+    if(selNow) selNow.innerHTML = '<option value="">Could not load Google courses</option>';
+    if(noteNow) noteNow.textContent = err.message || 'Could not load Google courses';
+    if(/reconnect|expired/i.test(err.message || '')) gclassLoadStatus();
+  }
+}
+
+function gclassFillCourses(){
+  const sel = document.getElementById('gclass-course-select');
+  if(!sel) return;
+  const note = document.getElementById('gclass-course-note');
+  const courses = gclassState.courses || [];
+  if(!courses.length){
+    sel.innerHTML = '<option value="">No active Google courses found</option>';
+    if(note) note.textContent = 'Create a class in Google Classroom first, or use an account that teaches one.';
+    return;
+  }
+  sel.innerHTML = courses.map(c =>
+    '<option value="' + esc(c.id) + '"' + (c.linkedClassroomId ? ' disabled' : '') + '>' +
+      esc((c.name || 'Untitled course') + (c.section ? ' · ' + c.section : '') +
+        (c.isOwner ? '' : ' (student)') + (c.linkedClassroomId ? ' — already linked' : '')) +
+    '</option>'
+  ).join('');
+  if(note) note.textContent = 'Listing your active Google Classroom courses. Posting works in courses you teach.';
+}
+
+function gclassApiErr(err, fallback){
+  const msg = (err && err.message) || fallback;
+  toast(msg, 'error');
+  if(/reconnect|expired/i.test(msg)) gclassLoadStatus();
+}
+
+async function gclassLink(classroomId){
+  const sel = document.getElementById('gclass-course-select');
+  const courseId = sel ? sel.value : '';
+  if(!courseId){ toast('Pick a Google Classroom course first','warn'); return; }
+  try{
+    const res = await postJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) + '/link', {courseId});
+    toast('Linked to ' + ((res.link && res.link.courseName) || 'Google Classroom'));
+    gclassState.courses = null;
+    await gclassLoadStatus();
+    await clsOpen(classroomId);
+  }catch(err){ gclassApiErr(err, 'Could not link the Google course'); }
+}
+
+function gclassUnlink(classroomId){
+  confirm2('Unlink Google Classroom', 'Unlink this class from Google Classroom? Your local roster, assignments and grades stay.', async () => {
+    try{
+      await apiJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) + '/link','DELETE');
+      gclassState.courses = null;
+      toast('Google Classroom unlinked');
+      if(clsState.detail && clsState.detail.id === classroomId) await clsOpen(classroomId);
+    }catch(err){ gclassApiErr(err, 'Could not unlink the Google course'); }
+  });
+}
+
+async function gclassImportRoster(classroomId){
+  try{
+    const res = await postJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) + '/import-roster', {});
+    toast('Roster synced: ' + (res.imported || 0) + ' new, ' + (res.matched || 0) + ' matched' +
+      (res.linkedAccounts != null ? ' · ' + res.linkedAccounts + ' linked account' + (res.linkedAccounts === 1 ? '' : 's') : ''));
+    await clsOpen(classroomId);
+  }catch(err){ gclassApiErr(err, 'Could not import the Google roster'); }
+}
+
+async function gclassPostAssignment(classroomId, assignmentId, isUpdate){
+  try{
+    const res = await postJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) +
+      '/assignments/' + encodeURIComponent(assignmentId) + '/post', {});
+    const msg = res.action === 'updated' ? 'Google Classroom post updated'
+      : res.action === 'reposted' ? 'Re-posted to Google Classroom'
+      : 'Posted to Google Classroom';
+    toast(msg);
+    gclassState.courses = null;
+    await clsOpen(classroomId);
+  }catch(err){ gclassApiErr(err, 'Could not post to Google Classroom'); }
+}
+
+async function gclassSyncAssignment(classroomId, assignmentId){
+  try{
+    const res = await postJSON('/api/v1/gclass/classrooms/' + encodeURIComponent(classroomId) +
+      '/assignments/' + encodeURIComponent(assignmentId) + '/sync', {});
+    let msg = 'Synced from Google Classroom: ' + (res.graded || 0) + ' graded, ' +
+      (res.markedSubmitted || 0) + ' handed in, ' + (res.unchanged || 0) + ' unchanged';
+    if(res.importedMembers) msg += ' · ' + res.importedMembers + ' students imported';
+    if(res.unmatched && res.unmatched.length) msg += ' · ' + res.unmatched.length + ' unmatched';
+    toast(msg);
+    await clsOpen(classroomId);
+  }catch(err){ gclassApiErr(err, 'Could not sync grades from Google Classroom'); }
+}
+
+function gclassDisconnect(){
+  confirm2('Disconnect Google Classroom', 'Disconnect Google Classroom? Local classes keep their rosters, assignments and grades, but posting and grade sync stop until you reconnect.', async () => {
+    try{
+      await postJSON('/api/v1/gclass/disconnect', {});
+      gclassState.courses = null;
+      toast('Google Classroom disconnected');
+      await gclassLoadStatus();
+      if(clsState.detail) await clsOpen(clsState.detail.id);
+      else clsLoad();
+    }catch(err){ gclassApiErr(err, 'Could not disconnect Google Classroom'); }
+  });
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -16844,6 +17346,7 @@ function liveCopyCode(){
   const theme=DB.get('theme')||'dark';
   if(theme==='light')document.documentElement.setAttribute('data-theme','light');
   updateNav();enhanceCreateControls();addQ();
+  renderShowcase();
   selectProvider('openrouter');
   loadOAuthProviders();
   loadAppVersion();

@@ -36,6 +36,11 @@ from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, build_prompt, generate, parse_questions
 from app.services.rate_limit import check_rate
 
+# Backwards compatibility: several tool modules (surveys, community,
+# study rooms, live quiz, courses, media, ...) call ``ai._check_rate``.
+# Keep the alias so they all share the same limiter implementation.
+_check_rate = check_rate
+
 log = logging.getLogger("quizforge.ai")
 router = APIRouter(prefix="/api/v1", tags=["ai"])
 

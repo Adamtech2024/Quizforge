@@ -1668,3 +1668,93 @@ Reverting removes both tools, their endpoints, views, scripts, and styles, and
 restores the registry entries to `"soon"`. The seven new tables remain until
 dropped manually; existing users, quizzes, classrooms, courses, community
 posts, and mailings are untouched.
+
+---
+
+## Patch 18 — Conversion landing, OG share cards, Google Classroom (2026-12-18)
+
+### Added
+
+- **Conversion-focused landing page** (`templates/index.html`,
+  `static/js/app.js`, `static/css/app.css`): rewritten hero, no-signup
+  interactive demo with sample questions and instant scoring, 41-tool showcase
+  with category filters, how-it-works flow, and separate student/teacher
+  tracks. Keeps the flat dark-obsidian/gold design system (1px borders, no
+  glow, no lift). Inline SVG favicon `static/favicon.svg`; meta/OG tags in the
+  shell.
+- **OG share/result cards** (`app/services/og.py`, `app/api/og.py`):
+  - `GET /api/v1/og/quiz/{quiz_id}.png` — public quiz card (id or share slug).
+  - `GET /api/v1/og/result.png?quiz=&score=&total=&player=` — result card.
+  - `GET /api/v1/og/brand.png` — default brand card.
+  - Rendered with Pillow using bundled OFL fonts in `static/fonts/`
+    (Playfair Display + DM Sans with license texts), cached PNGs, ETag/304,
+    long `Cache-Control`, rate-limited under the `og` bucket. Returns 503 when
+    Pillow is unavailable. `pillow>=10,<14` added to `requirements.txt`.
+- **Per-quiz share pages + meta injection** (`app/services/meta.py`,
+  `app/main.py`): `GET /quiz/{quiz_id}` renders the SPA with quiz-specific
+  title/description/OG image; `_render_index` injects escaped meta tags.
+  Results screen has **📸 Share Result Card** (Web Share API on mobile, image
+  URL fallback).
+- **Two-way Google Classroom integration** (`app/services/gclass.py`,
+  `app/api/gclass.py`, `app/api/classrooms.py`, models, `app/oauth.py`):
+  - Separate offline OAuth grant with Classroom scopes, PKCE, signed
+    `qf_gclass` state cookie, callback at `/api/v1/gclass/callback`; gated by
+    `GOOGLE_CLASSROOM_ENABLED` (default `false`).
+  - Link/unlink a local class to a Google course; import Google students
+    (matched to local accounts by email, otherwise manual members); post/update
+    assignments as Google coursework (title, description with quiz link + join
+    code, due date, points, `PUBLISHED`/`DRAFT`); sync completion state, late
+    flags, and grades back into `ClassroomSubmission` without downgrading
+    locally graded work.
+  - New tables only: `gclass_connections`, `gclass_course_links`,
+    `gclass_roster_links`, `gclass_coursework`, `gclass_submissions`.
+    Disconnect/unlink deletes only Google mappings — local classes, rosters,
+    assignments, and grades survive.
+  - Teacher classroom detail exposes `gclass` link + per-assignment mapping;
+    Classrooms UI adds a Google Classroom bar, course link panel, Import
+    Google roster, Post to Google Classroom, Update post, and Sync grades
+    actions.
+
+### Changed
+
+- `app/auth.py` / `app/oauth.py`: token exchange refactored to return the full
+  token payload (`exchange_code_full`), plus `refresh_access_token` and
+  Classroom provider/scopes/authorize URL helpers.
+- `templates/index.html` asset cache-busting (`app.css?v=4`, `app.js?v=8`).
+- `.env.example`, `OAUTH.md` §12, and `README.md` document Google Classroom
+  setup, scopes, redirect URI, and share-card requirements.
+
+### Fixed
+
+- Resolved pre-existing API-v1 regressions surfaced by running the full suite
+  on the i7:
+  - `app/api/ai.py`: restored the `_check_rate` alias used by 29 call sites in
+    surveys, converse, research, media, mailings, courses, parent, community,
+    study rooms, and live quiz (was raising `AttributeError`/500).
+  - `app/main.py`: CSRF middleware now guards ambient cookie sessions only;
+    explicit valid `Authorization: Bearer` requests and anonymous public
+    endpoints (tools, survey responses, live-quiz joins, note shares, public
+    course enrolment) are no longer rejected with 401, while cookie sessions
+    still require a matching CSRF token. A valid bearer is no longer tripped
+    by a stale/other-user CSRF cookie.
+  - `app/auth.py`: explicit bearer sessions take precedence over ambient
+    cookies (cookie remains fallback), so per-request identity cannot be
+    masked by another user's cookie jar entry.
+  - `tests/test_oauth.py`, `tests/test_courses.py`, `tests/test_auth.py`,
+    `tests/test_sync.py`: updated stale `/auth/...` test URLs, redirect-URI
+    expectations, router-prefix assertion, skipped-quiz sync expectation, and
+    cleared refreshed cookies before checking a revoked bearer token.
+  - `.env.example` and `OAUTH.md` redirect URIs now point at
+    `/api/v1/auth/{provider}/callback`.
+
+### Tests
+
+- `tests/test_gclass.py` (10 tests) covers pure payload/grade mapping,
+  OAuth connect/callback, token refresh + reauth, link permissions, roster
+  import idempotency, post/update/repost, grade sync/downgrade protection, and
+  relink/unlink/disconnect.
+- Google Classroom router integration exercised end-to-end in the sandbox via
+  a mini FastAPI app with a mocked Classroom service (passed); landing demo
+  Node test harness 11/11 passed; `node --check static/js/app.js` and
+  `python3 -m py_compile` clean. Full `pytest` run happens on the target i7
+  (sandbox has Pydantic 1.10 while `requirements.txt` requires 2.x).

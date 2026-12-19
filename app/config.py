@@ -78,6 +78,7 @@ class Settings:
     github_client_id: str
     github_client_secret: str
     oauth_github_enabled: bool
+    google_classroom_enabled: bool
 
     ai_provider_order: tuple[str, ...]
     openrouter_api_key: str
@@ -136,6 +137,7 @@ settings = Settings(
     github_client_id=_str("GITHUB_CLIENT_ID"),
     github_client_secret=_str("GITHUB_CLIENT_SECRET"),
     oauth_github_enabled=_bool("OAUTH_GITHUB_ENABLED", False),
+    google_classroom_enabled=_bool("GOOGLE_CLASSROOM_ENABLED", False),
 
     ai_provider_order=tuple(p.strip().lower() for p in _csv("AI_PROVIDER_ORDER")) or ("openrouter", "gemini", "ollama"),
     openrouter_api_key=_str("OPENROUTER_API_KEY"),

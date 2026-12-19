@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QuizForge — Build Knowledge</title>
+<title>QuizForge — Turn anything you study into a quiz</title>
+<meta name="description" content="Paste notes, a PDF, or a link — QuizForge's AI turns it into quizzes, flashcards, and exams in seconds, then helps you master them with 41 free study tools. No ads, no paywall.">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=2">
+<link rel="stylesheet" href="/static/css/app.css?v=4">
 </head>
 <body>
 <div id="toasts"></div>
@@ -37,31 +41,120 @@
 
 <!-- ══ HOME ══════════════════════════════════════════ -->
 <div id="view-home" class="view active">
+  <!-- ══ HERO ══ -->
   <section class="hero">
     <div class="orb orb-1"></div><div class="orb orb-2"></div>
-    <div class="eyebrow">⚡ AI-Powered Quiz Builder</div>
-    <h1 class="hero-title"><span class="l1">Build Smarter</span><span class="l2">Quizzes.</span></h1>
-    <p class="hero-sub">Generate quizzes from text, URLs, or any file — Gemini 3.5 Flash Lite for speed, with free OpenRouter models and local AI fallbacks.</p>
+    <div class="eyebrow">✦ Free forever · No ads · No paywall</div>
+    <h1 class="hero-title"><span class="l1">Turn anything you study</span><span class="l2">into a quiz.</span></h1>
+    <p class="hero-sub">Paste your notes, drop a PDF, or share a link — QuizForge's AI builds quizzes, flashcards, and exams in seconds. Then master them with 41 study tools, all free.</p>
     <div class="hero-ctas">
-      <button class="btn btn-primary btn-lg" onclick="nav('create')">Create Now ✨</button>
-      <button class="btn btn-secondary btn-lg" onclick="nav('tools')">Explore Tools →</button>
+      <button class="btn btn-primary btn-lg" onclick="nav('create')">⚡ Create a quiz — free</button>
+      <button class="btn btn-secondary btn-lg" onclick="document.getElementById('demo-section').scrollIntoView({behavior:'smooth'})">Try it now ↓</button>
+    </div>
+    <div class="hero-trust">
+      <span class="trust-chip">✓ No paywall</span>
+      <span class="trust-chip">✓ No ads or trackers</span>
+      <span class="trust-chip">✓ Privacy-first</span>
+      <span class="trust-chip">✓ Works offline</span>
     </div>
     <div class="hero-stats">
       <div><div class="hero-stat-num" id="s-quizzes">0</div><div class="hero-stat-label">Quizzes</div></div>
       <div><div class="hero-stat-num" id="s-plays">0</div><div class="hero-stat-label">Total Plays</div></div>
       <div><div class="hero-stat-num" id="s-users">0</div><div class="hero-stat-label">Learners</div></div>
+      <div><div class="hero-stat-num" id="s-tools">41</div><div class="hero-stat-label">Study Tools</div></div>
     </div>
   </section>
-  <section class="features">
-    <div class="section-label">Why QuizForge</div>
+
+  <!-- ══ INTERACTIVE DEMO ══ -->
+  <section class="demo-section" id="demo-section">
+    <div class="section-label">See it work — no signup</div>
+    <h2 class="section-title">Paste anything.<br><em>Watch it become a quiz.</em></h2>
+    <div class="demo-card">
+      <div class="demo-input">
+        <textarea id="demo-text" class="demo-textarea" placeholder="Paste a paragraph of notes, a definition, or a fact here…&#10;&#10;Example: The mitochondria is the powerhouse of the cell. It generates most of the cell's ATP through cellular respiration." rows="5"></textarea>
+        <div class="demo-actions">
+          <button class="btn btn-primary" onclick="runLandingDemo()">⚡ Build a quiz</button>
+          <button class="btn btn-ghost" onclick="loadDemoSample()">Try sample text</button>
+        </div>
+        <p class="demo-note">Instant on-device preview — nothing leaves your browser. Sign in for full AI generation with explanations, images, and every question type.</p>
+      </div>
+      <div class="demo-output" id="demo-output">
+        <div class="demo-empty">
+          <div class="demo-empty-icon">🧪</div>
+          <div>Your generated questions will appear here.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ HOW IT WORKS ══ -->
+  <section class="how-section">
+    <div class="section-label">How it works</div>
+    <h2 class="section-title">From notes to mastery<br><em>in three steps.</em></h2>
+    <div class="how-grid">
+      <div class="how-card">
+        <div class="how-step">1</div>
+        <div class="how-icon">📥</div>
+        <div class="how-title">Bring anything</div>
+        <div class="how-desc">Notes, PDFs, slides, spreadsheets, images, code, YouTube links, or a topic. If it contains information, QuizForge can read it.</div>
+      </div>
+      <div class="how-card">
+        <div class="how-step">2</div>
+        <div class="how-icon">🤖</div>
+        <div class="how-title">AI builds it</div>
+        <div class="how-desc">Quizzes, flashcards, timed exams, mind maps, summaries, and study plans — generated with per-question explanations and source grounding.</div>
+      </div>
+      <div class="how-card">
+        <div class="how-step">3</div>
+        <div class="how-icon">🏆</div>
+        <div class="how-title">Master it</div>
+        <div class="how-desc">Study with spaced repetition, test yourself, play the arcade, and track mastery over time. Review weak spots until they're gone.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ TOOL SHOWCASE ══ -->
+  <section class="showcase-section">
+    <div class="section-label">One platform · <span id="showcase-count">41</span> tools</div>
     <h2 class="section-title">Everything you need<br><em>to learn anything.</em></h2>
-    <div class="feat-grid">
-      <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-title">Fast AI, Three Ways</div><div class="feat-desc">Gemini 3.5 Flash Lite first when its key is set, then free OpenRouter models, then local Ollama. The chain falls back automatically so generation keeps working.</div></div>
-      <div class="feat-card"><div class="feat-icon">📂</div><div class="feat-title">Any File Input</div><div class="feat-desc">Upload PDFs, Word docs, images, spreadsheets, code files — the AI reads them all.</div></div>
-      <div class="feat-card"><div class="feat-icon">🧠</div><div class="feat-title">Mastery Mode</div><div class="feat-desc">Smart spaced repetition targets your weak spots until you've truly mastered the material.</div></div>
-      <div class="feat-card"><div class="feat-icon">⏱️</div><div class="feat-title">Test Mode</div><div class="feat-desc">Timed exam experience with automatic scoring. Perfect for realistic exam preparation.</div></div>
-      <div class="feat-card"><div class="feat-icon">🌐</div><div class="feat-title">Share & Explore</div><div class="feat-desc">Publish quizzes to the community library. Remix others' work and grow together.</div></div>
-      <div class="feat-card"><div class="feat-icon">📊</div><div class="feat-title">Analytics</div><div class="feat-desc">Track progress, streaks, and performance over time with your personal dashboard.</div></div>
+    <div class="showcase-filters" id="showcase-filters"></div>
+    <div class="showcase-grid" id="showcase-grid"></div>
+    <div class="showcase-cta">
+      <button class="btn btn-secondary btn-lg" onclick="nav('tools')">Open the full toolkit →</button>
+    </div>
+  </section>
+
+  <!-- ══ STUDENT / TEACHER TRACKS ══ -->
+  <section class="audience-section">
+    <div class="audience-grid">
+      <div class="audience-card">
+        <div class="audience-icon">🎒</div>
+        <div class="audience-title">For students</div>
+        <div class="audience-desc">Turn a messy document into a study session in one click. Flashcards with spaced repetition, timed exams, an AI tutor that explains until it clicks, and games that make revision stick.</div>
+        <div class="audience-tags">
+          <span class="tag">Flashcards</span><span class="tag">Exams</span><span class="tag">AI Tutor</span><span class="tag">Arcade</span><span class="tag">Study Lab</span>
+        </div>
+        <button class="btn btn-primary" onclick="nav('create')">Start learning free</button>
+      </div>
+      <div class="audience-card">
+        <div class="audience-icon">🧑‍🏫</div>
+        <div class="audience-title">For teachers</div>
+        <div class="audience-desc">Run a real class for free. Assignments, join codes, attendance, report cards, live Kahoot-style quizzes, and per-question analytics — plus a Google Classroom connection so work flows both ways.</div>
+        <div class="audience-tags">
+          <span class="tag">Classrooms</span><span class="tag">Live Quiz</span><span class="tag">Assignments</span><span class="tag">Google Classroom</span><span class="tag">Analytics</span>
+        </div>
+        <button class="btn btn-secondary" onclick="nav('classrooms')">Set up a class</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ FINAL CTA ══ -->
+  <section class="final-cta">
+    <h2 class="final-cta-title">Study smarter.<br><em>Start free today.</em></h2>
+    <p class="final-cta-sub">No credit card. No paywall. No ads — ever. Just everything you need to learn anything.</p>
+    <div class="hero-ctas">
+      <button class="btn btn-primary btn-lg" onclick="nav('create')">Create your first quiz ✨</button>
+      <button class="btn btn-secondary btn-lg" onclick="nav('explore')">Explore community quizzes</button>
     </div>
   </section>
 </div>
@@ -433,6 +526,7 @@
       </div>
       <div class="results-actions">
         <button class="btn btn-primary" id="review-missed-btn" onclick="reviewMissed()" style="display:none">🔥 Review Missed</button>
+        <button class="btn btn-secondary" onclick="shareResultCard()">📸 Share Result Card</button>
         <button class="btn btn-secondary" onclick="restartPlay()">↺ Retry</button>
         <button class="btn btn-primary" onclick="exitPlay()">Done ✓</button>
       </div>
@@ -3044,6 +3138,7 @@ Jun,86</textarea>
     <div id="cls-auth-note" class="mail-empty" style="display:none">Sign in to create or join a class.</div>
 
     <div id="cls-main">
+      <div id="gclass-bar" class="gclass-bar" style="display:none"></div>
       <div class="mail-tabs">
         <button class="tab-btn active" id="cls-tab-teaching" onclick="clsTab('teaching')">🎓 Teaching</button>
         <button class="tab-btn" id="cls-tab-joined" onclick="clsTab('joined')">📚 My classes</button>
@@ -3502,6 +3597,6 @@ Jun,86</textarea>
   </div>
 </div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=6"></script>
+<script src="/static/js/app.js?v=8"></script>
 </body>
 </html>

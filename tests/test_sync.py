@@ -145,7 +145,7 @@ def test_share_slug_survives_later_syncs(client):
     assert client.get("/api/v1/quizzes/my-custom-link").status_code == 200
 
 
-def test_quiz_id_collision_is_rejected_for_other_owner(client):
+def test_quiz_id_collision_is_skipped_for_other_owner(client):
     first = signup(client, "owner1")
     second = signup(client, "owner2")
 
@@ -158,4 +158,10 @@ def test_quiz_id_collision_is_rejected_for_other_owner(client):
         headers=auth_headers(second),
         json={"quizzes": [{**QUIZ, "title": "Stolen"}]},
     )
-    assert response.status_code == 403
+    # A stale local copy of someone else's quiz must not abort the rest of
+    # the sync; it is skipped and reported instead (see patch 5f5fc10).
+    assert response.status_code == 200
+    assert response.json()["skippedQuizzes"] == 1
+
+    owner_view = client.get(f"/api/v1/quizzes/{QUIZ['id']}").json()
+    assert owner_view["quiz"]["title"] == "Photosynthesis"

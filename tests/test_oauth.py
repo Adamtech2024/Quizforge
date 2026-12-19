@@ -39,7 +39,7 @@ def test_oauth_providers_disabled_by_default(client):
 
 
 def test_disabled_provider_start_redirects_with_message(client):
-    response = client.get("/auth/google/start", follow_redirects=False)
+    response = client.get("/api/v1/auth/google/start", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login?oauth_error=")
     assert "not%20configured" in response.headers["location"]
@@ -47,7 +47,7 @@ def test_disabled_provider_start_redirects_with_message(client):
 
 def test_google_start_builds_pkce_authorize_url(client):
     with oauth_enabled("google"):
-        response = client.get("/auth/google/start", follow_redirects=False)
+        response = client.get("/api/v1/auth/google/start", follow_redirects=False)
 
     assert response.status_code == 303
     location = response.headers["location"]
@@ -58,37 +58,37 @@ def test_google_start_builds_pkce_authorize_url(client):
     assert query["code_challenge_method"] == ["S256"]
     assert query["code_challenge"][0]
     assert query["state"][0]
-    assert query["redirect_uri"] == [f"{settings.app_base_url}/auth/google/callback"]
+    assert query["redirect_uri"] == [f"{settings.app_base_url}/api/v1/auth/google/callback"]
     assert "qf_oauth" in response.cookies
 
 
 def test_github_start_uses_github_authorize_endpoint(client):
     with oauth_enabled("github"):
-        response = client.get("/auth/github/start", follow_redirects=False)
+        response = client.get("/api/v1/auth/github/start", follow_redirects=False)
 
     assert response.status_code == 303
     location = response.headers["location"]
     assert location.startswith("https://github.com/login/oauth/authorize?")
     query = parse_qs(urlparse(location).query)
     assert query["scope"] == ["read:user user:email"]
-    assert query["redirect_uri"] == [f"{settings.app_base_url}/auth/github/callback"]
+    assert query["redirect_uri"] == [f"{settings.app_base_url}/api/v1/auth/github/callback"]
 
 
 def test_callback_rejects_missing_or_wrong_state(client):
     with oauth_enabled("google"):
-        missing = client.get("/auth/google/callback?code=abc", follow_redirects=False)
+        missing = client.get("/api/v1/auth/google/callback?code=abc", follow_redirects=False)
         assert missing.status_code == 303
         assert "expired" in missing.headers["location"]
 
         wrong = client.get(
-            "/auth/google/callback?code=abc&state=not-the-state", follow_redirects=False
+            "/api/v1/auth/google/callback?code=abc&state=not-the-state", follow_redirects=False
         )
         assert wrong.status_code == 303
         assert "expired" in wrong.headers["location"]
 
 
 def test_callback_provider_error_redirects_cleanly(client):
-    response = client.get("/auth/google/callback?error=access_denied", follow_redirects=False)
+    response = client.get("/api/v1/auth/google/callback?error=access_denied", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login?oauth_error=")
 
@@ -110,14 +110,14 @@ def test_google_callback_creates_user_and_session(client, monkeypatch):
         }
 
     with oauth_enabled("google"):
-        start = client.get("/auth/google/start", follow_redirects=False)
+        start = client.get("/api/v1/auth/google/start", follow_redirects=False)
         state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
 
         monkeypatch.setattr("app.api.oauth.exchange_code", fake_exchange)
         monkeypatch.setattr("app.api.oauth.fetch_profile", fake_profile)
 
         callback = client.get(
-            f"/auth/google/callback?code=good-code&state={state}",
+            f"/api/v1/auth/google/callback?code=good-code&state={state}",
             follow_redirects=False,
         )
 
@@ -130,7 +130,7 @@ def test_google_callback_creates_user_and_session(client, monkeypatch):
         assert me.json()["user"]["email"] == "oauthuser@example.com"
 
         replay = client.get(
-            f"/auth/google/callback?code=good-code&state={state}",
+            f"/api/v1/auth/google/callback?code=good-code&state={state}",
             follow_redirects=False,
         )
         assert replay.status_code == 303

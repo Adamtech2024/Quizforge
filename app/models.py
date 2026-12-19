@@ -785,3 +785,127 @@ class LiveAnswer(Base):
     points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     elapsed_ms: Mapped[int] = mapped_column(Integer, default=0)
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+# ───────────────────── Google Classroom integration ─────────────────────
+
+
+class GClassConnection(Base):
+    """One user's linked Google Classroom grant (offline refresh token)."""
+
+    __tablename__ = "gclass_connections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    google_user_id: Mapped[str] = mapped_column(String(120), default="")
+    email: Mapped[str] = mapped_column(String(255), default="")
+    name: Mapped[str] = mapped_column(String(160), default="")
+    access_token: Mapped[str] = mapped_column(Text, default="")
+    refresh_token: Mapped[str] = mapped_column(Text, default="")
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scope: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="connected", index=True)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class GClassCourseLink(Base):
+    """Links one local classroom to one Google Classroom course."""
+
+    __tablename__ = "gclass_course_links"
+    __table_args__ = (UniqueConstraint("classroom_id", name="uq_gclass_link_classroom"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    classroom_id: Mapped[str] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    course_id: Mapped[str] = mapped_column(String(80), index=True)
+    course_name: Mapped[str] = mapped_column(String(300), default="")
+    course_section: Mapped[str] = mapped_column(String(200), default="")
+    enrollment_code: Mapped[str] = mapped_column(String(40), default="")
+    alternate_link: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class GClassRosterLink(Base):
+    """Maps a Google Classroom student (course + user id) to a local member."""
+
+    __tablename__ = "gclass_roster_links"
+    __table_args__ = (
+        UniqueConstraint("course_link_id", "google_user_id", name="uq_gclass_roster_google"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_link_id: Mapped[int] = mapped_column(
+        ForeignKey("gclass_course_links.id", ondelete="CASCADE"), index=True
+    )
+    google_user_id: Mapped[str] = mapped_column(String(120), index=True)
+    email: Mapped[str] = mapped_column(String(255), default="")
+    full_name: Mapped[str] = mapped_column(String(160), default="")
+    member_id: Mapped[int | None] = mapped_column(
+        ForeignKey("classroom_members.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class GClassCourseworkLink(Base):
+    """A local assignment posted to Google Classroom as courseWork."""
+
+    __tablename__ = "gclass_coursework"
+    __table_args__ = (
+        UniqueConstraint("assignment_id", name="uq_gclass_coursework_assignment"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_link_id: Mapped[int] = mapped_column(
+        ForeignKey("gclass_course_links.id", ondelete="CASCADE"), index=True
+    )
+    assignment_id: Mapped[str] = mapped_column(
+        ForeignKey("classroom_assignments.id", ondelete="CASCADE"), index=True
+    )
+    coursework_id: Mapped[str] = mapped_column(String(80), index=True)
+    alternate_link: Mapped[str] = mapped_column(Text, default="")
+    state: Mapped[str] = mapped_column(String(20), default="PUBLISHED")
+    max_points: Mapped[float] = mapped_column(Float, default=100.0)
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class GClassSubmissionState(Base):
+    """Last seen Classroom state for one Google student on one posted assignment."""
+
+    __tablename__ = "gclass_submissions"
+    __table_args__ = (
+        UniqueConstraint("coursework_link_id", "google_user_id", name="uq_gclass_submission_google"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    coursework_link_id: Mapped[int] = mapped_column(
+        ForeignKey("gclass_coursework.id", ondelete="CASCADE"), index=True
+    )
+    google_user_id: Mapped[str] = mapped_column(String(120))
+    state: Mapped[str] = mapped_column(String(30), default="NEW")
+    late: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    assigned_grade: Mapped[float | None] = mapped_column(Float)
+    draft_grade: Mapped[float | None] = mapped_column(Float)
+    member_id: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

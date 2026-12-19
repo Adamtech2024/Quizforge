@@ -9,3 +9,4 @@ pypdf>=5.4,<6
 argon2-cffi>=23.1,<26
 authlib>=1.4,<2
 redis>=5,<9
+pillow>=10,<14

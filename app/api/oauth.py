@@ -126,7 +126,7 @@ async def oauth_callback(
     token_value, csrf = create_session(db, user, request)
     response = RedirectResponse("/dashboard", status_code=303)
     set_session_cookies(response, token_value, csrf)
-    response.delete_cookie(STATE_COOKIE, path="/auth")
+    response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 

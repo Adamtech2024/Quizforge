@@ -84,6 +84,9 @@ def test_profile_update_and_password_change(client):
     assert changed.status_code == 200
     new_headers = {"Authorization": f"Bearer {changed.json()['token']}"}
 
+    # Drop the refreshed session cookie set by change-password so the request
+    # exercises only the old bearer token (which must have been revoked).
+    client.cookies.clear()
     assert client.get("/api/v1/me", headers=headers).status_code == 401
     assert client.get("/api/v1/me", headers=new_headers).status_code == 200
 

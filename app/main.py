@@ -6,12 +6,14 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
 
-from app import __version__
+from app import __version__, models
 from app.api import admin as admin_api
 from app.api import ai as ai_api
 from app.api import auth as auth_api
@@ -20,10 +22,12 @@ from app.api import community as community_api
 from app.api import live_quiz as live_quiz_api
 from app.api import converse as converse_api
 from app.api import courses as courses_api
+from app.api import gclass as gclass_api
 from app.api import mailings as mailings_api
 from app.api import media as media_api
 from app.api import notes as notes_api
 from app.api import oauth as oauth_api
+from app.api import og as og_api
 from app.api import parent as parent_api
 from app.api import public as public_api
 from app.api import quizzes as quizzes_api
@@ -37,7 +41,8 @@ from app.api.errors import (
     handle_generic_exception,
 )
 from app.config import settings
-from app.db import init_db
+from app.db import get_db, init_db
+from app.services import meta
 from app.services.ai import provider_preference
 
 log = logging.getLogger("quizforge")
@@ -46,9 +51,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
-TEMPLATES_DIR = settings.base_dir / "templates"
 STATIC_DIR = settings.base_dir / "static"
-INDEX_PATH = TEMPLATES_DIR / "index.html"
 
 
 @asynccontextmanager
@@ -76,6 +79,7 @@ app = FastAPI(
 
 app.include_router(auth_api.router)
 app.include_router(oauth_api.router)
+app.include_router(og_api.router)
 app.include_router(public_api.router)
 app.include_router(sync_api.router)
 app.include_router(quizzes_api.router)
@@ -88,6 +92,7 @@ app.include_router(mailings_api.router)
 app.include_router(surveys_api.router)
 app.include_router(courses_api.router)
 app.include_router(classrooms_api.router)
+app.include_router(gclass_api.router)
 app.include_router(parent_api.router)
 app.include_router(community_api.router)
 app.include_router(study_rooms_api.router)
@@ -163,58 +168,54 @@ async def csrf_protection(request: Request, call_next):
     if any(request.url.path.startswith(p) for p in exempt_prefixes):
         return await call_next(request)
     
-    # For API endpoints, require CSRF token
+    # CSRF protection applies to ambient cookie-authenticated requests only.
+    # An explicit Authorization: Bearer header is not attached automatically
+    # by a browser, so it is not forgeable cross-site. Anonymous requests
+    # (public tools, survey responses, live-quiz joins, shared notes) pass
+    # through and are gated by each route's own auth dependency.
     if request.url.path.startswith("/api/"):
-        # Try the cookie session first, then a bearer token. A stale value
-        # in either place must not mask a valid session in the other.
-        session_tokens = []
-        cookie_token = request.cookies.get("qf_session")
-        if cookie_token:
-            session_tokens.append(cookie_token)
-        auth_header = request.headers.get("authorization", "")
-        if auth_header.lower().startswith("bearer "):
-            bearer = auth_header[7:].strip()
-            if bearer and bearer not in session_tokens:
-                session_tokens.append(bearer)
-
-        if not session_tokens:
-            return JSONResponse(
-                {"detail": "Sign in required"},
-                status_code=401,
-            )
-
-        # Validate session and CSRF
-        from app.db import SessionLocal
-        from app import models
-        from app.security import hash_token
         import hmac
+        from datetime import datetime, timezone
+
+        from app import models
+        from app.auth import SESSION_COOKIE
+        from app.db import SessionLocal
+        from app.security import hash_token
+
+        def _active_session(db, token: str):
+            if not token:
+                return None
+            session = db.query(models.AuthSession).filter(
+                models.AuthSession.token_hash == hash_token(token)
+            ).first()
+            if session is None:
+                return None
+            expires = session.expires_at
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            if expires <= datetime.now(timezone.utc):
+                return None
+            return session
 
         db = SessionLocal()
         try:
-            session = None
-            for token in session_tokens:
-                session = db.query(models.AuthSession).filter(
-                    models.AuthSession.token_hash == hash_token(token)
-                ).first()
-                if session:
-                    break
-
-            if not session:
-                return JSONResponse(
-                    {"detail": "Sign in required"},
-                    status_code=401,
-                )
-            
-            # Check CSRF token from header or cookie
-            csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
-            csrf_cookie = request.cookies.get("qf_csrf")
-            provided_csrf = csrf_header or csrf_cookie
-            
-            if not provided_csrf or not hmac.compare_digest(provided_csrf, session.csrf_token):
-                return JSONResponse(
-                    {"detail": "Invalid CSRF token"},
-                    status_code=403,
-                )
+            auth_header = request.headers.get("authorization", "")
+            bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+            if bearer and _active_session(db, bearer) is not None:
+                # Explicit, valid bearer identity: nothing ambient to protect.
+                pass
+            else:
+                cookie_token = request.cookies.get(SESSION_COOKIE)
+                session = _active_session(db, cookie_token) if cookie_token else None
+                if session is not None:
+                    csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
+                    csrf_cookie = request.cookies.get("qf_csrf")
+                    provided_csrf = csrf_header or csrf_cookie
+                    if not provided_csrf or not hmac.compare_digest(provided_csrf, session.csrf_token):
+                        return JSONResponse(
+                            {"detail": "Invalid CSRF token"},
+                            status_code=403,
+                        )
         finally:
             db.close()
     
@@ -262,11 +263,75 @@ def health():
     }
 
 
+def _render_index(
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    image_path: str = "/api/v1/og/brand.png",
+    path: str = "/",
+    page_type: str = "website",
+) -> HTMLResponse:
+    """Serve the SPA shell with per-page title and social meta tags."""
+    kwargs = {"image_path": image_path, "path": path, "page_type": page_type}
+    if title is not None:
+        kwargs["title"] = title
+    if description is not None:
+        kwargs["description"] = description
+    body = meta.render_index_html(**kwargs)
+    if body is None:
+        return HTMLResponse(
+            "<h1>QuizForge</h1><p>Frontend template is missing.</p>", status_code=500
+        )
+    return HTMLResponse(body)
+
+
+def _public_quiz_for_meta(db: Session, value: str) -> models.Quiz | None:
+    key = (value or "").strip()[:80]
+    if not key:
+        return None
+    return db.scalar(
+        select(models.Quiz)
+        .options(selectinload(models.Quiz.owner))
+        .where(or_(models.Quiz.id == key, models.Quiz.share_slug == key))
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
-    if INDEX_PATH.exists():
-        return HTMLResponse(INDEX_PATH.read_text("utf-8"))
-    return HTMLResponse("<h1>QuizForge</h1><p>Frontend template is missing.</p>", status_code=500)
+    return _render_index(path="/")
+
+
+@app.get("/quiz/{quiz_id}", response_class=HTMLResponse, include_in_schema=False)
+def quiz_share_page(quiz_id: str, db: Session = Depends(get_db)):
+    """Server-rendered share shell so social crawlers see a rich quiz card."""
+    quiz = _public_quiz_for_meta(db, quiz_id)
+    if quiz is None or not quiz.is_public:
+        return _render_index(path=f"/quiz/{quiz_id}")
+    question_count = int(
+        db.scalar(
+            select(func.count())
+            .select_from(models.Question)
+            .where(models.Question.quiz_id == quiz.id)
+        )
+        or 0
+    )
+    author = quiz.owner.username if quiz.owner else ""
+    description = (quiz.description or "").strip()
+    if not description:
+        bits = []
+        if question_count:
+            bits.append(f"{question_count} question{'s' if question_count != 1 else ''}")
+        bits.append(f"on {quiz.category or 'General'}")
+        if author:
+            bits.append(f"by @{author}")
+        description = " ".join(bits) + ". Play free on QuizForge — no signup required."
+    return _render_index(
+        title=f"{quiz.title} · QuizForge",
+        description=description[:300],
+        image_path=f"/api/v1/og/quiz/{quiz.id}.png",
+        path=f"/quiz/{quiz.id}",
+        page_type="article",
+    )
 
 
 if STATIC_DIR.exists():
@@ -277,6 +342,4 @@ if STATIC_DIR.exists():
 def spa_catch_all(path: str):
     if path.startswith("api/"):
         return JSONResponse({"detail": "API endpoint not found"}, status_code=404)
-    if INDEX_PATH.exists():
-        return HTMLResponse(INDEX_PATH.read_text("utf-8"))
-    return HTMLResponse("<h1>QuizForge</h1>", status_code=500)
+    return _render_index(path="/" + path)

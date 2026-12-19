@@ -21,10 +21,10 @@ Pangolin tunnel. No Docker, no external auth service.
 Your redirect URIs will be:
 
 ```
-Production  https://<your-sub>.tunnelmy.app/auth/google/callback
-Production  https://<your-sub>.tunnelmy.app/auth/github/callback
-Local dev   http://127.0.0.1:8000/auth/google/callback
-Local dev   http://127.0.0.1:8000/auth/github/callback
+Production  https://<your-sub>.tunnelmy.app/api/v1/auth/google/callback
+Production  https://<your-sub>.tunnelmy.app/api/v1/auth/github/callback
+Local dev   http://127.0.0.1:8000/api/v1/auth/google/callback
+Local dev   http://127.0.0.1:8000/api/v1/auth/github/callback
 ```
 
 Register **both** production and localhost in each provider so development does
@@ -56,8 +56,8 @@ not break production. Never use a wildcard.
      ```
    - **Authorized redirect URIs:**
      ```
-     https://<your-sub>.tunnelmy.app/auth/google/callback
-     http://127.0.0.1:8000/auth/google/callback
+     https://<your-sub>.tunnelmy.app/api/v1/auth/google/callback
+     http://127.0.0.1:8000/api/v1/auth/google/callback
      ```
 4. Copy the **Client ID** and **Client secret** into `.env` (see §4).
 
@@ -75,14 +75,14 @@ not break production. Never use a wildcard.
    - Homepage URL: `https://<your-sub>.tunnelmy.app`
    - Authorization callback URL:
      ```
-     https://<your-sub>.tunnelmy.app/auth/github/callback
+     https://<your-sub>.tunnelmy.app/api/v1/auth/github/callback
      ```
 3. Click **Register application**, then **Generate a new client secret**.
 4. Copy **Client ID** and **Client secret** into `.env`.
 
 GitHub allows only **one** callback URL per OAuth App. For local development,
 create a second OAuth App named `QuizForge Dev` with
-`http://127.0.0.1:8000/auth/github/callback`, and use its credentials in your
+`http://127.0.0.1:8000/api/v1/auth/github/callback`, and use its credentials in your
 local `.env`.
 
 Scopes requested: `read:user user:email`. The second scope is required because
@@ -157,7 +157,7 @@ IDs are stable even if the user changes their email.
 [Continue with Google]
         │
         ▼
-GET /auth/google/login
+GET /api/v1/auth/google/start
   - generate state + PKCE verifier
   - store both in a signed, HttpOnly, 10-minute cookie
   - redirect to Google's authorize URL
@@ -166,7 +166,7 @@ GET /auth/google/login
 Google consent screen
         │
         ▼
-GET /auth/google/callback?code=...&state=...
+GET /api/v1/auth/google/callback?code=...&state=...
   - compare state to cookie (reject mismatch)
   - exchange code + PKCE verifier for tokens (server-to-server)
   - read verified email + stable subject ID
@@ -353,10 +353,10 @@ Notes:
 
 ## 7. Settings page: linking and unlinking
 
-- **Link:** when signed in, `GET /auth/{provider}/link` runs the same flow but
+- **Link:** when signed in, `GET /api/v1/auth/{provider}/start?link=1` runs the same flow but
   stores `link_user_id` in the OAuth cookie. On callback, attach the provider to
   that user instead of logging in.
-- **Unlink:** `DELETE /api/me/oauth/{provider}`.
+- **Unlink:** `DELETE /api/v1/me/oauth/{provider}`.
   Refuse if it is the user's only login method (`password_hash IS NULL` and no
   other linked provider) — otherwise they would lock themselves out.
 - Show linked state on the settings page: `Google · linked`, `GitHub · not
@@ -374,7 +374,7 @@ Notes:
 - [ ] Provider email must be verified before it is trusted.
 - [ ] No auto-link to unverified local accounts.
 - [ ] Rotate the session ID after login (prevents session fixation).
-- [ ] Rate-limit `/auth/*` (e.g. 10 requests/min/IP).
+- [ ] Rate-limit `/api/v1/auth/*` (e.g. 10 requests/min/IP).
 - [ ] Log provider, provider UID, and outcome — never log tokens or codes.
 - [ ] On password change or "sign out everywhere", revoke all sessions.
 - [ ] Add `Referrer-Policy: no-referrer` on callback responses.
@@ -426,3 +426,82 @@ Notes:
 | **Total** | **~1 day** |
 
 That fits inside Sprint 0 and does not block the rest of the build.
+
+---
+
+## 12. Google Classroom (optional, off by default)
+
+Google Classroom reuses the same Google OAuth client, but runs a **separate
+OAuth grant** so ordinary sign-in keeps minimal scopes and Classroom receives a
+server-side offline refresh token. It is gated by `GOOGLE_CLASSROOM_ENABLED`
+(default `false`).
+
+### Google Cloud setup
+
+1. In the same project, enable **APIs & Services → Library → Google Classroom
+   API**.
+2. On the **OAuth consent screen**, add the Classroom scopes (they are also
+   requested dynamically by the flow):
+   - `classroom.courses.readonly`
+   - `classroom.rosters.readonly`
+   - `classroom.coursework.students` (create/update coursework + read submissions)
+   - `classroom.profile.emails`
+   - plus `openid`, `email`, `profile`
+3. On the **Web OAuth client**, add the redirect URIs:
+   ```
+   https://<your-sub>.tunnelmy.app/api/v1/gclass/callback
+   http://127.0.0.1:8000/api/v1/gclass/callback
+   ```
+4. In `.env`:
+   ```ini
+   GOOGLE_CLASSROOM_ENABLED=true
+   APP_BASE_URL=https://<your-sub>.tunnelmy.app
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+   Restart the app.
+
+> While the consent screen is in **Testing** mode, add the teacher's Google
+> account under **Test users**. Google shows an "unverified app" warning;
+> continue via **Advanced → Go to QuizForge**. Classroom scopes are
+> sensitive/restricted, so use by arbitrary Google accounts requires Google
+> verification of the app. The consent screen must also be published (not
+> "Testing") for refresh tokens to remain valid long-term; in Testing mode
+> refresh tokens expire after 7 days and users reconnect.
+
+### How the flow works
+
+| Step | Endpoint | Notes |
+| --- | --- | --- |
+| Status | `GET /api/v1/gclass/status` | enabled/configured/connected, account, linked classes |
+| Connect | `GET /api/v1/gclass/connect` | browser navigation; starts offline PKCE grant, signed `qf_gclass` state cookie (10 min) |
+| Callback | `GET /api/v1/gclass/callback` | exchanges code, fetches profile, stores tokens; redirects to `/classrooms?gclass=connected` or `?gclass_error=...` |
+| Courses | `GET /api/v1/gclass/courses` | lists active Google courses; refreshes expired access token via refresh token |
+| Link class | `POST /api/v1/gclass/classrooms/{id}/link` | teacher only; one local class ↔ one Google course |
+| Unlink | `DELETE /api/v1/gclass/classrooms/{id}/link` | mappings removed; local roster/assignments/grades stay |
+| Import roster | `POST /api/v1/gclass/classrooms/{id}/import-roster` | matches Google students to local accounts by email, others become manual members |
+| Post assignment | `POST /api/v1/gclass/classrooms/{id}/assignments/{aid}/post` | create or update Google coursework; description includes quiz link + join code |
+| Sync grades | `POST /api/v1/gclass/classrooms/{id}/assignments/{aid}/sync` | pulls completion/state/grades into the local gradebook without downgrading local grades |
+| Disconnect | `POST /api/v1/gclass/disconnect` | deletes Google connection + mappings; local class data untouched |
+
+Permissions on Google side are enforced: you can only post to courses you
+teach, and Google returns 403 otherwise. If Google answers 401/403 on the OAuth
+token itself, the connection is marked `needs_reauth` and the Classrooms page
+shows a **Reconnect Google Classroom** button. Never log access/refresh tokens.
+The `qf_gclass` cookie is `HttpOnly`, `SameSite=Lax`, scoped to
+`/api/v1/gclass`, and callback responses send `Referrer-Policy: no-referrer`.
+
+### Manual test checklist
+
+1. Connect with a teacher Google account that owns a Classroom class.
+2. In **Classrooms → your class**, pick the Google course and click **Link
+   course**.
+3. Click **Import Google roster** — students already registered on QuizForge
+   are matched by email; the rest become manual roster rows.
+4. On an assignment, click **Post to Google Classroom** → the coursework
+   appears with due date, points, quiz URL, and join code.
+5. As a student, hand in / get graded in Google Classroom, then click **Sync
+   grades** in QuizForge → the local grades update; a second sync is a no-op.
+6. Click **Unlink** or **Disconnect** → local data remains; posting/sync stops.
+7. Revoke access from the Google account → the next sync returns 409 and asks
+   to reconnect.

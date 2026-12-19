@@ -38,9 +38,14 @@ cp .env.example .env
 **AI is OpenRouter-first**, then Gemini, then Ollama (`AI_PROVIDER_ORDER`). Every
 AI tool has a local fallback, so the app is fully usable with no API key at all.
 
-**OAuth** (Google / GitHub) is configured in `OAUTH.md`. Email sending (SMTP /
+**OAuth** (Google / GitHub) is configured in `OAUTH.md`. Google Classroom is
+optional and off by default — see `OAUTH.md` §12. Email sending (SMTP /
 Resend) is covered in `GMAIL-SMTP-SETUP.txt`; the default `EMAIL_PROVIDER=console`
 just logs mail to the terminal.
+
+Share/result cards (`/api/v1/og/...`) render with **Pillow** and the OFL fonts
+bundled in `static/fonts/` (Playfair Display + DM Sans); if Pillow is missing
+the endpoints return 503 and the rest of the app keeps working.
 
 ## Run
 
@@ -69,8 +74,8 @@ redirects and reset links stay correct.
 
 ## Tools
 
-33 of 41 tools are live; the rest are scheduled (Community, Classrooms, Live
-Quiz, and similar social/classroom features).
+All 41 tools are live (including Community, Classrooms, Parent Portal, Study
+Rooms, and Live Quiz).
 
 **Learn:** quizzes, flashcards (SRS), Study Lab, exams, AuTron Train Memory,
 Speed Reader, AI Pomodoro, study roadmaps, AuTron Dailys, arcade.

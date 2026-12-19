@@ -130,21 +130,23 @@ def clear_session_cookies(response: Response) -> None:
 
 
 def _session_tokens(request: Request) -> list[str]:
-    """Return candidate session tokens, cookie first.
+    """Return candidate session tokens, explicit bearer first.
 
-    Browsers can hold a stale bearer token in localStorage after a
-    server-side session reset. Trying both means a stale value in either
-    place can't lock out a valid session in the other.
+    An ``Authorization: Bearer`` header is an explicit, per-request
+    identity, so it wins over an ambient cookie. The cookie is still
+    tried as a fallback, which means a stale bearer token left in
+    localStorage cannot lock out a valid cookie session (and vice
+    versa).
     """
     tokens: list[str] = []
-    cookie_token = request.cookies.get(SESSION_COOKIE)
-    if cookie_token:
-        tokens.append(cookie_token)
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
         bearer = header[7:].strip()
-        if bearer and bearer not in tokens:
+        if bearer:
             tokens.append(bearer)
+    cookie_token = request.cookies.get(SESSION_COOKIE)
+    if cookie_token and cookie_token not in tokens:
+        tokens.append(cookie_token)
     return tokens
 
 
