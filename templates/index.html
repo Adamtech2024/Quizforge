@@ -10,12 +10,13 @@
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=4">
+<link rel="stylesheet" href="/static/css/app.css?v=6">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
-<div id="toasts"></div>
+<a class="skip-link" href="#view-home">Skip to content</a>
+<div id="toasts" aria-live="polite"></div>
 
 <!-- ══ NAV ════════════════════════════════════════════ -->
 <nav>
@@ -31,13 +32,13 @@
         <button class="nav-lnk nav-lnk-logout" id="logout-btn" style="display:none" onclick="doLogout()">Logout</button>
       </div>
   <div class="nav-r">
-    <div class="user-btn" id="user-btn" onclick="handleUserBtn()">
+    <div class="user-btn" id="user-btn" onclick="handleUserBtn()" role="button" tabindex="0" aria-label="Account" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();handleUserBtn()}">
       <div class="avatar" id="nav-av">?</div>
       <span id="nav-name">Sign In</span>
     </div>
-    <div class="burger" id="burger" onclick="toggleMenu()">
+    <button class="burger" id="burger" onclick="toggleMenu()" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
       <span></span><span></span><span></span>
-    </div>
+    </button>
   </div>
 </nav>
 
@@ -66,11 +67,15 @@
       <div><div class="hero-stat-num" id="s-tools">41</div><div class="hero-stat-label">Study Tools</div></div>
     </div>
   </section>
+  <div class="marquee" aria-hidden="true"><div class="marquee-track">
+    <span>✦ 41 FREE TOOLS</span><span>✦ FLASHCARDS + FSRS</span><span>✦ EXAM PAPERS</span><span>✦ AI TUTOR</span><span>✦ STUDY HUB</span><span>✦ LIVE QUIZ</span><span>✦ CLASSROOMS</span><span>✦ NO PAYWALL</span>
+    <span>✦ 41 FREE TOOLS</span><span>✦ FLASHCARDS + FSRS</span><span>✦ EXAM PAPERS</span><span>✦ AI TUTOR</span><span>✦ STUDY HUB</span><span>✦ LIVE QUIZ</span><span>✦ CLASSROOMS</span><span>✦ NO PAYWALL</span>
+  </div></div>
 
   <!-- ══ INTERACTIVE DEMO ══ -->
   <section class="demo-section" id="demo-section">
-    <div class="section-label">See it work — no signup</div>
-    <h2 class="section-title">Paste anything.<br><em>Watch it become a quiz.</em></h2>
+    <div class="section-label reveal">See it work — no signup</div>
+    <h2 class="section-title reveal">Paste anything.<br><em>Watch it become a quiz.</em></h2>
     <div class="demo-card">
       <div class="demo-input">
         <textarea id="demo-text" class="demo-textarea" placeholder="Paste a paragraph of notes, a definition, or a fact here…&#10;&#10;Example: The mitochondria is the powerhouse of the cell. It generates most of the cell's ATP through cellular respiration." rows="5"></textarea>
@@ -91,8 +96,8 @@
 
   <!-- ══ HOW IT WORKS ══ -->
   <section class="how-section">
-    <div class="section-label">How it works</div>
-    <h2 class="section-title">From notes to mastery<br><em>in three steps.</em></h2>
+    <div class="section-label reveal">How it works</div>
+    <h2 class="section-title reveal">From notes to mastery<br><em>in three steps.</em></h2>
     <div class="how-grid">
       <div class="how-card">
         <div class="how-step">1</div>
@@ -117,8 +122,8 @@
 
   <!-- ══ TOOL SHOWCASE ══ -->
   <section class="showcase-section">
-    <div class="section-label">One platform · <span id="showcase-count">41</span> tools</div>
-    <h2 class="section-title">Everything you need<br><em>to learn anything.</em></h2>
+    <div class="section-label reveal">One platform · <span id="showcase-count">41</span> tools</div>
+    <h2 class="section-title reveal">Everything you need<br><em>to learn anything.</em></h2>
     <div class="showcase-filters" id="showcase-filters"></div>
     <div class="showcase-grid" id="showcase-grid"></div>
     <div class="showcase-cta">
@@ -163,15 +168,31 @@
 
 <!-- ══ EXPLORE ════════════════════════════════════════ -->
 <div id="view-explore" class="view">
-  <div class="view-hd"><h1 class="view-title">Explore Quizzes</h1><p class="view-sub">Community-created quizzes to test your knowledge</p></div>
-  <div class="filters" id="explore-filters">
-    <div class="pill active" onclick="filterQ(this,'all')">All</div>
-    <div class="pill" onclick="filterQ(this,'science')">🔬 Science</div>
-    <div class="pill" onclick="filterQ(this,'history')">📜 History</div>
-    <div class="pill" onclick="filterQ(this,'tech')">💻 Tech</div>
-    <div class="pill" onclick="filterQ(this,'language')">🌍 Language</div>
-    <div class="pill" onclick="filterQ(this,'maths')">📐 Maths</div>
-    <div class="pill" onclick="filterQ(this,'general')">🎯 General</div>
+  <div class="view-hd"><h1 class="view-title">Explore Quizzes</h1><p class="view-sub">Community-created quizzes — search, filter, and jump straight into a drill.</p></div>
+  <div class="explore-tools">
+    <div class="search-wrap">
+      <input class="input" id="explore-search" type="search" placeholder="Search title, topic, author or tag…" aria-label="Search quizzes" oninput="onExploreSearch(this.value)">
+    </div>
+    <select class="select" id="explore-sort" aria-label="Sort quizzes" onchange="setExploreSort(this.value)">
+      <option value="newest">Newest first</option>
+      <option value="plays">Most played</option>
+      <option value="likes">Most liked</option>
+      <option value="az">Title A–Z</option>
+    </select>
+  </div>
+  <p class="explore-count" id="explore-count" aria-live="polite"></p>
+  <div class="filters" id="explore-filters" role="group" aria-label="Filter by category">
+    <button type="button" class="pill active" onclick="filterQ(this,'all')">All</button>
+    <button type="button" class="pill" onclick="filterQ(this,'science')">🔬 Science</button>
+    <button type="button" class="pill" onclick="filterQ(this,'history')">📜 History</button>
+    <button type="button" class="pill" onclick="filterQ(this,'tech')">💻 Tech</button>
+    <button type="button" class="pill" onclick="filterQ(this,'programming')">⌨️ Programming</button>
+    <button type="button" class="pill" onclick="filterQ(this,'language')">🌍 Language</button>
+    <button type="button" class="pill" onclick="filterQ(this,'maths')">📐 Maths</button>
+    <button type="button" class="pill" onclick="filterQ(this,'geography')">🧭 Geography</button>
+    <button type="button" class="pill" onclick="filterQ(this,'business')">💼 Business</button>
+    <button type="button" class="pill" onclick="filterQ(this,'medicine')">🩺 Medicine</button>
+    <button type="button" class="pill" onclick="filterQ(this,'general')">🎯 General</button>
   </div>
   <div class="quiz-grid" id="explore-grid"><div style="grid-column:1/-1;text-align:center;padding:56px 0"><div class="spinner"></div></div></div>
 </div>
@@ -3890,6 +3911,6 @@ Jun,86</textarea>
   </div>
 </div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=9"></script>
+<script src="/static/js/app.js?v=10"></script>
 </body>
 </html>

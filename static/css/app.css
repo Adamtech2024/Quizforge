@@ -48,8 +48,14 @@ nav{position:fixed;top:0;left:0;right:0;height:var(--nav);display:flex;align-ite
 .user-btn span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .user-btn:hover{background:var(--surface2);border-color:var(--border2)}
 .avatar{width:27px;height:27px;border-radius:7px;background:linear-gradient(135deg,var(--gold),var(--gold2));display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#111;flex-shrink:0}
-.burger{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:8px}
-.burger span{display:block;width:21px;height:2px;background:var(--text);border-radius:2px;transition:all var(--ease)}
+.burger{display:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:10px;width:44px;height:44px;
+  border:1px solid var(--border2);border-radius:12px;background:transparent;color:var(--text);appearance:none;-webkit-appearance:none;
+  -webkit-tap-highlight-color:transparent;transition:border-color var(--ease),background var(--ease)}
+.burger:hover,.burger:focus-visible{border-color:var(--gold);background:var(--surface2);outline:none}
+.burger span{display:block;width:20px;height:2px;background:var(--gold);border-radius:2px;transition:all var(--ease)}
+.burger[aria-expanded="true"] span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+.burger[aria-expanded="true"] span:nth-child(2){opacity:0}
+.burger[aria-expanded="true"] span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 
 /* ── VIEWS ── */
 .view{display:none;min-height:100vh;padding-top:var(--nav)}
@@ -2409,4 +2415,188 @@ nav{background:var(--bg2);backdrop-filter:none}
 @media(max-width:640px){
   .hub-grid,.hz-fields,.hz-stages,.hz-worlds{grid-template-columns:1fr}
   .eg-select{width:100%}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOLD GOLD 2026 — bolder structure, calm gold-on-obsidian palette.
+   Same identity (Playfair/DM Sans, dark luxury); stronger hierarchy,
+   one warm accent used sparingly. All 41 tool views inherit this.
+   ═══════════════════════════════════════════════════════════════ */
+::selection{background:rgba(200,168,75,.35);color:var(--text)}
+:focus-visible{outline:2px solid var(--gold2);outline-offset:2px;border-radius:6px}
+.skip-link{position:fixed;top:-64px;left:16px;z-index:9500;background:var(--gold);color:#0a0800;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;transition:top var(--ease)}
+.skip-link:focus{top:12px}
+
+/* Nav — firmer separation, gold active pill */
+nav{border-bottom:1px solid var(--border2)}
+.nav-lnk{border-radius:100px;font-weight:600}
+.nav-lnk:hover{color:var(--text)}
+.nav-lnk.active{color:var(--gold2);background:rgba(200,168,75,.12);border:1px solid rgba(200,168,75,.3)}
+.user-btn{border-radius:100px}
+.user-btn:hover{border-color:var(--gold);box-shadow:0 4px 18px rgba(200,168,75,.18)}
+.logo{letter-spacing:-.2px}
+
+/* Buttons — one clear primary, soft gold glow on hover */
+.btn-primary{box-shadow:0 4px 20px rgba(200,168,75,.28)}
+.btn-primary:hover{box-shadow:0 8px 32px rgba(200,168,75,.42)}
+.btn-secondary:hover{border-color:var(--gold)}
+.btn-ghost:hover{background:rgba(200,168,75,.08);color:var(--gold2)}
+
+/* Hero — the "new look" moment: a single gold highlight block */
+.eyebrow{border:1px solid rgba(200,168,75,.4);background:rgba(200,168,75,.1);font-weight:700;letter-spacing:.07em}
+.hero-title{letter-spacing:-2.2px;line-height:.95}
+.hero-title .l2{display:inline-block;background:linear-gradient(120deg,var(--gold),var(--gold2));color:#0a0800;padding:2px 16px 8px;border-radius:10px;transform:rotate(-1deg);box-shadow:0 10px 34px rgba(200,168,75,.3)}
+.section-title em{font-style:normal;color:var(--gold2)}
+.trust-chip{border:1px solid var(--border2);background:var(--bg2);font-weight:600}
+.hero-stats{border:1px solid var(--border2);border-radius:var(--r);overflow:hidden}
+.hero-stats>div+div{border-left:1px solid var(--border)}
+.hero-stat-num{font-weight:600}
+.hero-stat-label{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+
+/* Quiet gold marquee band */
+.marquee{border-top:1px solid var(--border2);border-bottom:1px solid var(--border2);background:var(--bg2);overflow:hidden;padding:12px 0}
+.marquee-track{display:flex;gap:36px;width:max-content;animation:marquee 36s linear infinite;font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;color:var(--gold);white-space:nowrap}
+@keyframes marquee{to{transform:translateX(-50%)}}
+
+/* Cards & panels — firmer borders, gentle gold hover, no lift chaos */
+.glass,.demo-card,.how-card,.showcase-card,.tool-card,.stat-card,.res-stat{transition:border-color .2s,box-shadow .2s,transform .2s}
+.glass:hover,.demo-card:hover,.how-card:hover,.showcase-card:hover,.tool-card:hover,.stat-card:hover,.res-stat:hover{border-color:var(--gold);box-shadow:0 10px 34px rgba(0,0,0,.5),0 0 0 1px rgba(200,168,75,.25)}
+.final-cta{border:1px solid rgba(200,168,75,.35);box-shadow:0 14px 48px rgba(0,0,0,.5)}
+.input:focus,.textarea:focus,.select:focus{box-shadow:0 0 0 3px rgba(200,168,75,.14)}
+.badge-gold{border-color:rgba(200,168,75,.35)}
+
+/* Explore — pill search, gold count, calmer active pills */
+.explore-tools{max-width:1080px;margin:0 auto;padding:0 22px 8px;display:grid;grid-template-columns:1fr 210px;gap:12px}
+.search-wrap{position:relative}
+.search-wrap .input{padding-left:48px;border-radius:100px;font-size:15px}
+.search-wrap::before{content:'⌕';position:absolute;left:18px;top:50%;transform:translateY(-54%);font-size:24px;color:var(--muted);pointer-events:none;z-index:1}
+.explore-count{max-width:1080px;margin:0 auto;padding:14px 22px 0;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.explore-count strong{color:var(--gold2)}
+.pill{font-weight:600}
+.pill:hover{border-color:var(--gold);color:var(--text)}
+.pill.active{background:linear-gradient(135deg,var(--gold),#c89a30);border-color:var(--gold);color:#0a0800}
+
+/* Quiz cards — gold banner system in three warm tones */
+.quiz-card{transition:border-color .2s,box-shadow .2s,transform .2s}
+.quiz-card:hover,.quiz-card:focus-visible{border-color:var(--gold);box-shadow:0 12px 40px rgba(0,0,0,.55),0 0 0 1px rgba(200,168,75,.3);transform:translateY(-2px)}
+.quiz-banner{height:6px;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.quiz-card:nth-child(3n+2) .quiz-banner{background:linear-gradient(90deg,#c89a30,var(--gold3))}
+.quiz-card:nth-child(3n) .quiz-banner{background:linear-gradient(90deg,var(--gold3),var(--gold))}
+.quiz-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Tools launcher */
+.tool-status.is-live{background:rgba(200,168,75,.16);border:1px solid rgba(200,168,75,.4);color:var(--gold2)}
+
+/* Play & study — gold focus states, calm surfaces */
+.opt-btn:hover:not(:disabled){border-color:var(--gold);box-shadow:0 6px 22px rgba(0,0,0,.4)}
+.opt-letter{font-weight:600}
+.explanation{border-color:rgba(200,168,75,.4)}
+.next-btn{box-shadow:0 6px 24px rgba(200,168,75,.3)}
+.results-ring{box-shadow:0 12px 40px rgba(200,168,75,.15)}
+
+/* Reveal on scroll + reduced motion + mobile */
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .55s ease,transform .55s ease}
+.reveal.revealed{opacity:1;transform:none}
+@media(max-width:768px){
+  .explore-tools{grid-template-columns:1fr}
+  .marquee-track{font-size:11.5px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+  .marquee-track{animation:none}
+  .reveal{opacity:1;transform:none}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CUSTOM DROPDOWNS (JS-enhanced themed selects) + styled native
+   fallback for any select with .qf-no-custom.
+   ═══════════════════════════════════════════════════════════════ */
+.qf-dd{position:relative;display:block;width:100%;min-width:0}
+.qf-dd-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 15px;border-radius:var(--rs);background:var(--bg3);border:1px solid var(--border);
+  color:var(--text);font-family:var(--body);font-size:14.5px;cursor:pointer;text-align:left;min-height:44px}
+.qf-dd-btn:hover{border-color:var(--gold)}
+.qf-dd.open .qf-dd-btn{border-color:var(--gold2)}
+.qf-dd-btn:disabled{opacity:.5;cursor:not-allowed}
+.qf-dd-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qf-dd-chev{flex:0 0 auto;width:8px;height:8px;margin-right:4px;border-right:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(45deg);transition:transform var(--ease)}
+.qf-dd.open .qf-dd-chev{transform:rotate(225deg)}
+.qf-dd-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(340px,90vw);
+  max-height:280px;overflow-y:auto;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rs);
+  box-shadow:0 18px 48px rgba(0,0,0,.65);z-index:1400;padding:5px}
+.qf-dd-opt{display:flex;align-items:center;gap:8px;width:100%;background:transparent;border:none;color:var(--text);
+  padding:10px 12px;border-radius:8px;font-family:var(--body);font-size:14px;text-align:left;cursor:pointer;min-height:40px}
+.qf-dd-opt:hover,.qf-dd-opt:focus-visible{background:rgba(200,168,75,.13);outline:none}
+.qf-dd-opt.sel{color:var(--gold2);font-weight:700}
+.qf-dd-opt.sel::after{content:'✓';margin-left:auto;color:var(--gold2)}
+.qf-native-select{position:absolute !important;width:1px !important;height:1px !important;opacity:0 !important;pointer-events:none !important;overflow:hidden}
+select.select{width:100%;padding:11px 38px 11px 15px;border-radius:var(--rs);background-color:var(--bg3);border:1px solid var(--border);
+  color:var(--text);font-family:var(--body);font-size:14.5px;appearance:none;-webkit-appearance:none;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23c8a84b' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 15px center}
+select.select:focus{border-color:var(--gold);outline:none;box-shadow:0 0 0 3px rgba(200,168,75,.14)}
+
+/* ═══════════════════════════════════════════════════════════════
+   MOBILE CONSISTENCY PASS — one set of rules for every view:
+   stacked grids (incl. inline styles), 44px targets, 16px inputs
+   (no iOS zoom), scrollable tables/pill rows, bottom-sheet modals.
+   ═══════════════════════════════════════════════════════════════ */
+@media(max-width:760px){
+  .view-hd{padding:34px 16px 18px}
+  .hero{padding:46px 16px 0}
+  .demo-section,.how-section,.showcase-section,.features,.final-cta{padding-left:16px;padding-right:16px}
+  .create-layout,.dash-layout,.settings-layout,.admin-layout,.dash-hero{padding-left:16px;padding-right:16px}
+  .hero-stats{grid-template-columns:repeat(2,1fr)}
+  .hero-stats>div:nth-child(3){border-left:none}
+  .hero-stats>div:nth-child(n+3){border-top:1px solid var(--border)}
+  #dash-grid{grid-template-columns:1fr !important}
+  #stats-summary{grid-template-columns:1fr 1fr !important}
+  .stats-row{grid-template-columns:repeat(2,1fr)}
+  .dash-hero{gap:14px}
+  .avatar-lg{width:60px;height:60px;font-size:24px}
+  .settings-row{flex-direction:column;align-items:stretch;gap:10px}
+  .settings-row .input,.settings-row .select,.settings-row .qf-dd{max-width:none !important;width:100%}
+  .admin-user-row,.admin-q-row{flex-direction:column;align-items:stretch}
+  .admin-actions{flex-wrap:wrap}
+  .admin-actions .btn{flex:1}
+  .input,.textarea,.select,.qf-dd-btn{font-size:16px;min-height:46px}
+  .qf-dd-menu{max-height:45vh}
+  .btn{min-height:44px}
+  .btn-sm{min-height:36px}
+  .pill{min-height:38px}
+  .tab-btn{min-height:42px}
+  .tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tab-btn{white-space:nowrap}
+  .filters{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-left:16px;padding-right:16px;scrollbar-width:none}
+  .filters::-webkit-scrollbar{display:none}
+  .filters .pill{flex:0 0 auto}
+  .modal-ov{align-items:flex-end;padding:10px}
+  .modal-box{width:100%;max-width:none;border-radius:20px 20px 14px 14px;padding:24px;max-height:88vh;overflow-y:auto}
+  .play-body{padding:26px 16px}
+  .play-hd{flex-wrap:wrap;gap:10px}
+  .fc-card{min-height:320px}
+  .fc-front,.fc-back{padding:22px}
+  .exam-paper{padding:26px 16px}
+  .exam-candidate{grid-template-columns:1fr}
+  .form-sec{padding:16px}
+  .opt-grid{grid-template-columns:1fr}
+  .count-bar .count-btn{min-height:42px;min-width:42px}
+  .view table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  .view pre{overflow-x:auto;max-width:100%}
+  .view img{max-width:100%;height:auto}
+  #toasts{left:16px;right:16px;bottom:16px}
+  .toast{width:auto}
+  .nav-links.open{left:12px;right:12px;top:calc(var(--nav) + 8px);border:1px solid var(--border2);border-radius:14px;box-shadow:var(--shl);padding:10px}
+  .nav-links.open .nav-lnk{text-align:left;padding:12px 14px;font-size:15px}
+  .user-btn #nav-name{max-width:92px}
+  .logo{font-size:18px}
+}
+@media(max-width:480px){
+  .hero-ctas{flex-direction:column;align-items:stretch}
+  .hero-ctas .btn{width:100%}
+  .quiz-grid{grid-template-columns:1fr;padding-left:16px;padding-right:16px}
+  .results-grid{gap:8px}
+  .fc-rate-row{grid-template-columns:1fr 1fr}
+  .dash-row{flex-wrap:wrap}
+  .mode-cards{grid-template-columns:1fr}
 }

@@ -1,12 +1,63 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Start QuizForge 2 with Uvicorn.
 #
 #   ./run.sh                          # auto-detect a Python with dependencies
+#   ./run.sh --port 8001              # override APP_PORT from .env (-p works too)
+#   ./run.sh --host 0.0.0.0           # override APP_HOST from .env (-H works too);
+#                                     #   0.0.0.0 = reachable from LAN devices + tunnel
 #   PYTHON=/usr/bin/python3 ./run.sh  # force a specific interpreter
 #
-set -euo pipefail
+# Note: plain POSIX sh on purpose — /bin/sh exists on both Linux and Termux,
+# unlike /usr/bin/env (missing on Termux), so ./run.sh works everywhere.
+set -eu
 
 cd "$(dirname "$0")"
+
+PORT_OVERRIDE=""
+HOST_OVERRIDE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --port|-p)
+      if [ $# -lt 2 ]; then
+        echo "error: $1 requires a port number" >&2
+        exit 2
+      fi
+      PORT_OVERRIDE="$2"
+      shift 2
+      ;;
+    --port=*)
+      PORT_OVERRIDE="${1#--port=}"
+      shift
+      ;;
+    --host|-H)
+      if [ $# -lt 2 ]; then
+        echo "error: $1 requires a host/address" >&2
+        exit 2
+      fi
+      HOST_OVERRIDE="$2"
+      shift 2
+      ;;
+    --host=*)
+      HOST_OVERRIDE="${1#--host=}"
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--port <number>|-p <number>] [--host <address>|-H <address>]"
+      exit 0
+      ;;
+    *)
+      echo "error: unknown argument: $1" >&2
+      echo "Usage: $0 [--port <number>|-p <number>] [--host <address>|-H <address>]" >&2
+      exit 2
+      ;;
+  esac
+done
+case "$PORT_OVERRIDE" in
+  *[!0-9]*)
+    echo "error: invalid port: $PORT_OVERRIDE" >&2
+    exit 2
+    ;;
+esac
 
 pick_python() {
   if [ -n "${PYTHON:-}" ]; then
@@ -48,8 +99,8 @@ mkdir -p var/uploads var/backups
 
 HOST="$(grep -E '^APP_HOST=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
 PORT="$(grep -E '^APP_PORT=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
-HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8000}"
+HOST="${HOST_OVERRIDE:-${HOST:-127.0.0.1}}"
+PORT="${PORT_OVERRIDE:-${PORT:-8000}}"
 
 echo "Starting QuizForge 2 with $PYTHON on http://${HOST}:${PORT}"
 exec "$PYTHON" -m uvicorn app.main:app \

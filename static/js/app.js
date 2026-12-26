@@ -46,6 +46,8 @@ let editingId     = null;
 let playState     = {};
 let exploreAll    = [];
 let exploreFilter = 'all';
+let exploreSearch = '';
+let exploreSort   = 'newest';
 let aiSources     = [];
 let qDraft        = [];
 const AI_PROVIDERS = ['gemini', 'openrouter'];
@@ -702,10 +704,30 @@ function filterQ(el,cat){
   document.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
   el.classList.add('active');exploreFilter=cat;renderExplore();
 }
+function onExploreSearch(v){exploreSearch=(v||'').trim().toLowerCase();renderExplore()}
+function setExploreSort(v){exploreSort=v||'newest';renderExplore()}
+function clearExploreSearch(){
+  exploreSearch='';const s=document.getElementById('explore-search');if(s)s.value='';
+  exploreFilter='all';
+  document.querySelectorAll('#explore-filters .pill').forEach((p,i)=>p.classList.toggle('active',i===0));
+  renderExplore();
+}
 function renderExplore(){
   const grid=document.getElementById('explore-grid');
-  const list=exploreFilter==='all'?exploreAll:exploreAll.filter(q=>(q.category||'general').toLowerCase()===exploreFilter);
-  if(!list.length){grid.innerHTML='<div class="empty"><div class="empty-icon">🔍</div><div style="font-family:var(--head);font-size:22px;margin-bottom:7px">No quizzes</div><p>Try a different filter or create your own!</p></div>';return}
+  let list=exploreFilter==='all'?exploreAll.slice():exploreAll.filter(q=>(q.category||'general').toLowerCase()===exploreFilter);
+  if(exploreSearch){
+    list=list.filter(q=>[q.title,q.desc,q.author,q.category,(q.tags||[]).join(' ')].join(' ').toLowerCase().includes(exploreSearch));
+  }
+  if(exploreSort==='plays')list.sort((a,b)=>(b.plays||0)-(a.plays||0));
+  else if(exploreSort==='likes')list.sort((a,b)=>(b.likes||0)-(a.likes||0));
+  else if(exploreSort==='az')list.sort((a,b)=>String(a.title||'').localeCompare(String(b.title||'')));
+  else list.sort((a,b)=>((b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0)));
+  const count=document.getElementById('explore-count');
+  if(count)count.innerHTML=list.length?('<strong>'+list.length+'</strong> quiz'+(list.length===1?'':'zes')+' found'+(exploreSearch?' for “'+esc(exploreSearch)+'”':'')+(exploreFilter!=='all'?' in '+esc(exploreFilter):'')):'';
+  if(!list.length){
+    grid.innerHTML='<div class="empty"><div class="empty-icon">🔍</div><div style="font-family:var(--head);font-size:24px;font-weight:700;margin-bottom:7px">Nothing matches — yet.</div><p style="margin-bottom:18px">Try a different search or category, or be the first to create it.</p><button class="btn btn-primary" onclick="clearExploreSearch()">Clear search &amp; filters</button> <button class="btn btn-secondary" onclick="nav(\'create\')">+ Create quiz</button></div>';
+    return;
+  }
   grid.innerHTML=list.map(q=>quizCardHTML(q)).join('');
 }
 
@@ -1870,7 +1892,7 @@ function addActivity(type,text){
   const a=DB.get('activity')||[];
   a.push({type,text,ts:Date.now()});DB.set('activity',a.slice(-20));
 }
-function toggleMenu(){document.getElementById('nav-links').classList.toggle('open')}
+function toggleMenu(){const m=document.getElementById('nav-links'),b=document.getElementById('burger');const open=m.classList.toggle('open');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
 function closeMenu(){document.getElementById('nav-links').classList.remove('open')}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 
@@ -2003,7 +2025,7 @@ function quizCardHTML(q){
   q=normalizeQuiz(q);
   const em=getCategoryEmoji(q.category);
   const isAdmin=currentUser&&currentUser.isAdmin;
-  return`<div class="quiz-card" onclick="openDetail('${q.id}')">
+  return`<div class="quiz-card" tabindex="0" role="button" aria-label="${esc(q.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDetail('${q.id}')}" onclick="openDetail('${q.id}')">
     <div class="quiz-banner"></div>
     <div class="quiz-body">
       <div class="quiz-meta"><span class="badge badge-gold">${em} ${q.category||'General'}</span><span class="badge badge-${q.difficulty==='Easy'?'green':q.difficulty==='Hard'?'red':'gold'}">${q.difficulty||'Mixed'}</span></div>
@@ -18190,3 +18212,136 @@ function feynmanDelete(id){
   try { localStorage.setItem(FEY_STORE, JSON.stringify(rows)); } catch {}
   feynmanRenderSaved();
 }
+
+/* ── Scroll reveal (CSS honours prefers-reduced-motion) ── */
+(function initReveal(){
+  const els=document.querySelectorAll('.reveal');
+  if(!('IntersectionObserver' in window)||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    els.forEach(e=>e.classList.add('revealed'));return;
+  }
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('revealed');io.unobserve(e.target)}}),{threshold:.12});
+  els.forEach(e=>io.observe(e));
+})();
+
+/* ── Escape closes modals / dropdowns / mobile menu ── */
+document.addEventListener('keydown',(e)=>{
+  if(e.key!=='Escape')return;
+  document.querySelectorAll('.modal-ov.open').forEach(m=>closeModal(m.id));
+  if(typeof closeAllDD==='function')closeAllDD();
+  document.querySelectorAll('.qf-dd.open').forEach(w=>w.classList.remove('open'));
+  document.querySelectorAll('.qf-dd-menu').forEach(m=>m.hidden=true);
+  document.querySelectorAll('.qf-dd-btn').forEach(b=>b.setAttribute('aria-expanded','false'));
+  const m=document.getElementById('nav-links');
+  if(m&&m.classList.contains('open'))toggleMenu();
+});
+
+/* ═══════════════════════════════════════════════════════
+   CUSTOM DROPDOWNS — themed replacement for native <select>s.
+   The original <select> stays in the DOM (visually hidden) as the
+   value holder: setting .value + dispatching 'change' keeps every
+   existing inline onchange handler and value read working.
+   Add class "qf-no-custom" to opt out of enhancement.
+   ═══════════════════════════════════════════════════════ */
+(function initCustomSelects(){
+  function closeMenu(wrap,refocus){
+    if(!wrap||!wrap.classList.contains('open'))return;
+    wrap.classList.remove('open');
+    const b=wrap.querySelector('.qf-dd-btn'),m=wrap.querySelector('.qf-dd-menu');
+    if(b){b.setAttribute('aria-expanded','false');if(refocus)b.focus();}
+    if(m)m.hidden=true;
+  }
+  function closeAll(except){document.querySelectorAll('.qf-dd.open').forEach(w=>{if(w!==except)closeMenu(w,false)});}
+  function syncLabel(wrap){
+    const sel=wrap.__sel,btn=wrap.querySelector('.qf-dd-btn');
+    if(!sel||!btn)return;
+    const opt=sel.options[sel.selectedIndex];
+    btn.querySelector('.qf-dd-label').textContent=opt?opt.textContent:'—';
+    btn.disabled=sel.disabled;
+  }
+  function buildMenu(wrap){
+    const sel=wrap.__sel,menu=wrap.querySelector('.qf-dd-menu');
+    menu.innerHTML='';
+    Array.from(sel.options).forEach((o,i)=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='qf-dd-opt'+(i===sel.selectedIndex?' sel':'');
+      b.setAttribute('role','option');
+      b.setAttribute('aria-selected',i===sel.selectedIndex?'true':'false');
+      b.dataset.index=i;b.textContent=o.textContent;
+      menu.appendChild(b);
+    });
+  }
+  function openMenu(wrap){
+    closeAll(wrap);syncLabel(wrap);buildMenu(wrap);
+    wrap.classList.add('open');
+    const b=wrap.querySelector('.qf-dd-btn'),m=wrap.querySelector('.qf-dd-menu');
+    m.hidden=false;b.setAttribute('aria-expanded','true');
+    const cur=m.querySelector('.sel')||m.querySelector('.qf-dd-opt');
+    if(cur)cur.focus();
+  }
+  function choose(wrap,idx){
+    const sel=wrap.__sel;
+    if(!sel||idx<0||idx>=sel.options.length)return;
+    const changed=sel.selectedIndex!==idx;
+    sel.selectedIndex=idx;syncLabel(wrap);closeMenu(wrap,true);
+    if(changed)sel.dispatchEvent(new Event('change',{bubbles:true,cancelable:true}));
+  }
+  function enhance(sel){
+    if(!sel||sel.__qfEnhanced||sel.classList.contains('qf-no-custom')||!sel.parentNode)return;
+    sel.__qfEnhanced=true;
+    const cs=getComputedStyle(sel);
+    const wrap=document.createElement('span');
+    wrap.className='qf-dd';
+    // Carry layout-affecting inline styles (flex/max-width in toolbars) to the wrapper.
+    ['flex','flexGrow','flexShrink','flexBasis','maxWidth','minWidth','width','marginLeft','marginRight'].forEach(p=>{
+      if(sel.style[p])wrap.style[p]=sel.style[p];
+    });
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='qf-dd-btn';
+    btn.setAttribute('aria-haspopup','listbox');btn.setAttribute('aria-expanded','false');
+    const lbl=sel.getAttribute('aria-label');
+    if(lbl)btn.setAttribute('aria-label',lbl);
+    btn.style.fontSize=cs.fontSize;btn.style.padding=cs.padding;btn.style.fontWeight=cs.fontWeight;
+    btn.innerHTML='<span class="qf-dd-label"></span><span class="qf-dd-chev" aria-hidden="true"></span>';
+    const menu=document.createElement('span');
+    menu.className='qf-dd-menu';menu.setAttribute('role','listbox');menu.hidden=true;
+    wrap.appendChild(btn);wrap.appendChild(menu);wrap.__sel=sel;
+    sel.parentNode.insertBefore(wrap,sel);
+    wrap.appendChild(sel);
+    sel.classList.add('qf-native-select');
+    sel.setAttribute('aria-hidden','true');sel.tabIndex=-1;
+    syncLabel(wrap);
+    btn.addEventListener('click',e=>{e.preventDefault();wrap.classList.contains('open')?closeMenu(wrap,false):openMenu(wrap);});
+    btn.addEventListener('keydown',e=>{
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Enter'||e.key===' '){e.preventDefault();openMenu(wrap);}
+    });
+    btn.addEventListener('focus',()=>syncLabel(wrap));
+    menu.addEventListener('click',e=>{
+      const b=e.target.closest?e.target.closest('.qf-dd-opt'):null;
+      if(b)choose(wrap,Number(b.dataset.index));
+    });
+    menu.addEventListener('keydown',e=>{
+      const opts=Array.from(menu.querySelectorAll('.qf-dd-opt'));
+      const i=opts.indexOf(document.activeElement);
+      if(e.key==='Escape'){e.preventDefault();closeMenu(wrap,true);}
+      else if(e.key==='ArrowDown'){e.preventDefault();(opts[i+1]||opts[0]||btn).focus();}
+      else if(e.key==='ArrowUp'){e.preventDefault();(opts[i-1]||opts[opts.length-1]||btn).focus();}
+      else if(e.key==='Home'){e.preventDefault();if(opts[0])opts[0].focus();}
+      else if(e.key==='End'){e.preventDefault();if(opts.length)opts[opts.length-1].focus();}
+      else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(i>=0)choose(wrap,Number(opts[i].dataset.index));}
+      else if(e.key==='Tab'){closeMenu(wrap,false);}
+    });
+    sel.addEventListener('change',()=>syncLabel(wrap));
+  }
+  function scan(root){if(root&&root.querySelectorAll)root.querySelectorAll('select').forEach(enhance);}
+  document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('.qf-dd')))closeAll(null);});
+  document.addEventListener('focusin',e=>{const w=e.target.closest?e.target.closest('.qf-dd'):null;if(!w)closeAll(null);});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>scan(document));
+  else scan(document);
+  new MutationObserver(muts=>{
+    for(const m of muts)for(const n of m.addedNodes){
+      if(n.nodeType!==1)continue;
+      if(n.tagName==='SELECT')enhance(n);
+      else if(n.querySelectorAll)n.querySelectorAll('select').forEach(enhance);
+    }
+  }).observe(document.body,{childList:true,subtree:true});
+})();

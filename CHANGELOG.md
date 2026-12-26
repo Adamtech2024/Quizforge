@@ -1820,3 +1820,57 @@ posts, and mailings are untouched.
 
 - Added `tests/test_study_improvements.py` covering `local_feynman`, `parse_feynman`, `POST /api/v1/tools/feynman`, `local_worksheet`, `parse_worksheet`, `POST /api/v1/tools/worksheet`, tool registry entries, and view/control IDs.
 - Verified with `node --check static/js/core/tools.js && node --check static/js/app.js`, `python3 -m py_compile`, and direct smoke assertions on the local services and parsers. Full `pytest` requires the Pydantic v2 environment (this Termux Python has Pydantic v1).
+
+---
+
+## Version 3.0 — Bold Gold UI, Custom Dropdowns, Explore Search, Mobile Consistency & Runner Flags (2026-12-26)
+
+Major UI and usability release. Most known usability bugs fixed, with a bolder
+gold-on-obsidian identity, fully custom form controls, responsive consistency
+across every view, and a more reliable launcher. Version 3.1 polish follows.
+
+### Added
+
+- **Bold Gold 2026 UI layer** (`static/css/app.css`, `templates/index.html`, `static/js/app.js`):
+  - Stronger hierarchy while preserving the dark obsidian + gold identity, Playfair Display / DM Sans typography, and restrained palette.
+  - Gold highlight block in the hero title, gold-accented eyebrow, quiet gold marquee band, firmer card borders, pill navigation, gold active pills, and calmer hover states across all 41 tool views.
+  - Scroll-reveal sections with `prefers-reduced-motion` support, skip-to-content link, `:focus-visible` gold outlines, `aria-live` toasts and search counts.
+- **Explore search, sort, count and empty state** (`templates/index.html`, `static/js/app.js`, `static/css/app.css`):
+  - Search across title, description, author, category and tags.
+  - Sort by Newest, Most played, Most liked, or Title A–Z.
+  - Live result count, extra category pills (Programming, Geography, Business, Medicine), and an empty state with **Clear search & filters** and **+ Create quiz** actions.
+- **Custom themed dropdowns** (`static/js/app.js`, `static/css/app.css`):
+  - Replaces every native `<select>` (static templates and dynamically rendered selects via `MutationObserver`) with a dark gold button + menu, checkmarked selection, and full keyboard navigation (`↑/↓`, `Home/End`, `Enter/Space`, `Esc`).
+  - Keeps the original `<select>` hidden in the DOM as the value holder and fires `change`, so all existing `onchange` handlers and tool logic keep working. `.qf-no-custom` opts out; a styled native fallback is included.
+- **Mobile consistency pass** (`static/css/app.css`):
+  - One responsive ruleset for grids (including inline-style grids), 44px touch targets, 16px inputs (no iOS zoom), horizontally scrollable tables and filter/pill rows, bottom-sheet modals, and a floating card-style mobile menu.
+  - Fixed the mobile hamburger button: previously an unstyled native white button; now a 44×44 dark/gold bordered button with gold bars that animate into an **X** when open.
+- **Accessible interactions** (`templates/index.html`, `static/js/app.js`):
+  - Semantic `<button>` elements for category pills and the burger menu, keyboard-activatable quiz cards, ARIA menu/card state, and `Escape` closes modals, custom dropdowns and the mobile menu.
+- **Runner CLI flags** (`run.sh`):
+  - `--port <n>` / `-p <n>` and `--host <addr>` / `-H <addr>` overrides (also `--port=` / `--host=`), `--help`, and validation for invalid ports/unknown arguments.
+
+### Changed
+
+- `run.sh` shebang changed to POSIX `#!/bin/sh` (`set -eu`) so `./run.sh` works on both Termux (no `/usr/bin/env`) and Linux; `APP_HOST=0.0.0.0` exposes the app to the LAN and tunnel.
+- Cache-busting updated: `app.css?v=6`, `app.js?v=10`.
+- App version bumped to `3.0.0`; README version updated.
+
+### Fixed
+
+- Mobile hamburger rendered as a browser-default white button with low-contrast lines.
+- Native `<select>` controls clashed with the dark/gold UI across tool views and dynamic panels.
+- Explore had no search, sort, count or useful empty state; filter pills now scroll cleanly on narrow screens and support additional categories.
+- Tool views broke or cramped on mobile (grids, settings/admin rows, tables, modals, tabs) — now governed by a consistent responsive layer.
+- `./run.sh` failed to execute directly on Termux and could not override host/port for LAN or alternate-port deployments.
+
+### Deployment Notes
+
+- App and site connector were verified live: LAN `http://192.168.0.10:3001/health` → 200 and `https://quizforge-dev.tunnelmy.app/health` → 200 after updating the DietPi Pangolin CLI to 0.24.3 and restarting `pangolin-site.service`.
+- For the dev tunnel deployment, set `APP_BASE_URL=https://quizforge-dev.tunnelmy.app` and an online Pangolin site target pointing at the running app (for example `http://127.0.0.1:3001` on the same host).
+
+### Tests
+
+- `python3 -m pytest -q` → **260 passed**.
+- `node --check static/js/app.js` → clean.
+- Live smoke on the LAN app: home, CSS and JS assets 200, with custom dropdown and mobile styles served.
