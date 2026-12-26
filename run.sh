@@ -15,7 +15,8 @@ pick_python() {
   fi
   for candidate in /usr/bin/python3 python3 python; do
     if command -v "$candidate" >/dev/null 2>&1 \
-      && "$candidate" -c "import fastapi, sqlalchemy, uvicorn" >/dev/null 2>&1; then
+      && "$candidate" -c "import fastapi, sqlalchemy, uvicorn" >/dev/null 2>&1 \
+      && "$candidate" -c "import pydantic; assert int(pydantic.VERSION.split('.')[0]) >= 2" >/dev/null 2>&1; then
       echo "$candidate"
       return
     fi
@@ -30,6 +31,16 @@ if ! "$PYTHON" -c "import fastapi, sqlalchemy, uvicorn" >/dev/null 2>&1; then
   echo "Install them with:" >&2
   echo "  $PYTHON -m pip install -r requirements.txt" >&2
   echo "On Debian/Ubuntu you can also use: apt install python3-fastapi python3-sqlalchemy python3-uvicorn" >&2
+  exit 1
+fi
+
+if ! "$PYTHON" -c "import pydantic; assert int(pydantic.VERSION.split('.')[0]) >= 2" >/dev/null 2>&1; then
+  PYDANTIC_VERSION="$("$PYTHON" -c "import pydantic; print(pydantic.VERSION)" 2>/dev/null || echo unknown)"
+  echo "QuizForge requires Pydantic 2.x (found $PYDANTIC_VERSION for $PYTHON)." >&2
+  echo "Use the project virtualenv, e.g.:" >&2
+  echo "  PYTHON=/root/.venv/bin/python ./run.sh" >&2
+  echo "or install requirements with:" >&2
+  echo "  $PYTHON -m pip install -r requirements.txt" >&2
   exit 1
 fi
 

@@ -240,6 +240,10 @@ function nav(view,skipHash){
   else if(view==='home')animateStats();
   else if(view==='tools')renderTools();
   else if(view==='lab')loadStudyLab();
+  else if(view==='study-hub')hubLoad();
+  else if(view==='horizon')hzLoad();
+  else if(view==='exam-gallery')egLoad();
+  else if(view==='feynman')feynmanLoad();
   else if(view==='calc')initCalc();
   else if(view==='olearn')loadOlearn();
   else if(view==='summarize')loadSummarize();
@@ -10522,9 +10526,12 @@ function tutorSaveSettings(){
   const mode = document.getElementById('tutor-mode');
   const deep = document.getElementById('tutor-deep');
   const useMaterial = document.getElementById('tutor-use-material');
+  const voiceRate = document.getElementById('tutor-voice-rate');
   tutorState.mode = mode ? mode.value : 'socratic';
   tutorState.deep = deep ? !!deep.checked : false;
   tutorState.useMaterial = useMaterial ? !!useMaterial.checked : false;
+  tutorState.voiceRate = voiceRate ? parseFloat(voiceRate.value) || 0.85 : 0.85;
+  try { localStorage.setItem('qf_tutor_voice_rate', String(tutorState.voiceRate)); } catch {}
   if(chat){
     chat.mode = tutorState.mode;
     chat.deep = tutorState.deep;
@@ -10532,6 +10539,36 @@ function tutorSaveSettings(){
     chat.updatedAt = Date.now();
     tutorSaveStore();
   }
+}
+
+function tutorSpeakLast(){
+  if(!('speechSynthesis' in window)){
+    toast('Speech synthesis is not available in this browser');
+    return;
+  }
+  const btn = document.getElementById('tutor-speak-btn');
+  if(window.speechSynthesis.speaking){
+    window.speechSynthesis.cancel();
+    if(btn) btn.textContent = '🔊 Read reply';
+    return;
+  }
+  const chat = tutorCurrent();
+  const msgs = (chat && Array.isArray(chat.messages)) ? chat.messages : [];
+  const last = [...msgs].reverse().find(m => m && m.role === 'assistant' && m.content);
+  if(!last){
+    toast('Ask the tutor a question first');
+    return;
+  }
+  const rateEl = document.getElementById('tutor-voice-rate');
+  const rate = rateEl ? (parseFloat(rateEl.value) || 0.85) : 0.85;
+  const plain = String(last.content).replace(/[#*`_~]/g, '').replace(/\s+/g, ' ').trim();
+  const utter = new SpeechSynthesisUtterance(plain);
+  utter.rate = Math.max(0.5, Math.min(2, rate));
+  utter.onend = () => { if(btn) btn.textContent = '🔊 Read reply'; };
+  utter.onerror = () => { if(btn) btn.textContent = '🔊 Read reply'; };
+  window.speechSynthesis.cancel();
+  if(btn) btn.textContent = '⏹ Stop';
+  window.speechSynthesis.speak(utter);
 }
 
 function tutorSaveCurrent(){
@@ -17594,3 +17631,562 @@ function liveCopyCode(){
   const resetToken=new URL(window.location.href).searchParams.get('reset_token')||new URL(window.location.href).searchParams.get('token');
   if(resetToken)showResetForm();
 })();
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON STUDY HUB (ONE-UPLOAD WORKSPACE)
+═══════════════════════════════════════════════════════ */
+const HUB_STORE = 'qf_study_hub_packs';
+
+function hubLoad(){
+  const rateEl = document.getElementById('tutor-voice-rate');
+  if(rateEl){
+    try { const r = localStorage.getItem('qf_tutor_voice_rate'); if(r) rateEl.value = r; } catch {}
+  }
+  hubRenderSaved();
+}
+
+function hubStatus(msg){
+  const el = document.getElementById('hub-status');
+  if(el) el.textContent = msg || '';
+}
+
+function hubGetPacks(){
+  try {
+    const arr = JSON.parse(localStorage.getItem(HUB_STORE) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function hubSavePack(){
+  const title = (document.getElementById('hub-title')?.value || '').trim();
+  const source = (document.getElementById('hub-source')?.value || '').trim();
+  if(!source){ toast('Add some source notes first'); return; }
+  const pack = {
+    id: 'pack_' + Date.now().toString(36),
+    title: title || source.split('\n')[0].slice(0, 60) || 'Untitled study pack',
+    source: source.slice(0, 40000),
+    url: (document.getElementById('hub-url')?.value || '').trim(),
+    updatedAt: Date.now()
+  };
+  const packs = [pack, ...hubGetPacks().filter(p => p.title !== pack.title)].slice(0, 20);
+  try { localStorage.setItem(HUB_STORE, JSON.stringify(packs)); } catch {}
+  hubStatus('Saved study pack');
+  toast('Study pack saved');
+  hubRenderSaved();
+}
+
+function hubRenderSaved(){
+  const host = document.getElementById('hub-saved');
+  if(!host) return;
+  const packs = hubGetPacks();
+  if(!packs.length){
+    host.innerHTML = '<div class="efb-saved-empty">No saved study packs yet. Paste notes, upload a file, or fetch a URL above, then click Save study pack.</div>';
+    return;
+  }
+  host.innerHTML = packs.map(p => (
+    '<div class="hub-saved-card">' +
+      '<button onclick="hubOpenPack(\'' + esc(p.id) + '\')"><b>' + esc(p.title) + '</b><small>' +
+      esc(String(p.source || '').length + ' chars · ' + new Date(p.updatedAt || Date.now()).toLocaleDateString()) +
+      '</small></button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="hubDeletePack(\'' + esc(p.id) + '\')" title="Delete">✕</button>' +
+    '</div>'
+  )).join('');
+}
+
+function hubOpenPack(id){
+  const pack = hubGetPacks().find(p => p.id === id);
+  if(!pack) return;
+  const t = document.getElementById('hub-title');
+  const s = document.getElementById('hub-source');
+  const u = document.getElementById('hub-url');
+  if(t) t.value = pack.title || '';
+  if(s) s.value = pack.source || '';
+  if(u) u.value = pack.url || '';
+  hubStatus('Loaded "' + pack.title + '"');
+}
+
+function hubDeletePack(id){
+  const packs = hubGetPacks().filter(p => p.id !== id);
+  try { localStorage.setItem(HUB_STORE, JSON.stringify(packs)); } catch {}
+  hubRenderSaved();
+}
+
+function hubClear(){
+  ['hub-title', 'hub-source', 'hub-url'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.value = '';
+  });
+  hubStatus('');
+}
+
+async function hubFetchUrl(){
+  const url = (document.getElementById('hub-url')?.value || '').trim();
+  if(!url){ toast('Paste a web or YouTube URL first'); return; }
+  hubStatus('Fetching source...');
+  try {
+    const r = await fetch('/api/v1/tools/summarize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ url, length: 'brief' })
+    });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){ hubStatus(d.detail || 'Could not fetch URL'); return; }
+    const titleEl = document.getElementById('hub-title');
+    const srcEl = document.getElementById('hub-source');
+    if(titleEl && !titleEl.value.trim()) titleEl.value = d.title || url;
+    if(srcEl) srcEl.value = [d.summary || '', ...(Array.isArray(d.key_points) ? d.key_points.map(k => '- ' + k) : [])].filter(Boolean).join('\n');
+    hubStatus('Fetched into shared source');
+  } catch {
+    hubStatus('Network error while fetching URL');
+  }
+}
+
+async function hubUploadFile(){
+  const fileEl = document.getElementById('hub-file');
+  const file = fileEl?.files?.[0];
+  if(!file){ toast('Choose a file first'); return; }
+  hubStatus('Extracting text...');
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch('/api/v1/ai/upload', { method: 'POST', headers: authHeaders(), body: fd });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){ hubStatus(d.detail || 'Could not extract file'); return; }
+    const text = d.text || d.content || '';
+    const titleEl = document.getElementById('hub-title');
+    const srcEl = document.getElementById('hub-source');
+    if(titleEl && !titleEl.value.trim()) titleEl.value = file.name.replace(/\.[^.]+$/, '');
+    if(srcEl) srcEl.value = text;
+    hubStatus('Extracted ' + text.length + ' chars from ' + file.name);
+  } catch {
+    hubStatus('Upload failed');
+  }
+}
+
+function hubLaunch(target){
+  const title = (document.getElementById('hub-title')?.value || '').trim();
+  const source = (document.getElementById('hub-source')?.value || '').trim();
+  const url = (document.getElementById('hub-url')?.value || '').trim();
+  if(!source && !title && !url){
+    toast('Add a topic, notes, or URL first');
+    return;
+  }
+  const setVal = (id, val) => { const el = document.getElementById(id); if(el && val) el.value = val; };
+  nav(target);
+  setTimeout(() => {
+    if(target === 'summarize'){
+      setVal('sum-text', source);
+      setVal('sum-url', url);
+    } else if(target === 'feynman'){
+      setVal('fey-topic', title);
+      setVal('fey-source', source);
+    } else if(target === 'tutor'){
+      setVal('tutor-material', source);
+      const chk = document.getElementById('tutor-use-material');
+      if(chk && source){ chk.checked = true; tutorSaveSettings(); }
+      tutorSaveCurrent();
+    } else if(target === 'visual-tutor'){
+      setVal('vt-topic', title);
+      setVal('vt-source', source);
+    } else if(target === 'mindmap'){
+      setVal('mm-topic', title);
+      setVal('mm-text', source);
+    } else if(target === 'presentation'){
+      setVal('pres-topic', title);
+      setVal('pres-source', source);
+    } else if(target === 'podcast'){
+      setVal('pc-topic', title);
+      setVal('pc-text', source);
+    } else if(target === 'roadmaps'){
+      setVal('rm-topic', title);
+      setVal('rm-notes', source);
+    } else if(target === 'horizon'){
+      setVal('hz-topic', title);
+      setVal('hz-source', source);
+    } else if(target === 'lecture'){
+      setVal('lec-title', title);
+      setVal('lec-text', source);
+    } else if(target === 'notes'){
+      setVal('notes-title', title);
+      if(source && document.getElementById('notes-editor')) document.getElementById('notes-editor').value = '# ' + (title || 'Study Notes') + '\n\n' + source;
+    } else if(target === 'create'){
+      setVal('ai-topic', title);
+      setVal('ai-notes', source);
+    }
+  }, 60);
+}
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON HORIZON (MASTERY ENGINE & WORKSHEETS)
+═══════════════════════════════════════════════════════ */
+const HZ_STORE = 'qf_horizon_progress';
+const HZ_WORLDS = [
+  { id: 'foundations', name: 'Foundations', desc: 'Core definitions & recall' },
+  { id: 'rules', name: 'Core Rules', desc: 'Step-by-step patterns' },
+  { id: 'connections', name: 'Connections', desc: 'Link ideas across topics' },
+  { id: 'analysis', name: 'Analysis', desc: 'Compare & diagnose errors' },
+  { id: 'synthesis', name: 'Synthesis', desc: 'Multi-step exam tasks' },
+  { id: 'mastery', name: 'Mastery', desc: 'Fluent independent recall' }
+];
+const HZ_STAGES = [
+  { num: 1, name: 'First encounter', desc: 'Core idea & vocabulary with hints' },
+  { num: 2, name: 'Build the rule', desc: 'Apply steps on clear examples' },
+  { num: 3, name: 'Mixed practice', desc: 'Choose methods across problems' },
+  { num: 4, name: 'Fluent recall', desc: 'Solve fast & explain without notes' }
+];
+let hzState = { world: 'foundations', stage: 1 };
+
+function hzGetProgress(){
+  try {
+    const obj = JSON.parse(localStorage.getItem(HZ_STORE) || '{}');
+    return (obj && typeof obj === 'object') ? obj : {};
+  } catch { return {}; }
+}
+
+function hzSaveProgress(prog){
+  try { localStorage.setItem(HZ_STORE, JSON.stringify(prog)); } catch {}
+}
+
+function hzLoad(){
+  hzRenderMeta();
+}
+
+function hzRenderMeta(){
+  const prog = hzGetProgress();
+  const cleared = Object.keys(prog).filter(k => prog[k]).length;
+  const totalSlots = HZ_WORLDS.length * HZ_STAGES.length;
+  const masteryPct = Math.min(100, Math.round((cleared / totalSlots) * 100));
+  const level = Math.max(1, 1 + Math.floor(cleared / 2));
+  const curWorld = HZ_WORLDS.find(w => w.id === hzState.world) || HZ_WORLDS[0];
+
+  const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
+  set('hz-level', 'Lv ' + level);
+  set('hz-mastery', masteryPct + '%');
+  set('hz-done', String(cleared));
+  set('hz-world', curWorld.name);
+
+  const wHost = document.getElementById('hz-worlds');
+  if(wHost){
+    wHost.innerHTML = HZ_WORLDS.map(w => {
+      const doneInWorld = HZ_STAGES.filter(s => prog[w.id + ':' + s.num]).length;
+      return '<button class="hz-world' + (w.id === hzState.world ? ' active' : '') + '" onclick="hzSelectWorld(\'' + w.id + '\')">' +
+        '<b>' + esc(w.name) + '</b><small>' + doneInWorld + '/4 · ' + esc(w.desc) + '</small></button>';
+    }).join('');
+  }
+  const sHost = document.getElementById('hz-stages');
+  if(sHost){
+    sHost.innerHTML = HZ_STAGES.map(s => {
+      const key = hzState.world + ':' + s.num;
+      const done = !!prog[key];
+      return '<button class="hz-stage' + (s.num === hzState.stage ? ' active' : '') + (done ? ' done' : '') + '" onclick="hzSelectStage(' + s.num + ')">' +
+        '<b>Stage ' + s.num + ' · ' + esc(s.name) + (done ? ' ✓' : '') + '</b><small>' + esc(s.desc) + '</small></button>';
+    }).join('');
+  }
+}
+
+function hzSelectWorld(id){
+  hzState.world = id;
+  hzRenderMeta();
+}
+
+function hzSelectStage(num){
+  hzState.stage = num;
+  hzRenderMeta();
+}
+
+function hzMarkComplete(){
+  const prog = hzGetProgress();
+  prog[hzState.world + ':' + hzState.stage] = Date.now();
+  hzSaveProgress(prog);
+  hzRenderMeta();
+  toast('Stage ' + hzState.stage + ' mastered!');
+}
+
+async function hzGenerate(){
+  const topic = (document.getElementById('hz-topic')?.value || '').trim();
+  if(!topic){ toast('Enter a topic first'); return; }
+  const subject = document.getElementById('hz-subject')?.value || 'General';
+  const grade = document.getElementById('hz-grade')?.value || 'Grade 9–10';
+  const count = parseInt(document.getElementById('hz-count')?.value || '5', 10);
+  const source = (document.getElementById('hz-source')?.value || '').trim();
+  const statusEl = document.getElementById('hz-status');
+  const btn = document.getElementById('hz-gen-btn');
+  if(btn) btn.disabled = true;
+  if(statusEl) statusEl.textContent = 'Building worksheet...';
+  try {
+    const r = await fetch('/api/v1/tools/worksheet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ topic, subject, grade, stage: hzState.stage, count, source })
+    });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){
+      if(statusEl) statusEl.textContent = d.detail || 'Could not generate worksheet';
+      return;
+    }
+    const titleEl = document.getElementById('hz-sheet-title');
+    const metaEl = document.getElementById('hz-sheet-meta');
+    const provEl = document.getElementById('hz-provider');
+    const sheetEl = document.getElementById('hz-sheet');
+    if(titleEl) titleEl.textContent = d.title || (topic + ' — Worksheet');
+    if(metaEl) metaEl.textContent = (d.subject || subject) + ' · ' + (d.grade || grade) + ' · Stage ' + (d.stage || hzState.stage) + ': ' + (d.stage_name || '');
+    if(provEl){ provEl.textContent = d.provider || 'Local'; provEl.style.display = 'inline-flex'; }
+    if(sheetEl){
+      const items = Array.isArray(d.items) ? d.items : [];
+      sheetEl.innerHTML = items.map(it => (
+        '<div class="hz-item">' +
+          '<div class="hz-item-head"><span class="hz-item-num">Q' + esc(String(it.num)) + '</span><span class="hz-item-marks">' + esc(String(it.marks || 2)) + ' marks</span></div>' +
+          '<div class="hz-item-q">' + esc(it.prompt || '') + '</div>' +
+          (it.hint ? '<details><summary>Show hint</summary><p>' + esc(it.hint) + '</p></details>' : '') +
+          (it.answer ? '<details><summary>Show model answer</summary><p>' + esc(it.answer) + '</p></details>' : '') +
+        '</div>'
+      )).join('');
+    }
+    if(statusEl) statusEl.textContent = d.note || 'Worksheet ready';
+  } catch {
+    if(statusEl) statusEl.textContent = 'Network error';
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   AUTRON EXAM GALLERY
+═══════════════════════════════════════════════════════ */
+const EG_BOARDS = [
+  { id: 'gcse', name: 'GCSE', region: 'UK', level: 'Ages 14–16', desc: 'AQA, Edexcel, and OCR style structured questions, shorter marks, and extended responses.', subjects: ['Mathematics', 'Biology', 'Chemistry', 'Physics', 'English Literature', 'History'] },
+  { id: 'a-level', name: 'A-Level', region: 'UK', level: 'Ages 16–18', desc: 'Deep analytical mock papers with synoptic essays, multi-step calculations, and mark schemes.', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'History'] },
+  { id: 'ib', name: 'IB Diploma', region: 'International', level: 'SL / HL', desc: 'Criterion-based practice for Internal Assessments, Paper 1/2/3 styles, and TOK thinking.', subjects: ['Mathematics', 'Biology', 'Chemistry', 'Physics', 'Economics', 'English Literature'] },
+  { id: 'ap', name: 'AP Exams', region: 'US', level: 'College Board', desc: 'MCQ drills paired with FRQ practice rubrics across STEM and humanities AP courses.', subjects: ['Mathematics', 'Computer Science', 'Physics', 'Chemistry', 'Biology', 'History'] },
+  { id: 'sat', name: 'SAT', region: 'US', level: 'Digital SAT', desc: 'Reading & Writing evidence drills plus timed quantitative problem-solving sets.', subjects: ['Mathematics', 'English Literature', 'General'] },
+  { id: 'act', name: 'ACT', region: 'US', level: 'College prep', desc: 'Fast-paced English, Math, Reading, and Science reasoning practice under exam timing.', subjects: ['Mathematics', 'Biology', 'Physics', 'English Literature'] },
+  { id: 'leaving-cert', name: 'Leaving Cert', region: 'Ireland', level: 'Higher / Ordinary', desc: 'Structured long-question exam prep matched to Irish senior-cycle marking conventions.', subjects: ['Mathematics', 'Biology', 'Chemistry', 'Physics', 'Geography', 'History'] },
+  { id: 'junior-cert', name: 'Junior Cycle', region: 'Ireland', level: 'Junior Cert', desc: 'Foundational skills, short-answer drills, and clear worked examples for core subjects.', subjects: ['Mathematics', 'Biology', 'Geography', 'History', 'English Literature'] },
+  { id: 'jee', name: 'JEE Main & Advanced', region: 'India', level: 'Engineering', desc: 'High-rigour conceptual problems across Physics, Chemistry, and Mathematics.', subjects: ['Mathematics', 'Physics', 'Chemistry'] },
+  { id: 'neet', name: 'NEET', region: 'India', level: 'Medical', desc: 'High-yield Biology, Chemistry, and Physics recall and application practice.', subjects: ['Biology', 'Chemistry', 'Physics'] },
+  { id: 'abitur', name: 'Abitur', region: 'Europe', level: 'Germany', desc: 'Analytic and essay-based upper-secondary revision across science and humanities.', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'History', 'Economics'] },
+  { id: 'bac', name: 'Baccalauréat', region: 'Europe', level: 'France', desc: 'Structured synthesis, dissertation planning, and quantitative exercises.', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Economics', 'History', 'English Literature'] }
+];
+
+function egLoad(){
+  egRender();
+}
+
+function egRender(){
+  const host = document.getElementById('eg-grid');
+  if(!host) return;
+  const q = (document.getElementById('eg-search')?.value || '').trim().toLowerCase();
+  const region = document.getElementById('eg-region')?.value || 'all';
+  const rows = EG_BOARDS.filter(b => {
+    if(region !== 'all' && b.region !== region) return false;
+    if(!q) return true;
+    return (b.name + ' ' + b.region + ' ' + b.level + ' ' + b.desc + ' ' + b.subjects.join(' ')).toLowerCase().includes(q);
+  });
+  if(!rows.length){
+    host.innerHTML = '<div class="efb-saved-empty">No matching exam boards found. Try clearing your filter.</div>';
+    return;
+  }
+  host.innerHTML = rows.map(b => (
+    '<article class="eg-card">' +
+      '<div class="eg-card-top"><div class="eg-card-title">' + esc(b.name) + '</div><span class="badge badge-gold">' + esc(b.region) + '</span></div>' +
+      '<div class="efb-meta">' + esc(b.level) + '</div>' +
+      '<p class="eg-card-desc">' + esc(b.desc) + '</p>' +
+      '<div class="eg-chips">' + b.subjects.map(s => '<span class="eg-chip">' + esc(s) + '</span>').join('') + '</div>' +
+      '<div class="eg-actions">' +
+        '<button class="btn btn-primary btn-sm" onclick="egLaunchWorksheet(\'' + esc(b.id) + '\')">Worksheet</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="egLaunchRoadmap(\'' + esc(b.id) + '\')">Study Roadmap</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="egLaunchTutor(\'' + esc(b.id) + '\')">Ask Tutor</button>' +
+      '</div>' +
+    '</article>'
+  )).join('');
+}
+
+function egLaunchWorksheet(id){
+  const b = EG_BOARDS.find(x => x.id === id);
+  if(!b) return;
+  nav('horizon');
+  setTimeout(() => {
+    const t = document.getElementById('hz-topic');
+    const s = document.getElementById('hz-subject');
+    if(t) t.value = b.name + ' — ' + b.subjects[0] + ' Practice';
+    if(s) s.value = b.subjects[0];
+    hzState.stage = 3;
+    hzRenderMeta();
+  }, 60);
+}
+
+function egLaunchRoadmap(id){
+  const b = EG_BOARDS.find(x => x.id === id);
+  if(!b) return;
+  nav('roadmaps');
+  setTimeout(() => {
+    const t = document.getElementById('rm-topic');
+    const n = document.getElementById('rm-notes');
+    if(t) t.value = b.name + ' Revision Plan';
+    if(n) n.value = b.subjects.join('\n');
+  }, 60);
+}
+
+function egLaunchTutor(id){
+  const b = EG_BOARDS.find(x => x.id === id);
+  if(!b) return;
+  nav('tutor');
+  setTimeout(() => {
+    const inp = document.getElementById('tutor-input');
+    const mode = document.getElementById('tutor-mode');
+    if(mode){ mode.value = 'exam'; tutorSaveSettings(); }
+    if(inp) inp.value = 'Quiz me on a typical ' + b.name + ' ' + b.subjects[0] + ' question and mark my answer against the exam rubric.';
+  }, 60);
+}
+
+/* ═══════════════════════════════════════════════════════
+   FEYNMAN LAB
+═══════════════════════════════════════════════════════ */
+const FEY_STORE = 'qf_feynman_history';
+let feyLastResult = null;
+
+function feynmanLoad(){
+  feynmanRenderSaved();
+}
+
+function feynmanGetSaved(){
+  try {
+    const rows = JSON.parse(localStorage.getItem(FEY_STORE) || '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch { return []; }
+}
+
+function feynmanUseNote(){
+  try {
+    const notes = JSON.parse(localStorage.getItem('qf_notes') || '[]');
+    if(Array.isArray(notes) && notes.length){
+      const latest = notes[0];
+      const t = document.getElementById('fey-topic');
+      const s = document.getElementById('fey-source');
+      if(t && !t.value.trim()) t.value = latest.title || '';
+      if(s) s.value = latest.body || latest.content || '';
+      toast('Loaded latest note');
+      return;
+    }
+  } catch {}
+  toast('No saved notes found yet');
+}
+
+async function feynmanReview(){
+  const topic = (document.getElementById('fey-topic')?.value || '').trim();
+  const explanation = (document.getElementById('fey-explanation')?.value || '').trim();
+  const source = (document.getElementById('fey-source')?.value || '').trim();
+  const audience = document.getElementById('fey-audience')?.value || '12-year-old';
+  const statusEl = document.getElementById('fey-status');
+  const btn = document.getElementById('fey-go');
+  if(!topic){ toast('Enter a topic first'); return; }
+  if(explanation.split(/\s+/).filter(Boolean).length < 12){ toast('Write at least a sentence or two explaining the topic'); return; }
+  if(btn) btn.disabled = true;
+  if(statusEl) statusEl.textContent = 'Auditing explanation...';
+  try {
+    const r = await fetch('/api/v1/tools/feynman', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ topic, explanation, source, audience })
+    });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){
+      if(statusEl) statusEl.textContent = d.detail || 'Could not audit explanation';
+      return;
+    }
+    feyLastResult = { ...d, explanation, savedAt: Date.now() };
+    feynmanPaint(feyLastResult);
+    if(statusEl) statusEl.textContent = d.note || 'Review complete';
+  } catch {
+    if(statusEl) statusEl.textContent = 'Network error';
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+function feynmanPaint(d){
+  const empty = document.getElementById('fey-empty');
+  const res = document.getElementById('fey-result');
+  if(empty) empty.style.display = 'none';
+  if(res) res.style.display = 'block';
+  const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
+  set('fey-overall', String(d.overall ?? 0));
+  set('fey-verdict', d.verdict || 'Reviewed');
+  set('fey-meta', (d.topic || '') + ' · ' + (d.word_count || 0) + ' words · for ' + (d.audience || '12-year-old'));
+  set('fey-provider', d.provider || 'Local');
+  set('fey-simplified', d.simplified || '');
+
+  const scoresEl = document.getElementById('fey-scores');
+  if(scoresEl){
+    scoresEl.innerHTML = (Array.isArray(d.scores) ? d.scores : []).map(s => (
+      '<div class="efb-crit">' +
+        '<div class="efb-crit-head"><span class="efb-crit-name">' + esc(s.name || '') + '</span><span class="efb-crit-score">' + esc(String(s.score ?? 0)) + '/100</span></div>' +
+        '<div class="efb-bar"><div class="efb-bar-fill" style="width:' + Math.max(0, Math.min(100, Number(s.score) || 0)) + '%"></div></div>' +
+        '<div class="efb-crit-comment">' + esc(s.comment || '') + '</div>' +
+      '</div>'
+    )).join('');
+  }
+  const jWrap = document.getElementById('fey-jargon-wrap');
+  const jEl = document.getElementById('fey-jargon');
+  const jargon = Array.isArray(d.jargon) ? d.jargon : [];
+  if(jWrap) jWrap.style.display = jargon.length ? 'block' : 'none';
+  if(jEl) jEl.innerHTML = jargon.map(w => '<span class="fey-chip">' + esc(w) + '</span>').join('');
+
+  const listFill = (id, arr) => {
+    const el = document.getElementById(id);
+    if(el) el.innerHTML = (Array.isArray(arr) ? arr : []).map(x => '<li>' + esc(x) + '</li>').join('');
+  };
+  listFill('fey-gaps', d.gaps);
+  listFill('fey-analogies', d.analogies);
+  listFill('fey-next', d.next_steps);
+}
+
+function feynmanRetry(){
+  const el = document.getElementById('fey-explanation');
+  if(el) el.focus();
+  toast('Edit your draft and re-audit to beat your score');
+}
+
+function feynmanSave(){
+  if(!feyLastResult){ toast('Audit an explanation first'); return; }
+  const item = { id: 'fey_' + Date.now().toString(36), ...feyLastResult };
+  const rows = [item, ...feynmanGetSaved()].slice(0, 20);
+  try { localStorage.setItem(FEY_STORE, JSON.stringify(rows)); } catch {}
+  feynmanRenderSaved();
+  toast('Saved to Feynman history');
+}
+
+function feynmanRenderSaved(){
+  const host = document.getElementById('fey-saved');
+  if(!host) return;
+  const rows = feynmanGetSaved();
+  if(!rows.length){
+    host.innerHTML = '<div class="efb-saved-empty">No saved Feynman reviews yet.</div>';
+    return;
+  }
+  host.innerHTML = rows.map(r => (
+    '<div class="efb-saved-card">' +
+      '<button onclick="feynmanOpen(\'' + esc(r.id) + '\')"><b>' + esc(r.topic || 'Untitled') + '</b><small>' +
+      esc(String(r.overall ?? 0) + '/100 · ' + new Date(r.savedAt || Date.now()).toLocaleDateString()) +
+      '</small></button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="feynmanDelete(\'' + esc(r.id) + '\')">✕</button>' +
+    '</div>'
+  )).join('');
+}
+
+function feynmanOpen(id){
+  const item = feynmanGetSaved().find(r => r.id === id);
+  if(!item) return;
+  const t = document.getElementById('fey-topic');
+  const e = document.getElementById('fey-explanation');
+  if(t) t.value = item.topic || '';
+  if(e) e.value = item.explanation || '';
+  feyLastResult = item;
+  feynmanPaint(item);
+}
+
+function feynmanDelete(id){
+  const rows = feynmanGetSaved().filter(r => r.id !== id);
+  try { localStorage.setItem(FEY_STORE, JSON.stringify(rows)); } catch {}
+  feynmanRenderSaved();
+}

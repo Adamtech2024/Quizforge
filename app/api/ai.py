@@ -24,11 +24,13 @@ from app.schemas import (
     AIGenerateIn,
     AITextIn,
     EssayIn,
+    FeynmanIn,
     MindmapIn,
     PresentationIn,
     RewriteIn,
     RoadmapIn,
     SummarizeIn,
+    WorksheetIn,
 )
 from app.security import sanitize_filename, validate_external_url
 from app.services import extract as extract_service
@@ -631,4 +633,70 @@ async def essay_feedback(request: Request, data: EssayIn):
         log.exception("Essay marking failed; using heuristics")
 
     fallback["note"] = "AI was unavailable, so this is a heuristic review. Use it as a checklist, then ask a teacher for a full mark."
+    return fallback
+
+
+@router.post("/tools/feynman")
+async def feynman_review(request: Request, data: FeynmanIn):
+    """Evaluate a plain-English Feynman explanation and surface gaps."""
+    check_rate(request, "feynman", limit=30)
+    topic = tool_service.clean_text(data.topic)
+    explanation = tool_service.clean_text(data.explanation)
+    if len(re.findall(r"[A-Za-z0-9'’-]+", explanation)) < 12:
+        raise HTTPException(status_code=400, detail="Write at least a sentence or two explaining the topic.")
+
+    source = tool_service.clean_text(data.source)
+    audience = data.audience.strip() or "12-year-old"
+    fallback = tool_service.local_feynman(topic, explanation, source, audience)
+    try:
+        raw, provider = await generate(
+            tool_service.feynman_prompt(topic, explanation, source, audience),
+            [],
+            system="You are a sharp, encouraging Feynman-technique tutor. Return JSON only.",
+            temperature=0.35,
+            max_tokens=2048,
+        )
+        parsed = tool_service.parse_feynman(raw, topic, explanation, source, audience)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Feynman Lab falling back to local check: %s", exc)
+    except Exception:
+        log.exception("Feynman Lab failed; using local check")
+
+    fallback["note"] = "AI was unavailable, so this is a quick local clarity check."
+    return fallback
+
+
+@router.post("/tools/worksheet")
+async def horizon_worksheet(request: Request, data: WorksheetIn):
+    """Generate a stage-calibrated mastery worksheet for AuTron Horizon."""
+    check_rate(request, "worksheet", limit=30)
+    topic = tool_service.clean_text(data.topic)
+    if not topic:
+        raise HTTPException(status_code=400, detail="Enter a topic for the worksheet.")
+
+    subject = data.subject.strip() or "General"
+    grade = data.grade.strip() or "Grade 9"
+    source = tool_service.clean_text(data.source)
+    fallback = tool_service.local_worksheet(topic, subject, grade, data.stage, data.count, source)
+    try:
+        raw, provider = await generate(
+            tool_service.worksheet_prompt(topic, subject, grade, data.stage, data.count, source),
+            [],
+            system="You are a curriculum designer writing stage-calibrated mastery worksheets. Return JSON only.",
+            temperature=0.4,
+            max_tokens=3072,
+        )
+        parsed = tool_service.parse_worksheet(raw, topic, subject, grade, data.stage, data.count, source)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Horizon worksheet falling back to local templates: %s", exc)
+    except Exception:
+        log.exception("Horizon worksheet failed; using local templates")
+
+    fallback["note"] = "AI was unavailable, so a guided template worksheet was generated."
     return fallback

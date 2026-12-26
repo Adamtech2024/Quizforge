@@ -2277,6 +2277,16 @@ Jun,86</textarea>
           </label>
           <label class="chat-check"><input type="checkbox" id="tutor-deep" onchange="tutorSaveSettings()"/> Deep think</label>
           <label class="chat-check"><input type="checkbox" id="tutor-use-material" onchange="tutorSaveSettings()"/> Use material</label>
+          <label class="chat-inline">Voice pace
+            <select class="input chat-mode" id="tutor-voice-rate" onchange="tutorSaveSettings()">
+              <option value="0.75">0.75×</option>
+              <option value="0.85" selected>0.85×</option>
+              <option value="1">1.0×</option>
+              <option value="1.2">1.2×</option>
+              <option value="1.4">1.4×</option>
+            </select>
+          </label>
+          <button class="btn btn-secondary btn-sm" id="tutor-speak-btn" onclick="tutorSpeakLast()">🔊 Read reply</button>
           <span style="flex:1"></span>
           <button class="btn btn-secondary btn-sm" onclick="tutorExport()">Export .md</button>
           <button class="btn btn-ghost btn-sm" onclick="tutorDelete()">Delete</button>
@@ -3551,6 +3561,263 @@ Jun,86</textarea>
         </aside>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ══ AUTRON STUDY HUB (ONE-UPLOAD WORKSPACE) ════════ -->
+<div id="view-study-hub" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">✨ AuTron Study Hub</h1>
+      <p class="view-sub">One source, every study format. Drop notes, a file, or a link once — then launch summaries, flashcards, quizzes, mock papers, mind maps, podcasts, and tutors from the same grounded material.</p>
+    </div>
+
+    <div class="hub-layout">
+      <section class="hub-panel">
+        <div class="sum-panel-title">Shared Source</div>
+        <label class="conv-field"><span>Topic / title</span>
+          <input class="input" id="hub-title" placeholder="e.g. Cell Biology — Lecture 07"/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Paste notes, transcript, or syllabus</span>
+          <textarea class="textarea hub-source" id="hub-source" placeholder="Paste lecture notes, textbook text, or a transcript here…"></textarea>
+        </label>
+        <div class="sum-or"><span>or bring in a file / link</span></div>
+        <div class="sum-inline">
+          <input class="input" id="hub-url" placeholder="https://youtube.com/watch?v=... or article URL" autocomplete="off"/>
+          <button class="btn btn-secondary btn-sm" onclick="hubFetchUrl()">Fetch URL</button>
+        </div>
+        <div class="sum-inline" style="margin-top:10px">
+          <input class="input" id="hub-file" type="file" accept=".txt,.md,.pdf,.docx,.odt,.rtf,.png,.jpg,.jpeg,.webp"/>
+          <button class="btn btn-secondary btn-sm" onclick="hubUploadFile()">Extract file</button>
+        </div>
+        <div class="hub-actions-row">
+          <button class="btn btn-primary btn-sm" onclick="hubSavePack()">Save study pack</button>
+          <button class="btn btn-ghost btn-sm" onclick="hubClear()">Clear</button>
+          <span class="hub-status" id="hub-status"></span>
+        </div>
+      </section>
+
+      <section class="hub-panel">
+        <div class="sum-panel-title">Launch into any format</div>
+        <p class="hub-hint">Your current source is carried over automatically so every tool stays aligned to the same topic.</p>
+        <div class="hub-grid">
+          <button class="hub-card" onclick="hubLaunch('notes')"><span>🗒️</span><b>Notes</b><small>Open in Markdown &amp; LaTeX suite</small></button>
+          <button class="hub-card" onclick="hubLaunch('summarize')"><span>📄</span><b>Summary</b><small>Grounded key points &amp; quotes</small></button>
+          <button class="hub-card" onclick="hubLaunch('feynman')"><span>💡</span><b>Feynman Lab</b><small>Explain it simply &amp; find gaps</small></button>
+          <button class="hub-card" onclick="hubLaunch('tutor')"><span>🦉</span><b>AI Tutor</b><small>Attach material to Socratic chat</small></button>
+          <button class="hub-card" onclick="hubLaunch('visual-tutor')"><span>🎨</span><b>Visual Tutor</b><small>Step-by-step sketch &amp; narration</small></button>
+          <button class="hub-card" onclick="hubLaunch('mindmap')"><span>🧩</span><b>AI Mindmap</b><small>Expandable concept map</small></button>
+          <button class="hub-card" onclick="hubLaunch('presentation')"><span>📽️</span><b>Presentation</b><small>Build a visual slide deck</small></button>
+          <button class="hub-card" onclick="hubLaunch('podcast')"><span>🎧</span><b>Podcast</b><small>Two-host audio discussion</small></button>
+          <button class="hub-card" onclick="hubLaunch('roadmaps')"><span>🗺️</span><b>Study Roadmap</b><small>Day-by-day revision plan</small></button>
+          <button class="hub-card" onclick="hubLaunch('horizon')"><span>🏔️</span><b>AuTron Horizon</b><small>Stage-calibrated worksheet</small></button>
+          <button class="hub-card" onclick="hubLaunch('lecture')"><span>🎙️</span><b>Lecture</b><small>Highlights, terms &amp; notes</small></button>
+          <button class="hub-card" onclick="hubLaunch('create')"><span>⚡</span><b>Quiz / Cards</b><small>Generate practice questions</small></button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sec-h2" style="margin-top:28px">Saved study packs</div>
+    <div class="hub-saved" id="hub-saved"></div>
+  </div>
+</div>
+
+<!-- ══ AUTRON HORIZON (MASTERY ENGINE & WORKSHEETS) ══ -->
+<div id="view-horizon" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🏔️ AuTron Horizon</h1>
+      <p class="view-sub">Climb from First encounter to Fluent recall with guided worksheets calibrated to your grade, subject, and mastery stage.</p>
+    </div>
+
+    <div class="hz-top">
+      <div class="hz-stat"><span id="hz-level">Lv 1</span><small>Horizon Level</small></div>
+      <div class="hz-stat"><span id="hz-mastery">0%</span><small>Overall Mastery</small></div>
+      <div class="hz-stat"><span id="hz-done">0</span><small>Stages Cleared</small></div>
+      <div class="hz-stat"><span id="hz-world">Foundations</span><small>Current World</small></div>
+    </div>
+
+    <div class="hz-worlds" id="hz-worlds"></div>
+
+    <div class="hz-layout">
+      <section class="hz-panel">
+        <div class="sum-panel-title">Build a guided worksheet</div>
+        <div class="hz-fields">
+          <label class="conv-field"><span>Topic</span>
+            <input class="input" id="hz-topic" placeholder="e.g. Photosynthesis, Quadratic equations, World War I"/>
+          </label>
+          <label class="conv-field"><span>Subject</span>
+            <select class="input" id="hz-subject">
+              <option>Mathematics</option>
+              <option>Biology</option>
+              <option>Chemistry</option>
+              <option>Physics</option>
+              <option>History</option>
+              <option>English Literature</option>
+              <option>Computer Science</option>
+              <option>Economics</option>
+              <option>Geography</option>
+              <option selected>General</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Grade / pathway</span>
+            <select class="input" id="hz-grade">
+              <option>Grade 1–3</option>
+              <option>Grade 4–6</option>
+              <option>Grade 7–8</option>
+              <option selected>Grade 9–10</option>
+              <option>Grade 11–12</option>
+              <option>GCSE</option>
+              <option>A-Level</option>
+              <option>IB / AP</option>
+              <option>University</option>
+            </select>
+          </label>
+          <label class="conv-field"><span>Questions</span>
+            <select class="input" id="hz-count">
+              <option value="3">3</option>
+              <option value="5" selected>5</option>
+              <option value="7">7</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="hz-stages" id="hz-stages"></div>
+
+        <label class="conv-field" style="margin-top:10px"><span>Optional source notes (ground questions in your material)</span>
+          <textarea class="textarea hz-source" id="hz-source" placeholder="Paste key definitions, notes, or syllabus points…"></textarea>
+        </label>
+
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="hz-gen-btn" onclick="hzGenerate()">Generate worksheet →</button>
+          <button class="btn btn-secondary btn-sm" onclick="hzMarkComplete()">Mark stage mastered</button>
+          <span class="hub-status" id="hz-status"></span>
+        </div>
+      </section>
+
+      <section class="hz-panel">
+        <div class="hz-sheet-head">
+          <div>
+            <div class="sum-panel-title" id="hz-sheet-title">Guided Worksheet</div>
+            <div class="hub-hint" id="hz-sheet-meta">Pick a topic and stage, then generate a worksheet calibrated to what you can nearly do.</div>
+          </div>
+          <span class="badge badge-gold" id="hz-provider" style="display:none">AI</span>
+        </div>
+        <div id="hz-sheet" class="hz-sheet"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ AUTRON EXAM GALLERY ════════════════════════════ -->
+<div id="view-exam-gallery" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">🗂️ AuTron Exam Gallery</h1>
+      <p class="view-sub">Pick an exam board and subject to launch a board-aligned mock worksheet, study roadmap, or timed examination paper.</p>
+    </div>
+
+    <div class="eg-toolbar">
+      <input class="input eg-search" id="eg-search" placeholder="Search exam boards, subjects, or papers (e.g. GCSE, IB, SAT, JEE)…" oninput="egRender()"/>
+      <select class="input eg-select" id="eg-region" onchange="egRender()">
+        <option value="all">All regions</option>
+        <option value="UK">UK</option>
+        <option value="US">United States</option>
+        <option value="International">International</option>
+        <option value="Ireland">Ireland</option>
+        <option value="India">India</option>
+        <option value="Europe">Europe</option>
+      </select>
+    </div>
+
+    <div class="eg-grid" id="eg-grid"></div>
+  </div>
+</div>
+
+<!-- ══ FEYNMAN LAB ════════════════════════════════════ -->
+<div id="view-feynman" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">💡 Feynman Lab</h1>
+      <p class="view-sub">If you cannot explain it simply, you do not know it well enough yet. Teach a concept in plain words and let AuTron spot jargon, gaps, and analogies.</p>
+    </div>
+
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Teach the concept</div>
+        <label class="conv-field"><span>Topic</span>
+          <input class="input" id="fey-topic" placeholder="e.g. Supply and demand, Recursion, Mitosis"/>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Target audience</span>
+          <select class="input" id="fey-audience">
+            <option value="10-year-old">A 10-year-old</option>
+            <option value="12-year-old" selected>A 12-year-old</option>
+            <option value="high-school beginner">A high-school beginner</option>
+            <option value="busy parent">A busy non-expert</option>
+          </select>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Your explanation (plain language, no peeking!)</span>
+          <textarea class="textarea efb-source" id="fey-explanation" placeholder="Explain how it works, why it matters, and give an everyday example…"></textarea>
+        </label>
+        <label class="conv-field" style="margin-top:10px"><span>Optional reference notes (for gap checking)</span>
+          <textarea class="textarea" id="fey-source" style="min-height:90px" placeholder="Paste source notes to check which key ideas you missed…"></textarea>
+        </label>
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="fey-go" onclick="feynmanReview()">Audit my explanation →</button>
+          <button class="btn btn-secondary btn-sm" onclick="feynmanUseNote()">Use latest note</button>
+          <span class="hub-status" id="fey-status"></span>
+        </div>
+      </section>
+
+      <section class="efb-panel efb-report">
+        <div id="fey-empty" class="efb-empty">
+          <div style="font-size:32px">💡</div>
+          <h3>Ready for your explanation</h3>
+          <p>Write a short plain-English draft. You'll get Clarity, Simplicity, and Completeness scores, flagged jargon, gaps, analogies, and a tightened rewrite.</p>
+        </div>
+        <div id="fey-result" style="display:none">
+          <div class="efb-head">
+            <div class="efb-score-wrap">
+              <span class="efb-overall" id="fey-overall">0</span>
+              <span class="efb-overall-sub">/100</span>
+            </div>
+            <div>
+              <div class="efb-band" id="fey-verdict">Reviewed</div>
+              <div class="efb-meta" id="fey-meta"></div>
+            </div>
+            <span class="badge badge-gold" id="fey-provider" style="margin-left:auto">AI</span>
+          </div>
+          <div class="efb-criteria" id="fey-scores"></div>
+          <div class="efb-block" id="fey-jargon-wrap">
+            <div class="sum-block-title">Jargon to simplify</div>
+            <div class="fey-chips" id="fey-jargon"></div>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">Gaps &amp; misconceptions</div>
+            <ul class="efb-plan" id="fey-gaps"></ul>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">Try these analogies</div>
+            <ul class="efb-plan" id="fey-analogies"></ul>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">Tightened plain-English version</div>
+            <p class="fey-simplified" id="fey-simplified"></p>
+          </div>
+          <div class="efb-block">
+            <div class="sum-block-title">Next attempt</div>
+            <ul class="efb-plan" id="fey-next"></ul>
+          </div>
+          <div class="sum-actions">
+            <button class="btn btn-secondary btn-sm" onclick="feynmanRetry()">Refine my draft</button>
+            <button class="btn btn-primary btn-sm" onclick="feynmanSave()">Save to history</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="sec-h2" style="margin-top:28px">Saved Feynman reviews</div>
+    <div class="efb-saved" id="fey-saved"></div>
   </div>
 </div>
 

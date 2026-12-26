@@ -117,6 +117,22 @@ class EssayIn(BaseModel):
     level: str = Field(default="standard", max_length=40)
 
 
+class FeynmanIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    explanation: str = Field(min_length=1, max_length=20_000)
+    source: str = Field(default="", max_length=60_000)
+    audience: str = Field(default="12-year-old", max_length=60)
+
+
+class WorksheetIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    subject: str = Field(default="General", max_length=80)
+    grade: str = Field(default="Grade 9", max_length=40)
+    stage: int = Field(default=1, ge=1, le=4)
+    count: int = Field(default=5, ge=3, le=10)
+    source: str = Field(default="", max_length=40_000)
+
+
 class TutorMessage(BaseModel):
     role: str = Field(default="user", max_length=20)
     content: str = Field(default="", max_length=20_000)

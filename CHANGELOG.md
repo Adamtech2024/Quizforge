@@ -1794,3 +1794,29 @@ posts, and mailings are untouched.
 ### Note on Security & Polish
 
 - Items 1–3 (encrypting Classroom tokens at rest, tightening CSRF header requirement, and Alembic migrations for `gclass_*`) were intentionally left untouched for the owner to implement separately.
+
+---
+
+## Version 2.3 — Study Hub, AuTron Horizon, Exam Gallery, Feynman Lab & AI Tutor Voice (2026-12-20)
+
+### Added
+
+- **AuTron Study Hub (`study-hub`)** (`static/js/core/tools.js`, `templates/index.html`, `static/css/app.css`, `static/js/app.js`):
+  - One-upload study workspace where pasted notes, extracted files (`/api/v1/ai/upload`), or fetched web/YouTube URLs (`/api/v1/tools/summarize`) are saved as study packs (`localStorage`) and launched directly into **Notes**, **Summary**, **Feynman Lab**, **AI Tutor**, **Visual Tutor**, **AI Mindmap**, **Presentation**, **Podcast**, **Study Roadmap**, **AuTron Horizon**, **Lecture**, or **Quiz / Cards**.
+- **AuTron Horizon (`horizon`)** (`app/schemas.py`, `app/services/tools.py`, `app/api/ai.py`, `static/js/core/tools.js`, `templates/index.html`, `static/css/app.css`, `static/js/app.js`):
+  - Mastery ladder and guided worksheet generator across 6 themed worlds (`Foundations`, `Core Rules`, `Connections`, `Analysis`, `Synthesis`, `Mastery`) and 4 stages (`First encounter`, `Build the rule`, `Mixed practice`, `Fluent recall`), supporting Grade 1–12 and exam pathways with expandable hints, model answers, level progression, and local mastery tracking.
+  - New endpoint: `POST /api/v1/tools/worksheet` (`WorksheetIn`, `local_worksheet`, `worksheet_prompt`, `parse_worksheet`) with full local fallback.
+- **AuTron Exam Gallery (`exam-gallery`)** (`static/js/core/tools.js`, `templates/index.html`, `static/css/app.css`, `static/js/app.js`):
+  - Searchable, region-filterable catalogue of 12 major exam boards (`GCSE`, `A-Level`, `IB Diploma`, `AP`, `SAT`, `ACT`, `Leaving Cert`, `Junior Cycle`, `JEE`, `NEET`, `Abitur`, `Baccalauréat`) with one-click launches into **AuTron Horizon** worksheets, **Study Roadmaps**, and **AI Tutor** exam-coach mode.
+- **Feynman Lab (`feynman`)** (`app/schemas.py`, `app/services/tools.py`, `app/api/ai.py`, `static/js/core/tools.js`, `templates/index.html`, `static/css/app.css`, `static/js/app.js`):
+  - Plain-English explanation auditor that scores Clarity, Simplicity, and Completeness, flags unexplained jargon and missing concepts (with optional reference-note grounding), suggests analogies, provides a tightened plain-English rewrite, and keeps saved review history.
+  - New endpoint: `POST /api/v1/tools/feynman` (`FeynmanIn`, `local_feynman`, `feynman_prompt`, `parse_feynman`) with full local fallback.
+- **YouTube Summariser directory alias (`youtube-summarizer`)** (`static/js/core/tools.js`):
+  - Added a dedicated registry entry routing to `summarize` so YouTube summarisation is directly discoverable in the Tools directory.
+- **AI Tutor voice read-aloud & pace control** (`templates/index.html`, `static/js/app.js`):
+  - Added a **Read reply** button and speaking pace selector (`0.75×`, `0.85×`, `1.0×`, `1.2×`, `1.4×`, persisted to `qf_tutor_voice_rate`) using browser `speechSynthesis`.
+
+### Tests
+
+- Added `tests/test_study_improvements.py` covering `local_feynman`, `parse_feynman`, `POST /api/v1/tools/feynman`, `local_worksheet`, `parse_worksheet`, `POST /api/v1/tools/worksheet`, tool registry entries, and view/control IDs.
+- Verified with `node --check static/js/core/tools.js && node --check static/js/app.js`, `python3 -m py_compile`, and direct smoke assertions on the local services and parsers. Full `pytest` requires the Pydantic v2 environment (this Termux Python has Pydantic v1).
