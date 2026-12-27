@@ -113,7 +113,7 @@ def test_landing_shell_order_and_no_legacy_notes_box(client):
     positions = [html.index(m) for m in markers if m in html]
     assert len(positions) == len(markers), [m for m in markers if m not in html]
     assert positions == sorted(positions)
-    js = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text(encoding="utf-8")
     assert "/api/v1/public/featured-quizzes" in js
     assert "demoSection.hidden = !hasDemo" in js
     assert "nav('explore')" in js

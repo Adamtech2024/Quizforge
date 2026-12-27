@@ -202,14 +202,18 @@ def test_run_sh_uses_cpu_pocket_tts_install_and_uvx_index():
     script = (root / "run.sh").read_text()
     cpu_index = "https://download.pytorch.org/whl/cpu"
     assert f'TTS_CPU_INDEX="{cpu_index}"' in script
-    assert f"pip install pocket-tts --extra-index-url $TTS_CPU_INDEX" in script
-    assert f'uvx --index "$TTS_CPU_INDEX" pocket-tts' in script
-    assert f'uv tool run --index "$TTS_CPU_INDEX" pocket-tts' in script
+    assert f"pip install pocket-tts 'tokenizers<1' --extra-index-url $TTS_CPU_INDEX" in script
+    assert f'uvx --with "tokenizers<1" --index "$TTS_CPU_INDEX" pocket-tts' in script
+    assert f'uv tool run --with "tokenizers<1" --index "$TTS_CPU_INDEX" pocket-tts' in script
     # Never run plain uvx/pip without pinning the CPU PyTorch index.
     assert "start_tts uvx pocket-tts" not in script
     assert "start_tts uv tool run pocket-tts" not in script
+    # tokenizers 1.x removed get_vocab_size used by pocket-tts 4.x.
+    assert "ensure_pocket_tts_tokenizers" in script
+    assert "hasattr(tokenizers.Tokenizer, 'get_vocab_size')" in script
+    assert "tokenizers<1" in script
     docs = (root / "VOICE.md").read_text()
-    assert f"pip install pocket-tts --extra-index-url {cpu_index}" in docs
-    assert f"uvx --index {cpu_index} pocket-tts" in docs
+    assert f'pip install pocket-tts "tokenizers<1" --extra-index-url {cpu_index}' in docs
+    assert f'uvx --with "tokenizers<1" --index {cpu_index} pocket-tts' in docs
     env = (root / ".env.example").read_text()
-    assert f"pip install pocket-tts --extra-index-url {cpu_index}" in env
+    assert f'pip install pocket-tts "tokenizers<1" --extra-index-url {cpu_index}' in env

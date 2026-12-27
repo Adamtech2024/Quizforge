@@ -12,9 +12,11 @@
 #
 # Pocket TTS (https://github.com/kyutai-labs/pocket-tts) runs on CPU. Install
 # the CPU-only PyTorch build (avoids the ~3GB CUDA wheels on Linux):
-#   python3 -m pip install pocket-tts --extra-index-url https://download.pytorch.org/whl/cpu
+#   python3 -m pip install pocket-tts "tokenizers<1" --extra-index-url https://download.pytorch.org/whl/cpu
+# ("tokenizers<1" avoids the tokenizers 1.x API break that removes
+# Tokenizer.get_vocab_size and stops pocket-tts from loading its model.)
 # Without installing it, run.sh can use uvx with the same CPU index:
-#   uvx --index https://download.pytorch.org/whl/cpu pocket-tts serve
+#   uvx --with "tokenizers<1" --index https://download.pytorch.org/whl/cpu pocket-tts serve
 #
 # run.sh auto-starts Pocket TTS when POCKET_TTS_URL is blank (auto pair) and a
 # `pocket-tts` command, Python module, uvx/uv, or POCKET_TTS_BIN is available.
@@ -109,7 +111,7 @@ if ! "$PYTHON" -c "import pydantic; assert int(pydantic.VERSION.split('.')[0]) >
   exit 1
 fi
 
-mkdir -p var/uploads var/backups
+mkdir -p data/database data/uploads data/backups data/logs
 
 HOST="$(grep -E '^APP_HOST=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
 PORT="$(grep -E '^APP_PORT=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
@@ -124,7 +126,7 @@ export APP_PORT
 TTS_PORT=$((PORT + 1))
 TTS_PID=""
 APP_PID=""
-TTS_LOG="var/log/pocket-tts.log"
+TTS_LOG="data/logs/pocket-tts.log"
 TTS_CPU_INDEX="https://download.pytorch.org/whl/cpu"
 
 cleanup() {
@@ -166,10 +168,31 @@ fi
 POCKET_TTS_LOWER="$(printf '%s' "$POCKET_TTS_VALUE" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
 start_tts() {
-  mkdir -p var/log
+  mkdir -p data/logs
   : > "$TTS_LOG"
   "$@" serve --host 127.0.0.1 --port "$TTS_PORT" >>"$TTS_LOG" 2>&1 &
   TTS_PID=$!
+}
+
+ensure_pocket_tts_tokenizers() {
+  # pocket-tts 4.x calls Tokenizer.get_vocab_size(), which tokenizers 1.x
+  # removed. If an existing venv has tokenizers 1.x, install a compatible
+  # 0.x build before starting the server.
+  if ! "$PYTHON" -c "import tokenizers" >/dev/null 2>&1; then
+    return 0
+  fi
+  if "$PYTHON" -c "import tokenizers; raise SystemExit(0 if hasattr(tokenizers.Tokenizer, 'get_vocab_size') else 1)" >/dev/null 2>&1; then
+    return 0
+  fi
+  TTS_TOK_VERSION="$("$PYTHON" -c "import tokenizers; print(getattr(tokenizers, '__version__', 'unknown'))" 2>/dev/null || echo unknown)"
+  echo "Pocket TTS dependency mismatch: tokenizers $TTS_TOK_VERSION removed Tokenizer.get_vocab_size."
+  echo "Installing compatible tokenizers (<1) into $PYTHON ..."
+  if "$PYTHON" -m pip install --quiet "tokenizers<1"; then
+    echo "tokenizers compatibility fix installed."
+  else
+    echo "warning: could not install tokenizers<1 automatically." >&2
+    echo "Run: $PYTHON -m pip install 'tokenizers<1'" >&2
+  fi
 }
 
 if [ -n "$POCKET_TTS_LOWER" ]; then
@@ -188,37 +211,43 @@ else
   TTS_BIN="${POCKET_TTS_BIN-}"
   if port_open "$TTS_PORT"; then
     echo "Pocket TTS port $TTS_PORT already in use — using the service listening there"
-  elif [ -n "$TTS_BIN" ] && { [ -x "$TTS_BIN" ] || command -v "$TTS_BIN" >/dev/null 2>&1; }; then
-    start_tts "$TTS_BIN"
-  elif [ -x "./.venv/bin/pocket-tts" ]; then
-    start_tts "./.venv/bin/pocket-tts"
-  elif [ -x "$HOME/.local/bin/pocket-tts" ]; then
-    start_tts "$HOME/.local/bin/pocket-tts"
-  elif command -v pocket-tts >/dev/null 2>&1; then
-    start_tts pocket-tts
-  elif "$PYTHON" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('pocket_tts') else 1)" >/dev/null 2>&1; then
-    start_tts "$PYTHON" -m pocket_tts
-  elif [ "$(uname -o 2>/dev/null || true)" = "Android" ] || [ -n "${TERMUX_VERSION-}" ]; then
-    echo "Pocket TTS not installed for $PYTHON — read-aloud unavailable."
-    echo "On Linux/macOS/Windows install the CPU build with:"
-    echo "  $PYTHON -m pip install pocket-tts --extra-index-url $TTS_CPU_INDEX"
-    echo "On Android/Termux, use a supported PyTorch build or set POCKET_TTS_BIN / POCKET_TTS_URL."
-  elif command -v uvx >/dev/null 2>&1; then
-    # Always pin the CPU PyTorch index; plain PyPI pulls multi-GB CUDA wheels on Linux.
-    start_tts uvx --index "$TTS_CPU_INDEX" pocket-tts
-  elif command -v uv >/dev/null 2>&1; then
-    start_tts uv tool run --index "$TTS_CPU_INDEX" pocket-tts
   else
-    echo "Pocket TTS not found — read-aloud unavailable."
-    echo "Install the CPU build with:"
-    echo "  $PYTHON -m pip install pocket-tts --extra-index-url $TTS_CPU_INDEX"
-    echo "or install uv / set POCKET_TTS_BIN or POCKET_TTS_URL."
+    ensure_pocket_tts_tokenizers
+    if [ -n "$TTS_BIN" ] && { [ -x "$TTS_BIN" ] || command -v "$TTS_BIN" >/dev/null 2>&1; }; then
+      start_tts "$TTS_BIN"
+    elif [ -x "./.venv/bin/pocket-tts" ]; then
+      start_tts "./.venv/bin/pocket-tts"
+    elif [ -x "$HOME/.local/bin/pocket-tts" ]; then
+      start_tts "$HOME/.local/bin/pocket-tts"
+    elif command -v pocket-tts >/dev/null 2>&1; then
+      start_tts pocket-tts
+    elif "$PYTHON" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('pocket_tts') else 1)" >/dev/null 2>&1; then
+      start_tts "$PYTHON" -m pocket_tts
+    elif [ "$(uname -o 2>/dev/null || true)" = "Android" ] || [ -n "${TERMUX_VERSION-}" ]; then
+      echo "Pocket TTS not installed for $PYTHON — read-aloud unavailable."
+      echo "On Linux/macOS/Windows install the CPU build with:"
+      echo "  $PYTHON -m pip install pocket-tts 'tokenizers<1' --extra-index-url $TTS_CPU_INDEX"
+      echo "On Android/Termux, use a supported PyTorch build or set POCKET_TTS_BIN / POCKET_TTS_URL."
+    elif command -v uvx >/dev/null 2>&1; then
+      # Always pin the CPU PyTorch index; plain PyPI pulls multi-GB CUDA wheels on Linux.
+      start_tts uvx --with "tokenizers<1" --index "$TTS_CPU_INDEX" pocket-tts
+    elif command -v uv >/dev/null 2>&1; then
+      start_tts uv tool run --with "tokenizers<1" --index "$TTS_CPU_INDEX" pocket-tts
+    else
+      echo "Pocket TTS not found — read-aloud unavailable."
+      echo "Install the CPU build with:"
+      echo "  $PYTHON -m pip install pocket-tts 'tokenizers<1' --extra-index-url $TTS_CPU_INDEX"
+      echo "or install uv / set POCKET_TTS_BIN or POCKET_TTS_URL."
+    fi
   fi
   if [ -n "$TTS_PID" ]; then
     echo "Starting Pocket TTS on http://127.0.0.1:$TTS_PORT (log: $TTS_LOG)"
     sleep 1
     if ! kill -0 "$TTS_PID" 2>/dev/null; then
       echo "warning: Pocket TTS exited during startup — see $TTS_LOG (read-aloud unavailable)" >&2
+      if grep -q "get_vocab_size" "$TTS_LOG" 2>/dev/null; then
+        echo "hint: tokenizers 1.x is incompatible with pocket-tts; run: $PYTHON -m pip install 'tokenizers<1'" >&2
+      fi
       wait "$TTS_PID" 2>/dev/null || true
       TTS_PID=""
     fi

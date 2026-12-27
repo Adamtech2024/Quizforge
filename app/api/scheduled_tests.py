@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.gclass import _access_token, _connection, _google_error, _require_connection
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 from app.services import gclass as gclass_svc
 from app.services import scheduled_tests as svc

@@ -4,7 +4,7 @@ An all-in-one study platform: quizzes, flashcards, exams, AI study tools, and
 research/translation utilities. FastAPI + SQLite + a server-rendered shell with
 vanilla ES modules — no Node build step, no Docker.
 
-Version: **3.1.0** — see [BETA.md](BETA.md) for the release checklist.
+Version: **3.1.2** — see [BETA.md](BETA.md) for the release checklist.
 
 ---
 
@@ -32,7 +32,7 @@ cp .env.example .env
 | `SESSION_SECRET` | Signing key for sessions. Generate with `openssl rand -hex 32`. |
 | `APP_HOST` / `APP_PORT` | Bind address. `0.0.0.0` serves the whole LAN. |
 | `APP_BASE_URL` | Public URL, used to build OAuth and password-reset links. |
-| `DATABASE_URL` | `sqlite:///./var/quizforge.db` by default. |
+| `DATABASE_URL` | `sqlite:///./data/database/quizforge.db` by default. |
 | `OPENROUTER_API_KEY` | Enables the AI tools (free models). Optional — everything degrades gracefully without it. |
 
 **AI is OpenRouter-first**, then Gemini, then Ollama (`AI_PROVIDER_ORDER`). Every
@@ -44,7 +44,7 @@ Resend) is covered in `GMAIL-SMTP-SETUP.txt`; the default `EMAIL_PROVIDER=consol
 just logs mail to the terminal.
 
 Share/result cards (`/api/v1/og/...`) render with **Pillow** and the OFL fonts
-bundled in `static/fonts/` (Playfair Display + DM Sans); if Pillow is missing
+bundled in `website/static/fonts/` (Playfair Display + DM Sans); if Pillow is missing
 the endpoints return 503 and the rest of the app keeps working.
 
 ## Run
@@ -102,13 +102,51 @@ python3 -m pytest -q
 ## Project layout
 
 ```
-app/            FastAPI application (api/, services/, models, auth, migration)
-templates/      index.html — the single-page shell and all views
-static/         css/ and js/ (core registry + app.js)
-tests/          pytest suite
-var/            SQLite database, uploads, backups (gitignored)
-PLAN.md         build plan and roadmap
-CHANGELOG.md    one entry per patch, each revertible on its own
-AUDIT.md        security/data-integrity findings
-BETA.md         beta release checklist
+quizforge2/
+├── app/                  FastAPI application (account code lives in app/accounts/)
+│   ├── accounts/         accounts, authentication, OAuth and account migration helpers
+│   ├── api/              remaining HTTP API routers
+│   ├── services/         business logic and integrations
+│   └── models.py, db.py, config.py, main.py, ...
+├── website/              everything served to the browser
+│   ├── templates/        index.html — the single-page shell and all views
+│   └── static/           css/, js/, icons/, fonts/, vendor/katex/, manifest, sw.js
+├── database-updates/     Alembic migrations (alembic.ini, env.py, versions/)
+├── tests/                pytest suite
+├── improvement-list/     tracked notes, ideas, requested features, completed items
+│   ├── ui-bugs-and-screenshots/
+│   ├── ideas/
+│   ├── requested-features/
+│   └── completed/
+├── data/                 PRIVATE, gitignored runtime data
+│   ├── database/         SQLite database
+│   ├── uploads/          user uploads
+│   ├── backups/          automatic and pre-upgrade backups
+│   └── logs/             server logs (for example Pocket TTS)
+├── upgrade.sh            export an older QuizForge installation into a backup package
+├── update.sh             import an old installation, backup, .db or JSON into this version
+├── run.sh                start QuizForge (and Pocket TTS when available)
+├── requirements.txt      runtime Python dependencies
+├── requirements-dev.txt  test dependencies
+├── .env / .env.example   private configuration / example configuration
+├── CHANGELOG.md          release history, newest first
+├── LICENSE
+└── README.md
+```
+
+Additional guides: [OAUTH.md](OAUTH.md), [STT.md](STT.md), [VOICE.md](VOICE.md),
+[GMAIL-SMTP-SETUP.txt](GMAIL-SMTP-SETUP.txt), [BETA.md](BETA.md),
+[AUDIT.md](AUDIT.md), and [PLAN.md](PLAN.md).
+
+### Updating from an older QuizForge
+
+- `./upgrade.sh` inspects an old Version 2 / legacy installation and exports a portable backup package (database snapshot, JSON exports, uploads, manifest). It never modifies the original.
+- `./update.sh` backs up this installation, then imports an old folder, `.db`, or JSON/backup package safely with duplicate handling and validation.
+
+### Database migrations
+
+Alembic lives in `database-updates/`. Run from the project root:
+
+```bash
+python3 -m alembic -c database-updates/alembic.ini upgrade head
 ```

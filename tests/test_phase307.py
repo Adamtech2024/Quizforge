@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_version_and_changelog_307(client):
-    assert __version__ == "3.1.0"
-    assert "Version: **3.1.0**" in (ROOT / "README.md").read_text()
+    assert __version__ == "3.1.2"
+    assert "Version: **3.1.2**" in (ROOT / "README.md").read_text()
     changelog = (ROOT / "CHANGELOG.md").read_text()
     assert "Version 3.0.7" in changelog and "Version 3.1" in changelog
     headings = [line for line in changelog.splitlines() if line.startswith("## ")]
@@ -21,11 +21,11 @@ def test_version_and_changelog_307(client):
     assert "newest first" in changelog.lower()
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["version"] == "3.1.0"
+    assert health.json()["version"] == "3.1.2"
 
 
 def test_pwa_manifest_is_polished_and_icons_exist():
-    manifest = json.loads((ROOT / "static" / "manifest.json").read_text())
+    manifest = json.loads((ROOT / "website" / "static" / "manifest.json").read_text())
     assert manifest["name"] == "QuizForge — Study smarter"
     assert manifest["short_name"] == "QuizForge"
     assert manifest["display"] == "standalone"
@@ -37,12 +37,12 @@ def test_pwa_manifest_is_polished_and_icons_exist():
     assert "192x192" in sizes and "512x512" in sizes
     for icon in manifest["icons"]:
         if icon["src"].startswith("/static/"):
-            path = ROOT / icon["src"].lstrip("/")
+            path = ROOT / "website" / icon["src"].lstrip("/")
             assert path.is_file(), icon["src"]
     assert len(manifest.get("shortcuts", [])) >= 3
     assert all(s.get("url", "").startswith("/") for s in manifest["shortcuts"])
 
-    html = (ROOT / "templates" / "index.html").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     assert '<link rel="manifest" href="/static/manifest.json">' in html
     assert 'name="apple-mobile-web-app-capable" content="yes"' in html
     assert 'rel="apple-touch-icon"' in html
@@ -51,11 +51,11 @@ def test_pwa_manifest_is_polished_and_icons_exist():
 
 
 def test_service_worker_and_install_flow():
-    sw = (ROOT / "static" / "sw.js").read_text()
-    assert "quizforge-pwa-v3.1.0" in sw
+    sw = (ROOT / "website" / "static" / "sw.js").read_text()
+    assert "quizforge-pwa-v3.1.2" in sw
     assert "You're offline" in sw
     assert "networkFirst" in sw
-    js = (ROOT / "static" / "js" / "app.js").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
     assert "beforeinstallprompt" in js
     assert "qfInstallApp" in js and "appinstalled" in js
     assert "navigator.serviceWorker.register('/static/sw.js')" in js
@@ -64,7 +64,7 @@ def test_service_worker_and_install_flow():
 
 
 def test_landing_footer_links_column_and_socials():
-    html = (ROOT / "templates" / "index.html").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     landing = html[html.index('id="view-home"'):html.index("<!-- ══ EXPLORE")]
     footer = landing[landing.index('<footer class="lp-footer">'):landing.index('</footer>')]
     assert "<h4>Links</h4>" in footer
@@ -91,7 +91,7 @@ def test_pwa_icon_pngs_are_valid():
         ("icon-maskable-512.png", (512, 512)),
         ("apple-touch-icon.png", (180, 180)),
     ):
-        path = ROOT / "static" / "icons" / name
+        path = ROOT / "website" / "static" / "icons" / name
         assert path.is_file()
         with Image.open(path) as img:
             assert img.size == size

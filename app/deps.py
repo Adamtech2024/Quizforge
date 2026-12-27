@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import resolve_session, validate_csrf
+from app.accounts.auth import resolve_session, validate_csrf
 from app.db import get_db
 
 

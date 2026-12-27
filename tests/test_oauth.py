@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app import models
 from app.config import settings
 from app.db import SessionLocal
-from app.oauth import OAuthError, resolve_user
+from app.accounts.oauth import OAuthError, resolve_user
 from tests.helpers import auth_headers, signup
 
 
@@ -113,8 +113,8 @@ def test_google_callback_creates_user_and_session(client, monkeypatch):
         start = client.get("/api/v1/auth/google/start", follow_redirects=False)
         state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
 
-        monkeypatch.setattr("app.api.oauth.exchange_code", fake_exchange)
-        monkeypatch.setattr("app.api.oauth.fetch_profile", fake_profile)
+        monkeypatch.setattr("app.accounts.api_oauth.exchange_code", fake_exchange)
+        monkeypatch.setattr("app.accounts.api_oauth.fetch_profile", fake_profile)
 
         callback = client.get(
             f"/api/v1/auth/google/callback?code=good-code&state={state}",

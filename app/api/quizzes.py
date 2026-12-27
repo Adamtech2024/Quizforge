@@ -49,7 +49,7 @@ def register_play(
     quiz_id: str,
     db: Session = Depends(get_db),
 ):
-    """Increment the public play counter once per view."""
+    """Increment the public play counter once per play."""
     quiz = db.scalar(
         select(models.Quiz).where(
             or_(models.Quiz.id == quiz_id, models.Quiz.share_slug == quiz_id)

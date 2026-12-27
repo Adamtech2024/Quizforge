@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api import ai as ai_api
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 from app.schemas import ParentLinkCodeIn, ParentLinkStatusIn, ParentMessageIn
 from app.services import classrooms as svc

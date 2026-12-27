@@ -18,7 +18,7 @@
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=24">
+<link rel="stylesheet" href="/static/css/app.css?v=25">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
@@ -589,7 +589,7 @@
 <!-- ══ PLAY ══════════════════════════════════════════ -->
 <div id="view-play" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitPlay()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitPlay()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="play-title">Quiz</div>
       <span class="badge badge-gold" id="play-badge">Study</span>
@@ -997,7 +997,7 @@
 <!-- ══ FLASHCARDS ══════════════════════════════════════ -->
 <div id="view-flashcards" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitFlashcards()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitFlashcards()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="fc-title">Flashcards</div>
       <span class="badge badge-gold" id="fc-badge"> Flashcards</span>
@@ -1073,7 +1073,7 @@
 <!-- ══ EXAM PAPER ══════════════════════════════════════ -->
 <div id="view-exam" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitExam()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitExam()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="exam-title">Mock Exam</div>
       <span class="badge badge-gold"> Exam Paper</span>
@@ -1146,7 +1146,7 @@
 <!-- ══ MATCH GAME ══════════════════════════════════════ -->
 <div id="view-match" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitMatch()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitMatch()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="match-title">Match Game</div>
       <span class="badge badge-gold"> Match</span>
@@ -1204,7 +1204,7 @@
 <!-- ══ SPEED QUIZ ══════════════════════════════════════ -->
 <div id="view-speed" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitSpeed()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitSpeed()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="speed-title">Speed Quiz</div>
       <span class="badge badge-gold"> Speed Quiz</span>
@@ -1242,7 +1242,7 @@
 <!-- ══ MEMORY GAME ═════════════════════════════════════ -->
 <div id="view-memory" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitMemory()" aria-label="Back" title="Back"></button>
+    <button class="btn btn-ghost btn-back" onclick="exitMemory()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="memory-title">Memory</div>
       <span class="badge badge-gold"> Memory</span>
@@ -4524,8 +4524,9 @@ Jun,86</textarea>
     </div>
   </div>
 </div>
-<script src="/static/js/core/tools.js"></script>
-<script src="/static/js/i18n.js?v=2"></script>
-<script src="/static/js/app.js?v=31"></script>
+<script src="/static/js/core/tools.js?v=32"></script>
+<script src="/static/js/i18n-data.js?v=1"></script>
+<script src="/static/js/i18n.js?v=3"></script>
+<script src="/static/js/app.js?v=32"></script>
 </body>
 </html>

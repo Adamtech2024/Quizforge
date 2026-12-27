@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app import models
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 from app.schemas import (
     FormulaSheetIn,

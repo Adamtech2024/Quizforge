@@ -10,6 +10,13 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import settings
 
+if settings.database_url.startswith("sqlite:///") and not settings.database_url.endswith(":memory:"):
+    from pathlib import Path as _Path
+
+    _db_path = _Path(settings.database_url[len("sqlite:///"):])
+    if _db_path.parent:
+        _db_path.parent.mkdir(parents=True, exist_ok=True)
+
 
 class Base(DeclarativeBase):
     pass

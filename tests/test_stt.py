@@ -157,8 +157,8 @@ def test_stt_endpoint_maps_service_errors(client, monkeypatch):
 
 
 def test_frontend_uses_whisper_stt_not_browser_recognition():
-    js = (ROOT / "static" / "js" / "app.js").read_text()
-    html = (ROOT / "templates" / "index.html").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     main = (ROOT / "app" / "main.py").read_text()
     assert "SpeechRecognition" not in js
     assert "webkitSpeechRecognition" not in js

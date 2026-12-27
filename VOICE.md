@@ -15,7 +15,7 @@ unavailable message instead of speaking with device voices.
 - `./run.sh` starts it automatically on that paired port when a `pocket-tts`
   command, Python module (`python -m pocket_tts`), project/user local binary,
   `uvx`/`uv` (pinned to the CPU index), or `POCKET_TTS_BIN` is available, and
-  stops it with the app. Log: `var/log/pocket-tts.log`.
+  stops it with the app. Log: `data/logs/pocket-tts.log`.
 - `POCKET_TTS_URL=off` disables server voices (read-aloud becomes unavailable).
   An explicit `POCKET_TTS_URL` uses an external Pocket TTS server instead.
 - `GET /api/v1/tts/voices` only lists Pocket voices while its `/health` endpoint
@@ -29,16 +29,18 @@ unavailable message instead of speaking with device voices.
 ## Install Pocket TTS (CPU)
 
 On Linux, plain `pip install pocket-tts` pulls the multi-GB CUDA wheels. Use
-the CPU index (~200 MB instead of roughly 3 GB):
+the CPU index (~200 MB instead of roughly 3 GB). Also pin `tokenizers<1`:
+tokenizers 1.x removed `Tokenizer.get_vocab_size()`, which pocket-tts 4.x
+still calls when loading its model.
 
 ```bash
-python3 -m pip install pocket-tts --extra-index-url https://download.pytorch.org/whl/cpu
+python3 -m pip install pocket-tts "tokenizers<1" --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
 To run without installing (requires `uv`), pass the same index to `uvx`:
 
 ```bash
-uvx --index https://download.pytorch.org/whl/cpu pocket-tts serve
+uvx --with "tokenizers<1" --index https://download.pytorch.org/whl/cpu pocket-tts serve
 ```
 
 On Android/Termux, standard PyTorch wheels are not available; install a

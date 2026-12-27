@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import __version__, models
 from app.api import admin as admin_api
 from app.api import ai as ai_api
-from app.api import auth as auth_api
+from app.accounts import api_auth as auth_api
 from app.api import bank as bank_api
 from app.api import bulk_io as bulk_io_api
 from app.api import classrooms as classrooms_api
@@ -29,7 +29,7 @@ from app.api import gclass as gclass_api
 from app.api import mailings as mailings_api
 from app.api import media as media_api
 from app.api import notes as notes_api
-from app.api import oauth as oauth_api
+from app.accounts import api_oauth as oauth_api
 from app.api import og as og_api
 from app.api import parent as parent_api
 from app.api import public as public_api
@@ -57,7 +57,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
-STATIC_DIR = settings.base_dir / "static"
+STATIC_DIR = settings.base_dir / "website" / "static"
 
 
 @asynccontextmanager
@@ -196,7 +196,7 @@ async def csrf_protection(request: Request, call_next):
         from datetime import datetime, timezone
 
         from app import models
-        from app.auth import SESSION_COOKIE
+        from app.accounts.auth import SESSION_COOKIE
         from app.db import SessionLocal
         from app.security import hash_token
 

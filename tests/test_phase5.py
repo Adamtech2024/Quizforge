@@ -108,7 +108,7 @@ def test_whiteboard_endpoint_falls_back_when_ai_unavailable(client, monkeypatch)
 
 
 def test_footer_information_pages_and_tutorial_markup():
-    html = (ROOT / "templates" / "index.html").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     for heading in ("Resources", "Legal", "Company"):
         assert f"<h4>{heading}</h4>" in html
     for label, view in (
@@ -143,7 +143,7 @@ def test_footer_information_pages_and_tutorial_markup():
 
 
 def test_i18n_catalogue_covers_requested_languages():
-    js = (ROOT / "static" / "js" / "i18n.js").read_text()
+    js = (ROOT / "website" / "static" / "js" / "i18n.js").read_text()
     for code in ('"es"', '"fr"', '"it"', '"de"', '"ga"', '"ps"', '"hi"', '"ur"', '"zh"', '"ar"', '"pt"', '"ja"', '"ru"', '"id"', '"ms"'):
         assert code in js
     assert "qfSetLanguage" in js and "qfCurrentLanguage" in js
@@ -151,15 +151,15 @@ def test_i18n_catalogue_covers_requested_languages():
 
 
 def test_phase5_frontend_cache_bump_and_scripts():
-    html = (ROOT / "templates" / "index.html").read_text()
-    assert '/static/css/app.css?v=24' in html
-    assert '/static/js/app.js?v=31' in html
-    assert '/static/js/i18n.js?v=2' in html
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
+    assert '/static/css/app.css?v=25' in html
+    assert '/static/js/app.js?v=32' in html
+    assert '/static/js/i18n.js?v=3' in html
 
 
 def test_custom_dropdowns_are_portalled_and_viewport_safe():
-    js = (ROOT / "static" / "js" / "app.js").read_text()
-    css = (ROOT / "static" / "css" / "app.css").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     assert "document.body||document.documentElement).appendChild(menu)" in js
     assert "positionMenu(wrap)" in js and "qf-dd-menu:not([hidden])" in js
     assert ".qf-dd-menu{position:fixed" in css
@@ -170,9 +170,9 @@ def test_custom_dropdowns_are_portalled_and_viewport_safe():
 
 
 def test_pocket_tts_only_voice_and_ui_icon_fixes():
-    js = (ROOT / "static" / "js" / "app.js").read_text()
-    html = (ROOT / "templates" / "index.html").read_text()
-    css = (ROOT / "static" / "css" / "app.css").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
+    css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     tts = (ROOT / "app" / "api" / "tts.py").read_text()
 
     # No browser speech synthesis path remains in the frontend.
@@ -188,7 +188,7 @@ def test_pocket_tts_only_voice_and_ui_icon_fixes():
 
     # Tutorial / modal close button now draws a visible X, plus back icons.
     assert ".modal-close::before" in css and ".modal-close::after" in css
-    assert ".btn-icon::before" in css
+    assert ".btn-back::before" in css
 
     # Flashcard faces share one grid cell so tall backs no longer overlap ratings.
     assert ".fc-front,.fc-back{position:relative" in css
@@ -199,12 +199,42 @@ def test_pocket_tts_only_voice_and_ui_icon_fixes():
 
 
 def test_no_browser_tts_and_network_first_sw():
-    js = (ROOT / "static" / "js" / "app.js").read_text()
-    sw = (ROOT / "static" / "sw.js").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    sw = (ROOT / "website" / "static" / "sw.js").read_text()
     assert "new SpeechSynthesisUtterance" not in js
     assert "speechSynthesis.speak" not in js
     assert "qfSpeakDescription" not in js
     # The only Audio construction is Pocket TTS playback.
     assert js.count("new Audio(") == 1
-    assert "quizforge-pwa-v3.1.0" in sw
+    assert "quizforge-pwa-v3.1.2" in sw
     assert "Network-first" in sw
+
+
+def test_i18n_dictionary_covers_all_languages_and_ui_strings():
+    import json as _json
+    from pathlib import Path as _Path
+
+    root = _Path(__file__).resolve().parent.parent
+    data_js = (root / "website" / "static" / "js" / "i18n-data.js").read_text(encoding="utf-8")
+    payload = _json.loads(data_js[len("window.QF_I18N = "):].rstrip(";\n"))
+    keys = payload["keys"]
+    data = payload["data"]
+    assert len(keys) > 2000
+    expected_langs = {"es", "fr", "it", "de", "ga", "pt", "nl", "pl", "ru", "uk", "ar", "ur", "ps", "fa", "hi", "bn", "zh", "ja", "ko", "id", "ms", "tr", "vi"}
+    assert expected_langs <= set(data)
+    for lang in expected_langs:
+        assert len(data[lang]) == len(keys), lang
+    idx = {k: i for i, k in enumerate(keys)}
+    for key in ("Settings", "Dark Mode", "Learn Anything", "Whiteboard", "Resources", "Privacy Policy", "Help Center"):
+        assert key in idx, key
+        for lang in ("es", "fr", "de", "ar", "zh", "ja"):
+            assert data[lang][idx[key]], (lang, key)
+    html = (root / "website" / "templates" / "index.html").read_text(encoding="utf-8")
+    assert '/static/js/i18n-data.js?v=1' in html
+    assert '/static/js/i18n.js?v=3' in html
+    engine = (root / "website" / "static" / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert "'alt'" in engine and "option" not in engine.split("SKIP_TAGS = new Set(")[1].split(")")[0]
+    assert ".modal-ov" in engine and "#toasts" in engine and ".qf-dd-menu" in engine
+    assert "translateDocumentMeta" in engine
+    # Technical/maths tokens are not machine-translated.
+    assert "sin" not in idx and "cos" not in idx and "PNG" not in idx

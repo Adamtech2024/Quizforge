@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import (
+from app.accounts.auth import (
     clear_session_cookies,
     create_session,
     create_user,
@@ -100,7 +100,7 @@ def me(user: models.User = Depends(require_user)):
 
 @router.get("/csrf")
 def csrf_token(request: Request, db: Session = Depends(get_db)):
-    from app.auth import resolve_session
+    from app.accounts.auth import resolve_session
 
     _, session = resolve_session(db, request)
     if session is None:

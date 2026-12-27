@@ -13,13 +13,13 @@ from app.config import settings
 SITE_TITLE = "QuizForge — Turn anything you study into a quiz"
 SITE_DESCRIPTION = (
     "Paste notes, a PDF, or a link — QuizForge's AI turns it into quizzes, flashcards, "
-    "and exams in seconds, then helps you master them with 41 free study tools. "
+    "and exams in seconds, then helps you master them with 54 free study tools. "
     "No ads, no paywall."
 )
 
 
 def index_path():
-    return settings.base_dir / "templates" / "index.html"
+    return settings.base_dir / "website" / "templates" / "index.html"
 
 
 def esc_attr(value: str) -> str:

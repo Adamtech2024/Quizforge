@@ -18,7 +18,7 @@ Questions, and AuTron Mailings. Nothing in the catalogue is `soon`.
       - Leave `APP_ENV=development` if you want plain-HTTP LAN logins to work.
 - [ ] `APP_BASE_URL` matches the public URL (`https://quizforge.tunnelmy.app`).
 - [ ] `DATABASE_URL` points at the real database; take a backup first:
-      `cp var/quizforge.db var/backups/quizforge-$(date +%F).db`
+      `cp data/database/quizforge.db data/backups/quizforge-$(date +%F).db`
 - [ ] At least one AI provider is configured **or** you accept the local
       fallbacks (`OPENROUTER_API_KEY` is the recommended one).
 - [ ] OAuth redirect URIs in the Google/GitHub consoles match
@@ -67,7 +67,7 @@ Questions, and AuTron Mailings. Nothing in the catalogue is `soon`.
 git reset --hard patch-10        # or: git revert patch-11
 
 # Restore the database if needed
-cp var/backups/quizforge-<date>.db var/quizforge.db
+cp data/backups/quizforge-<date>.db data/database/quizforge.db
 
 # Restart the service
 ./run.sh

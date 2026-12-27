@@ -264,6 +264,10 @@ def _migrate_user(
             except (TypeError, ValueError):
                 continue
         blob["scores"] = cleaned_scores
+    known_storage_keys = {"quizzes", "attempts", "likes", "activity", "progress", "scores"}
+    for key, value in storage.items():
+        if key not in known_storage_keys and key not in blob:
+            blob[key] = value
     if user.storage is None:
         user.storage = models.UserStorage(user_id=user.id, data=blob)
         db.add(user.storage)

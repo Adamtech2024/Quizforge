@@ -10,7 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import models
-from app.auth import get_optional_user, require_user
+from app.accounts.auth import get_optional_user, require_user
 from app.db import get_db
 from app.services import bulk_io
 from app.services.rate_limit import check_rate

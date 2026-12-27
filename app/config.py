@@ -175,9 +175,9 @@ settings = Settings(
     cookie_secure=_bool("COOKIE_SECURE", True) and _str("APP_ENV", "development").lower() not in {"dev", "development", "local"},
     cookie_samesite=_str("COOKIE_SAMESITE", "lax"),
 
-    database_url=_sqlite_url(_str("DATABASE_URL", "sqlite:///./var/quizforge.db")),
-    upload_dir=_absolute_path("UPLOAD_DIR", "var/uploads"),
-    backup_dir=_absolute_path("BACKUP_DIR", "var/backups"),
+    database_url=_sqlite_url(_str("DATABASE_URL", "sqlite:///./data/database/quizforge.db")),
+    upload_dir=_absolute_path("UPLOAD_DIR", "data/uploads"),
+    backup_dir=_absolute_path("BACKUP_DIR", "data/backups"),
 
     google_client_id=_str("GOOGLE_CLIENT_ID"),
     google_client_secret=_str("GOOGLE_CLIENT_SECRET"),
@@ -229,7 +229,7 @@ settings = Settings(
     smtp_tls=_bool("SMTP_TLS", True),
 
     admin_emails=tuple(e.lower() for e in _csv("ADMIN_EMAILS")),
-    legacy_data_dir=_absolute_path("LEGACY_DATA_DIR", "quizforge-original/data"),
+    legacy_data_dir=_absolute_path("LEGACY_DATA_DIR", "data/legacy-data"),
     migrate_on_start=_bool("MIGRATE_ON_START", False),
     redis_url=_str("REDIS_URL"),
 )

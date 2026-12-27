@@ -13,7 +13,7 @@ from app import models
 from app.api import gclass as gclass_api
 from app.config import settings
 from app.db import SessionLocal
-from app.oauth import CLASSROOM_SCOPES
+from app.accounts.oauth import CLASSROOM_SCOPES
 from app.security import hash_token
 from app.services import gclass
 from app.services.gclass import GClassAPIError, GClassAuthError

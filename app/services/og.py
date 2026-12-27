@@ -35,7 +35,7 @@ GOLD_LINE = (62, 55, 33)
 MUTED = (140, 133, 120)
 TEXT = (240, 236, 222)
 
-_FONT_DIR = Path(__file__).resolve().parents[2] / "static" / "fonts"
+_FONT_DIR = Path(__file__).resolve().parents[2] / "website" / "static" / "fonts"
 
 _SYSTEM_FONTS = {
     "serif": [

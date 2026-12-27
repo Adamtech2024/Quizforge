@@ -25,10 +25,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import require_user, resolve_session
+from app.accounts.auth import require_user, resolve_session
 from app.config import settings
 from app.db import get_db
-from app.oauth import (
+from app.accounts.oauth import (
     OAuthError,
     STATE_MAX_AGE,
     build_classroom_authorize_url,

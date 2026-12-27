@@ -1396,10 +1396,35 @@ function likeQuiz(){
 ═══════════════════════════════════════════════════════ */
 function startPlay(mode,requestedCount){
   if(!currentQuiz||!(currentQuiz.questions||[]).length){toast(' No questions in this quiz','warn');return}
-  const quizzes=DB.get('quizzes')||[];
-  const idx=quizzes.findIndex(q=>q.id===currentQuiz.id);
-  if(idx>=0){quizzes[idx].plays=(quizzes[idx].plays||0)+1;DB.set('quizzes',quizzes)}
-  currentQuiz.plays=(currentQuiz.plays||0)+1;
+  // Count each play exactly once. The server /play response is authoritative
+  // when online; offline or private quizzes fall back to one local increment
+  // which later syncs via max() (never additive).
+  const recordLocalPlay=()=>{
+    const prev=Number(currentQuiz.plays)||0;
+    currentQuiz.plays=prev+1;
+    const list=DB.get('quizzes')||[];
+    const qi=list.findIndex(q=>q.id===currentQuiz.id);
+    if(qi>=0){list[qi].plays=Math.max(Number(list[qi].plays)||0,currentQuiz.plays);DB.set('quizzes',list);}
+    if(activeView==='detail'){const el=document.getElementById('d-plays');if(el)el.textContent=(currentQuiz.plays||0).toLocaleString()+' plays';}
+  };
+  const applyServerPlays=(serverPlays)=>{
+    const value=Math.max(Number(currentQuiz.plays)||0,Number(serverPlays)||0);
+    currentQuiz.plays=value;
+    const list=DB.get('quizzes')||[];
+    const qi=list.findIndex(q=>q.id===currentQuiz.id);
+    if(qi>=0 && Number(list[qi].plays||0)<value){list[qi].plays=value;DB.set('quizzes',list);}
+    if(activeView==='detail'){const el=document.getElementById('d-plays');if(el)el.textContent=value.toLocaleString()+' plays';}
+  };
+  if(currentQuiz.id){
+    fetch('/api/v1/quizzes/'+encodeURIComponent(currentQuiz.id)+'/play',{method:'POST'})
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{
+        if(d&&typeof d.plays==='number')applyServerPlays(d.plays);
+        else recordLocalPlay();
+      }).catch(recordLocalPlay);
+  }else{
+    recordLocalPlay();
+  }
   addActivity('play',`Played <strong>"${currentQuiz.title}"</strong> in ${mode} mode`);
   const requested=typeof requestedCount==='number'?requestedCount:(parseInt((document.getElementById('play-count')||{}).value||'0',10)||0);
   let allQ=shuffle([...currentQuiz.questions]);
@@ -1654,7 +1679,7 @@ function endPlay(){
   const scores=DB.get('scores')||[];
   scores.push(pct);DB.set('scores',scores.slice(-20));
   // Save detailed attempt
-  const attempt={quizId:currentQuiz.id,quizTitle:currentQuiz.title,
+  const attempt={id:'att_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),quizId:currentQuiz.id,quizTitle:currentQuiz.title,
     score:playState.score,total:totalQ,percentage:pct,mode:playState.mode,
     date:Date.now(),elapsed:playState.elapsed,
     answers:(playState.answers||[]).map(a=>({questionIndex:a.questionIndex,selected:a.selected,correct:!!a.correct}))};

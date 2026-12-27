@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app import models
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 
 router = APIRouter(prefix="/api/v1/bank", tags=["question-bank"])

@@ -116,8 +116,8 @@ def test_worksheet_endpoint_local_fallback(client, monkeypatch):
 
 
 def test_new_tools_registered_and_views_exist():
-    tools_js = (ROOT / "static" / "js" / "core" / "tools.js").read_text(encoding="utf-8")
-    index_html = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+    tools_js = (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text(encoding="utf-8")
+    index_html = (ROOT / "website" / "templates" / "index.html").read_text(encoding="utf-8")
     for slug in ("study-hub", "horizon", "exam-gallery", "feynman", "youtube-summarizer"):
         assert f'slug: "{slug}"' in tools_js
     for view_id in ("view-study-hub", "view-horizon", "view-exam-gallery", "view-feynman"):

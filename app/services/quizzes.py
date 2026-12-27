@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 import string
 from datetime import datetime, timezone
@@ -177,7 +179,22 @@ def upsert_quiz(db: Session, user: models.User, data: dict[str, Any]) -> models.
 
 
 def record_attempt(db: Session, user: models.User, data: dict[str, Any]) -> models.Attempt:
-    attempt_id = str(data.get("id") or "").strip()[:80] or new_id("att")
+    attempt_id = str(data.get("id") or "").strip()[:80]
+    if not attempt_id:
+        # Stable deterministic id so re-syncing local attempts that predate ids
+        # updates/returns the same row instead of creating duplicates.
+        seed = "|".join(
+            [
+                str(user.id),
+                str(data.get("quizId") or data.get("quiz_id") or ""),
+                str(data.get("date") or data.get("createdAt") or ""),
+                str(data.get("score") or ""),
+                str(data.get("total") or ""),
+                str(data.get("mode") or ""),
+                json.dumps(data.get("answers") or [], sort_keys=True, default=str)[:2000],
+            ]
+        )
+        attempt_id = "att_sync_" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:24]
     existing = db.get(models.Attempt, attempt_id)
     if existing is not None:
         if existing.user_id != user.id and not user.is_admin:
@@ -215,8 +232,8 @@ def record_attempt(db: Session, user: models.User, data: dict[str, Any]) -> mode
     if created:
         attempt.created_at = created
     db.add(attempt)
-    if quiz is not None:
-        quiz.plays = int(quiz.plays or 0) + 1
+    # Play counts are incremented exactly once by POST /quizzes/{id}/play.
+    # Attempts must not add another increment (that double-counted every play).
     db.flush()
     return attempt
 

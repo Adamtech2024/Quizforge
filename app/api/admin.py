@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import require_admin
+from app.accounts.auth import require_admin
 from app.config import settings
 from app.db import get_db
 from app.security import validate_username

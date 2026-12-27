@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 from app.services.quizzes import get_storage, record_attempt, upsert_quiz
 

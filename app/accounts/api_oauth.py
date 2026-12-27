@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import (
+from app.accounts.auth import (
     create_session,
     resolve_session,
     set_session_cookies,
@@ -19,7 +19,7 @@ from app.auth import (
 )
 from app.config import settings
 from app.db import get_db
-from app.oauth import (
+from app.accounts.oauth import (
     OAuthError,
     STATE_COOKIE,
     STATE_MAX_AGE,

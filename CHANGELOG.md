@@ -9,6 +9,69 @@ Entries are ordered **newest first** — the latest release is at the top and th
 
 ---
 
+## Version 3.1.2 — Repository reorganisation, migration tools, localisation, PWA & bug fixes (2026-12-27)
+
+Bug-fix and polish release. Version bumped to `3.1.2`.
+
+### Added
+
+- **`upgrade.sh` — old QuizForge exporter** (`app/accounts/migration.py`):
+  - Searches likely Version 2 / legacy locations and accepts a folder or `.db` path.
+  - Exports users, password hashes, quizzes, questions, attempts/results, likes, activity, scores, progress, reset tokens, settings and uploaded/avatar files.
+  - Creates a portable backup package with `manifest.json`, structured JSON exports (`exports/users.json`, `quizzes.json`, `results.json`, `settings.json`, `reset_tokens.json`), raw legacy tree (when present), optional SQLite snapshot and `uploads/`.
+  - Validates the package (manifest, JSON, database integrity, counts, uploads) and reports missing/unsupported data. Opens source databases read-only and never modifies the original installation.
+- **`update.sh` — new QuizForge importer**:
+  - Accepts an old folder, `.db` file, JSON export or backup package; detects legacy V2, SQLite and package formats automatically.
+  - Backs up the destination database to `data/backups/quizforge-pre-import-<timestamp>.db` before importing.
+  - Imports legacy V2 accounts/quizzes/attempts/settings/uploads via the idempotent legacy importer; merges SQLite backups preserving IDs and remapping conflicts; handles duplicates safely without overwriting existing data.
+  - Verifies destination records/totals and reports success/errors; uploads never overwrite existing files (identical skipped, conflicts renamed).
+- **`tests/test_reorg_migration.py`** covering the new layout, legacy export/import, direct `.db` merge/duplicate handling, JSON import and Alembic path.
+- **Play-counter and duplicate-attempt regression tests** (`tests/test_play_counts.py`).
+- **Full UI localisation dictionary** (`website/static/js/i18n-data.js`, `website/static/js/i18n.js`):
+  - Expanded the translation catalogue from 36 hand-written strings to **2,374 UI keys across all 24 languages** (Spanish, French, Italian, German, Irish, Portuguese, Dutch, Polish, Russian, Ukrainian, Arabic, Urdu, Pashto, Persian, Hindi, Bengali, Chinese, Japanese, Korean, Indonesian, Malay, Turkish, Vietnamese).
+  - Extracted strings from the full SPA template (landing, tools, forms, modals, legal/info pages, tutorial, settings) and JS UI messages/tool registry, with curated overrides for core navigation/settings labels.
+  - Technical/maths tokens (`sin`, `cos`, `tan`, `PNG`, `qf_*`, etc.) are excluded so they stay untranslated.
+
+### Changed
+
+- **New folder structure**:
+  - `templates/` + `static/` → `website/templates/` + `website/static/` (URLs stay `/static/...`).
+  - `migrations/` + `alembic.ini` → `database-updates/` (Alembic remains the migration system; run with `python3 -m alembic -c database-updates/alembic.ini upgrade head`).
+  - Account/auth/OAuth code moved into `app/accounts/` (`auth.py`, `oauth.py`, `api_auth.py`, `api_oauth.py`, plus `migration.py`); all imports and tests updated.
+  - Runtime data `var/` → `data/` (`data/database/`, `data/uploads/`, `data/backups/`, `data/logs/`, plus preserved `data/legacy-data/`). Existing users, quizzes, results, backups and legacy data were moved without deletion; a pre-reorg backup was added to `data/backups/`.
+  - `improvements pdfs/` → `improvement-list/ideas/`; screenshots → `improvement-list/ui-bugs-and-screenshots/`; added tracked `improvement-list/` folders (`ideas/`, `requested-features/`, `completed/`, `ui-bugs-and-screenshots/`) and README.
+- `.env`/`.env.example`, `run.sh`, `app/config.py`, `app/db.py`, Pocket TTS log path and docs updated for `data/`; `.gitignore` now excludes private `data/` and tracks `improvement-list/`.
+- README updated with the new project layout, upgrade/update workflow and Alembic command.
+- **Translation engine now translates everything visible**:
+  - Translates text nodes and `placeholder`, `title`, `aria-label`, `alt`, input button values, `<option>` labels, document title and meta description.
+  - Covers all views, modals, toasts, custom dropdown menus and landing preview content (removed old `.lp-preview` exclusion).
+  - Normalises whitespace when matching, handles dynamic DOM insertions/changes, re-translates open controls on language switch, and refreshes dropdown labels.
+  - RTL (`dir="rtl"`) continues for Arabic, Urdu, Pashto and Persian.
+- PWA cache renamed `quizforge-pwa-v3.1.2`; assets cache-busted to `app.css?v=25`, `app.js?v=32`, `core/tools.js?v=32`, `i18n-data.js?v=1`, `i18n.js?v=3`.
+
+### Fixed
+
+- **Pocket TTS startup crash** (`run.sh`, `VOICE.md`, `.env.example`):
+  - `tokenizers` 1.x removed `Tokenizer.get_vocab_size()`, which pocket-tts 4.x still calls while loading its model (`AttributeError` in `pocket_tts/modules/text_conditioner.py`).
+  - Install commands now pin `tokenizers<1` alongside `pocket-tts` (CPU PyTorch index) and `uvx`/`uv` use `--with "tokenizers<1"`.
+  - `run.sh` detects an incompatible installed tokenizers version and automatically installs `tokenizers<1` before starting Pocket TTS; if startup still fails, the log hint points to the fix.
+- **Quiz play counts were wildly inflated** (`app/services/quizzes.py`, `website/static/js/app.js`):
+  - Attempt sync (`record_attempt`) no longer increments `quiz.plays`; plays are counted exactly once by `POST /api/v1/quizzes/{id}/play`.
+  - Frontend `startPlay` calls the play endpoint once and applies the authoritative server count; offline/private plays fall back to one local increment synced with `max()` (never additive).
+  - Attempts created in the browser now include a stable `id`; attempts synced without an id get a deterministic hash id on the server, so repeated syncs no longer duplicate attempts or inflate play counts.
+- **Dashboard Edit/Delete buttons were squashed into overlapping circles** (`website/static/css/app.css`, `website/templates/index.html`):
+  - Icon-only back-arrow styling was scoped from `.btn-icon` to `.btn-back`; the six back buttons now use `.btn-back`, leaving text buttons like Edit/Delete normal.
+- **Study tab could show stale tools list**: `core/tools.js` is now cache-busted (`?v=32`) alongside the other assets, ensuring the HOT **Learn Anything** tool appears.
+- **Localisation test coverage** added in `tests/test_phase5.py` (2,000+ keys, all 24 languages, core labels, excluded maths/code tokens, script wiring).
+
+### Tests
+
+- Full pytest suite: **323 passed**.
+- `upgrade.sh` / `update.sh` verified end-to-end: legacy export, package import, direct SQLite merge with ID preservation, JSON import, duplicate-safe re-import and destination backup creation.
+- Pocket TTS/play-counter/UI/cache/localisation tests updated and passing.
+
+---
+
 ## Version 3.1 — Learn Anything (HOT), study streaks & days-off rewards (2026-12-27)
 
 Major feature update. Version bumped to `3.1.0`.

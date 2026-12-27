@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import models
 from app.api import ai as ai_api
-from app.auth import require_user
+from app.accounts.auth import require_user
 from app.db import get_db
 from app.deps import optional_user
 from app.schemas import (

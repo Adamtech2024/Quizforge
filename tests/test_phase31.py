@@ -56,14 +56,14 @@ def test_learn_anything_parser_and_endpoint_local(client, monkeypatch):
 
 
 def test_learn_anything_is_first_hot_tool_and_view_exists():
-    tools = (ROOT / "static" / "js" / "core" / "tools.js").read_text()
+    tools = (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text()
     first = tools[tools.index("window.QF_TOOLS"):].split("slug:")[1]
     assert 'slug: "learn-anything"' in tools[:tools.index('slug: "quizzes"')]
     assert 'slug: "learn-anything"' in first or '"learn-anything"' in tools[:tools.index('slug: "quizzes"')]
     entry = tools[tools.index('slug: "learn-anything"'):tools.index('slug: "quizzes"')]
     assert "hot: true" in entry and 'route: "learn-anything"' in entry
-    js = (ROOT / "static" / "js" / "app.js").read_text()
-    html = (ROOT / "templates" / "index.html").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     assert "else if(view==='learn-anything')laLoad();" in js
     assert "tool-card${tool.hot ? ' is-hot' : ''}" in js
     assert 'tool-hot">HOT</span>' in js
@@ -74,7 +74,7 @@ def test_learn_anything_is_first_hot_tool_and_view_exists():
 
 
 def test_streak_tiers_rewards_and_colors():
-    js = (ROOT / "static" / "js" / "app.js").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
     block = js[js.index("const QF_STREAK_TIERS"):js.index("function qfStreakTierFor")]
     entries = re.findall(r"\[(\d+), '([^']+)', '([^']+)'\]", block)
     days = [int(d) for d, _, _ in entries]
@@ -108,18 +108,18 @@ def test_streak_tiers_rewards_and_colors():
         assert value > 0
     # Rewards persist, never expire, and can optionally be used for days off.
     assert "qfUseStreakReward" in js
-    assert "Rewards never expire" in (ROOT / "templates" / "index.html").read_text() or "never expire" in (ROOT / "templates" / "index.html").read_text()
+    assert "Rewards never expire" in (ROOT / "website" / "templates" / "index.html").read_text() or "never expire" in (ROOT / "website" / "templates" / "index.html").read_text()
     assert "freezes" in js and "usedAt" in js
     assert "qfRecordStudyDay" in js and "addActivity" in js
     assert "qfStreakInit();" in js
 
 
 def test_dashboard_streak_markup_and_theme():
-    html = (ROOT / "templates" / "index.html").read_text()
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
     for element_id in ("dash-streak", "dash-streak-flame", "dash-streak-days", "dash-streak-tier", "dash-streak-next", "dash-streak-best", "dash-streak-rewards", "dash-streak-reward-count"):
         assert f'id="{element_id}"' in html
     assert "Streak rewards" in html and "never expire" in html
-    css = (ROOT / "static" / "css" / "app.css").read_text()
+    css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     assert ".streak-panel" in css and ".streak-flame-svg" in css and "streakFlicker" in css
     assert ".tool-card.is-hot" in css and ".tool-hot" in css
     assert ".la-layout" in css and ".la-sheet" in css

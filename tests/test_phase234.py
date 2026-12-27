@@ -11,7 +11,7 @@ from app import models
 from app.api import gclass as gclass_api
 from app.api import scheduled_tests as scheduled_api
 from app.db import SessionLocal
-from app.oauth import CLASSROOM_SCOPES
+from app.accounts.oauth import CLASSROOM_SCOPES
 from app.services import gclass
 from app.services import learning_tools as lt
 from app.services.ai import AIUnavailable
@@ -343,7 +343,7 @@ def test_phase3_voice_assets_present():
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    html = (root / "templates" / "index.html").read_text(encoding="utf-8")
+    html = (root / "website" / "templates" / "index.html").read_text(encoding="utf-8")
     assert root.joinpath("VOICE.md").exists()
     assert 'id="settings-voice-select"' in html
     voice_doc = root.joinpath("VOICE.md").read_text(encoding="utf-8")
