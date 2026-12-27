@@ -445,6 +445,8 @@ server-side offline refresh token. It is gated by `GOOGLE_CLASSROOM_ENABLED`
    - `classroom.courses.readonly`
    - `classroom.rosters.readonly`
    - `classroom.coursework.students` (create/update coursework + read submissions)
+   - `classroom.coursework.me.readonly` (read-only coursework for Scheduled Tests)
+   - `classroom.courseworkmaterials.readonly` (read-only materials for Scheduled Tests)
    - `classroom.profile.emails`
    - plus `openid`, `email`, `profile`
 3. On the **Web OAuth client**, add the redirect URIs:

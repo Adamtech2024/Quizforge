@@ -650,3 +650,283 @@ def _load_object(raw: str) -> dict[str, Any] | None:
     except Exception:
         return None
     return data if isinstance(data, dict) else None
+
+
+# ─────────────────────────── WHITEBOARD AI ───────────────────────────
+
+WB_WIDTH = 2000
+WB_HEIGHT = 1400
+WB_COLORS = {
+    "gold": "#C6FF3D",
+    "lime": "#C6FF3D",
+    "white": "#f0ecde",
+    "green": "#7eda96",
+    "blue": "#8ab4ff",
+    "red": "#ff9999",
+}
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+WB_MAX_ACTIONS = 48
+
+
+def _wb_color(value: Any, fallback: str = "gold") -> str:
+    raw = str(value or "").strip()
+    if raw.lower() in WB_COLORS:
+        return WB_COLORS[raw.lower()]
+    if _HEX_COLOR_RE.match(raw):
+        return raw
+    return WB_COLORS.get(fallback, WB_COLORS["gold"])
+
+
+def _wb_num(value: Any, low: float, high: float, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = default
+    if number != number:  # NaN
+        number = default
+    return max(low, min(high, number))
+
+
+def _wb_size(value: Any, default: float = 4) -> float:
+    return round(_wb_num(value, 1, 18, default), 2)
+
+
+def _wb_text_action(x: Any, y: Any, text: Any, *, color: Any = "white", size: Any = 7) -> dict[str, Any]:
+    return {
+        "type": "text",
+        "x": round(_wb_num(x, 10, WB_WIDTH - 20, 120), 1),
+        "y": round(_wb_num(y, 30, WB_HEIGHT - 30, 140), 1),
+        "text": str(text or "")[:400],
+        "color": _wb_color(color, "white"),
+        "size": _wb_size(size, 7),
+    }
+
+
+def _wb_shape_action(kind: str, action: dict[str, Any]) -> dict[str, Any] | None:
+    if kind in {"line", "arrow", "rect", "ellipse"}:
+        x1 = round(_wb_num(action.get("x1"), 0, WB_WIDTH, 100), 1)
+        y1 = round(_wb_num(action.get("y1"), 0, WB_HEIGHT, 100), 1)
+        x2 = round(_wb_num(action.get("x2"), 0, WB_WIDTH, 300), 1)
+        y2 = round(_wb_num(action.get("y2"), 0, WB_HEIGHT, 300), 1)
+        return {
+            "type": kind,
+            "x1": x1,
+            "y1": y1,
+            "x2": x2,
+            "y2": y2,
+            "color": _wb_color(action.get("color"), "gold"),
+            "size": _wb_size(action.get("size"), 4),
+        }
+    if kind == "pen":
+        raw_points = action.get("points")
+        if not isinstance(raw_points, list):
+            return None
+        points = []
+        for point in raw_points[:120]:
+            if not isinstance(point, dict):
+                continue
+            points.append(
+                {
+                    "x": round(_wb_num(point.get("x"), 0, WB_WIDTH, 100), 1),
+                    "y": round(_wb_num(point.get("y"), 0, WB_HEIGHT, 100), 1),
+                }
+            )
+        if len(points) < 2:
+            return None
+        return {
+            "type": "pen",
+            "points": points,
+            "color": _wb_color(action.get("color"), "gold"),
+            "size": _wb_size(action.get("size"), 4),
+        }
+    return None
+
+
+def sanitize_whiteboard_actions(raw_actions: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_actions, list):
+        return []
+    actions: list[dict[str, Any]] = []
+    for item in raw_actions:
+        if len(actions) >= WB_MAX_ACTIONS:
+            break
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("type") or "").strip().lower()
+        if kind == "text":
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            actions.append(
+                _wb_text_action(
+                    item.get("x", item.get("left", 120)),
+                    item.get("y", item.get("top", 140)),
+                    text,
+                    color=item.get("color", "white"),
+                    size=item.get("size", 7),
+                )
+            )
+        elif kind in {"line", "arrow", "rect", "ellipse", "pen"}:
+            shaped = _wb_shape_action(kind, item)
+            if shaped:
+                actions.append(shaped)
+    return actions
+
+
+def parse_whiteboard(raw: str) -> dict[str, Any] | None:
+    data = _load_object(raw)
+    if not data:
+        return None
+    actions = sanitize_whiteboard_actions(data.get("actions"))
+    if not actions:
+        return None
+    reply = str(data.get("reply") or "").strip()
+    if not reply:
+        reply = "I drew the explanation on the whiteboard. Ask a follow-up if you want another step."
+    return {"reply": reply[:4000], "actions": actions}
+
+
+def whiteboard_prompt(prompt: str, subject: str, context: str) -> str:
+    return f"""You are a patient teacher drawing on a 2000 x 1400 digital whiteboard beside a student.
+
+STUDENT REQUEST:
+{clean_text(prompt)[:2000]}
+
+SUBJECT: {clean_text(subject)[:100] or 'General'}
+BOARD CONTEXT: {clean_text(context)[:1500] or '(empty board)'}
+
+Design a clear, accurate whiteboard explanation. Coordinates: x 0..2000 (left to right), y 0..1400 (top to bottom), keep content inside x 80..1880 and y 80..1320.
+Allowed action types (JSON objects):
+- {{"type":"text","x":120,"y":140,"text":"Title","color":"gold|white|green|blue|red","size":9}}
+- {{"type":"line"|"arrow"|"rect"|"ellipse","x1":..,"y1":..,"x2":..,"y2":..,"color":"...","size":4}}
+- {{"type":"pen","points":[{{"x":..,"y":..}}, ...],"color":"...","size":4}}
+Place actions in the order they should be drawn. Use at most 24 actions, short text labels (under 70 characters per line), clear spacing, arrows for steps, and boxes to highlight answers. For maths, show every worked step and the final answer in a box.
+Return ONLY valid JSON: {{"reply":"1-4 sentence teaching reply to the student","actions":[...]}}"""
+
+
+def _format_number(value: float) -> str:
+    if abs(value - round(value)) < 1e-9:
+        return str(int(round(value)))
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _wb_simple_math(request: str) -> dict[str, Any] | None:
+    match = re.search(r"(-?\d*)\s*x\s*([+-]\s*\d+)?\s*=\s*(-?\d+)", request, flags=re.I)
+    if not match:
+        return None
+    coeff_raw = match.group(1).replace(" ", "")
+    if coeff_raw in {"", "+"}:
+        a = 1
+    elif coeff_raw == "-":
+        a = -1
+    else:
+        a = int(coeff_raw)
+    if a == 0:
+        return None
+    b = int((match.group(2) or "0").replace(" ", "")) if match.group(2) else 0
+    c = int(match.group(3))
+    solved = (c - b) / a
+    actions = [
+        _wb_text_action(110, 150, f"Solve {match.group(0).strip()}", color="gold", size=10),
+        _wb_text_action(110, 300, f"{a}x {'+' if b >= 0 else '−'} {abs(b)} = {c}" if b else f"{a}x = {c}", color="white", size=8),
+        _wb_text_action(110, 420, f"Subtract {b} from both sides" if b else "Isolate x", color="blue", size=6),
+        _wb_text_action(110, 520, f"{a}x = {c - b}", color="white", size=8),
+        _wb_text_action(110, 650, f"Divide both sides by {a}", color="blue", size=6),
+        {"type": "arrow", "x1": 520, "y1": 320, "x2": 520, "y2": 520, "color": "gold", "size": 4},
+        {"type": "rect", "x1": 100, "y1": 740, "x2": 820, "y2": 900, "color": "green", "size": 4},
+        _wb_text_action(140, 850, f"x = {_format_number(solved)}", color="green", size=11),
+        _wb_text_action(110, 1000, f"Check: {a} × ({_format_number(solved)}) {'+' if b >= 0 else '−'} {abs(b)} = {c}", color="white", size=6),
+    ]
+    return {
+        "reply": f"Let's solve {match.group(0).strip()} step by step. Subtract {b} first, then divide by {a} to get x = {_format_number(solved)}. Check the answer by substituting it back in.",
+        "actions": actions,
+    }
+
+
+def _wb_geometry(request: str) -> dict[str, Any] | None:
+    lower = request.lower()
+    if "triangle" in lower or "pythagoras" in lower or "hypotenuse" in lower:
+        actions = [
+            _wb_text_action(110, 150, "Right-angled triangle", color="gold", size=10),
+            {"type": "line", "x1": 220, "y1": 800, "x2": 760, "y2": 800, "color": "gold", "size": 6},
+            {"type": "line", "x1": 220, "y1": 800, "x2": 220, "y2": 300, "color": "gold", "size": 6},
+            {"type": "line", "x1": 220, "y1": 300, "x2": 760, "y2": 800, "color": "green", "size": 6},
+            {"type": "rect", "x1": 220, "y1": 760, "x2": 260, "y2": 800, "color": "blue", "size": 3},
+            _wb_text_action(140, 560, "a", color="white", size=9),
+            _wb_text_action(470, 860, "b", color="white", size=9),
+            _wb_text_action(520, 500, "c (hypotenuse)", color="green", size=7),
+            {"type": "rect", "x1": 900, "y1": 280, "x2": 1780, "y2": 760, "color": "white", "size": 3},
+            _wb_text_action(940, 380, "a² + b² = c²", color="gold", size=11),
+            _wb_text_action(940, 520, "c = √(a² + b²)", color="white", size=8),
+            _wb_text_action(940, 660, "The square on the hypotenuse equals the sum of the squares on the other two sides.", color="white", size=5),
+            _wb_text_action(110, 1020, "Example: a = 3, b = 4 → c = √(9 + 16) = 5", color="green", size=7),
+        ]
+        return {
+            "reply": "Pythagoras' theorem says a² + b² = c² for a right-angled triangle, where c is the hypotenuse opposite the right angle. For a = 3 and b = 4, c = √(9 + 16) = 5.",
+            "actions": actions,
+        }
+    if "circle" in lower and any(word in lower for word in ("area", "circumference", "radius", "diameter")):
+        actions = [
+            _wb_text_action(110, 150, "Circle facts", color="gold", size=10),
+            {"type": "ellipse", "x1": 180, "y1": 300, "x2": 700, "y2": 820, "color": "gold", "size": 6},
+            {"type": "arrow", "x1": 440, "y1": 560, "x2": 700, "y2": 560, "color": "green", "size": 4},
+            _wb_text_action(565, 520, "r", color="green", size=9),
+            _wb_text_action(440, 590, "centre", color="white", size=6),
+            _wb_text_action(900, 360, "Area = πr²", color="gold", size=11),
+            _wb_text_action(900, 500, "Circumference = 2πr = πd", color="white", size=9),
+            _wb_text_action(900, 640, "d = 2r", color="blue", size=8),
+            _wb_text_action(900, 780, "π ≈ 3.14159", color="white", size=7),
+            _wb_text_action(110, 980, "Example: r = 5 → Area = 25π ≈ 78.54, Circumference = 10π ≈ 31.42", color="green", size=6),
+        ]
+        return {
+            "reply": "For a circle with radius r: area = πr² and circumference = 2πr. If r = 5, the area is 25π ≈ 78.54 and the circumference is 10π ≈ 31.42.",
+            "actions": actions,
+        }
+    return None
+
+
+def local_whiteboard(prompt: str, subject: str = "", context: str = "") -> dict[str, Any]:
+    request = clean_text(prompt)[:400]
+    lowered = request.lower()
+    if any(token in lowered for token in ("solve", "=")) and "x" in lowered:
+        math_result = _wb_simple_math(request)
+        if math_result:
+            math_result["provider"] = "local"
+            return math_result
+    geometry = _wb_geometry(request)
+    if geometry:
+        geometry["provider"] = "local"
+        return geometry
+
+    title = (subject.strip() + ": " if subject.strip() else "") + request[:64]
+    lines = [line.strip() for line in re.split(r"[\n.;]+", request) if line.strip()][:3]
+    actions = [
+        _wb_text_action(110, 150, title, color="gold", size=9),
+        {"type": "line", "x1": 110, "y1": 210, "x2": 1180, "y2": 210, "color": "gold", "size": 2},
+    ]
+    y = 330
+    for index, line in enumerate(lines or [request[:80]], start=1):
+        actions.append(
+            {"type": "rect", "x1": 100, "y1": y - 62, "x2": 1240, "y2": y + 62, "color": "white", "size": 2}
+        )
+        actions.append(_wb_text_action(130, y + 12, f"{index}. {line[:90]}", color="white", size=6))
+        if index < len(lines):
+            actions.append(
+                {"type": "arrow", "x1": 670, "y1": y + 66, "x2": 670, "y2": y + 122, "color": "gold", "size": 3}
+            )
+        y += 190
+    actions.extend(
+        [
+            {"type": "rect", "x1": 1340, "y1": 290, "x2": 1880, "y2": 760, "color": "green", "size": 3},
+            _wb_text_action(1370, 370, "How to use this", color="green", size=8),
+            _wb_text_action(1370, 470, "1. Read each step", color="white", size=6),
+            _wb_text_action(1370, 560, "2. Try an example", color="white", size=6),
+            _wb_text_action(1370, 650, "3. Explain it back", color="white", size=6),
+            _wb_text_action(110, 1120, "Ask a follow-up to add working, examples, or a diagram.", color="blue", size=7),
+        ]
+    )
+    return {
+        "reply": "I sketched a starter board for your question. Add an AI provider for a fully worked explanation, or ask me to lay out the next step.",
+        "actions": sanitize_whiteboard_actions(actions),
+        "provider": "local",
+    }

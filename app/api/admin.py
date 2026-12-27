@@ -114,6 +114,39 @@ def delete_quiz(
     return {"status": "ok", "message": "Quiz deleted successfully"}
 
 
+@router.post("/toggle-featured")
+def toggle_featured(
+    data: dict[str, Any] = Body(...),
+    admin: models.User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Mark/unmark a quiz as a public landing-page sample quiz."""
+    quiz_id = str(data.get("quizId") or "").strip()[:80]
+    if not quiz_id:
+        raise HTTPException(status_code=400, detail="Missing quizId")
+    quiz = db.get(models.Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    if not quiz.is_public and not quiz.is_featured:
+        raise HTTPException(status_code=400, detail="Make this quiz public before featuring it.")
+    quiz.is_featured = not bool(quiz.is_featured)
+    _audit(
+        db,
+        admin,
+        "feature_quiz" if quiz.is_featured else "unfeature_quiz",
+        quiz.id,
+        {"title": quiz.title, "public": bool(quiz.is_public)},
+    )
+    db.commit()
+    return {
+        "status": "ok",
+        "quizId": quiz.id,
+        "featured": bool(quiz.is_featured),
+        "public": bool(quiz.is_public),
+        "message": "Featured on landing page" if quiz.is_featured else "Removed from landing page",
+    }
+
+
 @router.post("/toggle-admin")
 def toggle_admin(
     data: dict[str, Any] = Body(...),

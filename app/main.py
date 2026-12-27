@@ -21,6 +21,7 @@ from app.api import bank as bank_api
 from app.api import bulk_io as bulk_io_api
 from app.api import classrooms as classrooms_api
 from app.api import community as community_api
+from app.api import learning as learning_api
 from app.api import live_quiz as live_quiz_api
 from app.api import converse as converse_api
 from app.api import courses as courses_api
@@ -34,9 +35,12 @@ from app.api import parent as parent_api
 from app.api import public as public_api
 from app.api import quizzes as quizzes_api
 from app.api import research as research_api
+from app.api import scheduled_tests as scheduled_tests_api
 from app.api import study_rooms as study_rooms_api
 from app.api import surveys as surveys_api
 from app.api import sync as sync_api
+from app.api import stt as stt_api
+from app.api import tts as tts_api
 from app.api.errors import (
     APIError,
     handle_api_error,
@@ -94,15 +98,19 @@ app.include_router(bulk_io_api.router)
 app.include_router(bank_api.router)
 app.include_router(quizzes_api.router)
 app.include_router(ai_api.router)
+app.include_router(learning_api.router)
 app.include_router(converse_api.router)
 app.include_router(research_api.router)
 app.include_router(media_api.router)
+app.include_router(tts_api.router)
+app.include_router(stt_api.router)
 app.include_router(notes_api.router)
 app.include_router(mailings_api.router)
 app.include_router(surveys_api.router)
 app.include_router(courses_api.router)
 app.include_router(classrooms_api.router)
 app.include_router(gclass_api.router)
+app.include_router(scheduled_tests_api.router)
 app.include_router(parent_api.router)
 app.include_router(community_api.router)
 app.include_router(study_rooms_api.router)
@@ -131,7 +139,7 @@ async def limit_body_size(request: Request, call_next):
     content_length = request.headers.get("content-length")
     if content_length:
         length = int(content_length)
-        is_upload = request.url.path.startswith("/api/v1/ai/upload") or request.url.path.startswith("/api/v1/media")
+        is_upload = (request.url.path.startswith("/api/v1/ai/upload") or request.url.path.startswith("/api/v1/media") or request.url.path.startswith("/api/v1/stt/"))
         max_size = UPLOAD_MAX_BODY_SIZE if is_upload else MAX_BODY_SIZE
         if length > max_size:
             return JSONResponse(
@@ -238,13 +246,14 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
     # CSP in all environments (dev uses 'unsafe-eval' for inline scripts)
     csp = (
         "default-src 'self'; "
         "img-src 'self' data: https:; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
+        "media-src 'self' blob: data:; "
         "script-src 'self' 'unsafe-inline'"
     )
     if settings.is_dev:

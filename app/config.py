@@ -35,6 +35,22 @@ def _csv(name: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
+def _default_pocket_tts_url(app_port: int) -> str:
+    """Pocket TTS lives on the port right after the app's own port.
+
+    QuizForge 8000 -> Pocket TTS 8001 (default), and the dev package on
+    QuizForge 3001 -> Pocket TTS 3002.
+    """
+    return f"http://127.0.0.1:{app_port + 1}"
+
+
+def _resolve_pocket_tts_url(app_port: int) -> str:
+    raw = _str("POCKET_TTS_URL")
+    if raw.lower() in {"0", "off", "false", "none", "disabled"}:
+        return ""
+    return raw.rstrip("/") or _default_pocket_tts_url(app_port)
+
+
 def _absolute_path(name: str, default: str) -> Path:
     raw = _str(name, default)
     path = Path(raw)
@@ -92,6 +108,15 @@ class Settings:
     ollama_base_url: str
     ollama_model: str
 
+    pocket_tts_url: str
+    pocket_tts_voices: tuple[str, ...]
+    pocket_tts_timeout: int
+
+    whisper_cpp_bin: str
+    whisper_cpp_model: str
+    whisper_cpp_threads: int
+    whisper_cpp_timeout: int
+
     searxng_url: str
     tavily_api_key: str
     sources_contact_email: str
@@ -115,12 +140,35 @@ class Settings:
         return self.app_env.lower() in {"dev", "development", "local"}
 
 
+# Optional single "provider:model" setting. When set it takes priority for
+# the first provider and that provider's model; existing per-provider env vars
+# remain the fallback so current deployments keep working unchanged.
+_ai_model_raw = _str("AI_MODEL")
+_ai_provider_order = tuple(p.strip().lower() for p in _csv("AI_PROVIDER_ORDER")) or ("gemini", "openrouter", "ollama")
+_openrouter_model = _str("OPENROUTER_MODEL")
+_gemini_model = _str("GEMINI_MODEL", "gemini-3.1-flash-lite")
+_ollama_model = _str("OLLAMA_MODEL", "llama3.2:3b")
+if _ai_model_raw and ":" in _ai_model_raw:
+    _ai_provider, _ai_model = _ai_model_raw.split(":", 1)
+    _ai_provider, _ai_model = _ai_provider.strip().lower(), _ai_model.strip()
+    if _ai_provider in {"gemini", "openrouter", "ollama"} and _ai_model:
+        _ai_provider_order = (_ai_provider,) + tuple(p for p in _ai_provider_order if p != _ai_provider)
+        if _ai_provider == "gemini":
+            _gemini_model = _ai_model
+        elif _ai_provider == "openrouter":
+            _openrouter_model = _ai_model
+        else:
+            _ollama_model = _ai_model
+
+
+_app_port = _int("APP_PORT", 8000)
+
 settings = Settings(
     base_dir=BASE_DIR,
     app_env=_str("APP_ENV", "development"),
     app_base_url=_str("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/"),
     app_host=_str("APP_HOST", "127.0.0.1"),
-    app_port=_int("APP_PORT", 8000),
+    app_port=_app_port,
     log_level=_str("LOG_LEVEL", "INFO").upper(),
 
     session_secret=_str("SESSION_SECRET"),
@@ -139,17 +187,32 @@ settings = Settings(
     oauth_github_enabled=_bool("OAUTH_GITHUB_ENABLED", False),
     google_classroom_enabled=_bool("GOOGLE_CLASSROOM_ENABLED", False),
 
-    ai_provider_order=tuple(p.strip().lower() for p in _csv("AI_PROVIDER_ORDER")) or ("gemini", "openrouter", "ollama"),
+    ai_provider_order=_ai_provider_order,
     openrouter_api_key=_str("OPENROUTER_API_KEY"),
     openrouter_base_url=_str("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
-    openrouter_model=_str("OPENROUTER_MODEL"),
+    openrouter_model=_openrouter_model,
     openrouter_fallback_model=_str("OPENROUTER_FALLBACK_MODEL"),
     openrouter_site_url=_str("OPENROUTER_SITE_URL", _str("APP_BASE_URL")),
     openrouter_app_name=_str("OPENROUTER_APP_NAME", "QuizForge"),
     gemini_api_key=_str("GEMINI_API_KEY"),
-    gemini_model=_str("GEMINI_MODEL", "gemini-3.1-flash-lite"),
+    gemini_model=_gemini_model,
     ollama_base_url=_str("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/"),
-    ollama_model=_str("OLLAMA_MODEL", "llama3.2:3b"),
+    ollama_model=_ollama_model,
+
+    # Optional server-side TTS via a Pocket TTS instance. Unset = paired
+    # local port (8000 -> 8001, dev package 3001 -> 3002); "off" disables it.
+    pocket_tts_url=_resolve_pocket_tts_url(_app_port),
+    pocket_tts_voices=_csv("POCKET_TTS_VOICES") or (
+        "alba", "anna", "cosette", "eve", "fantine", "george",
+        "jane", "marius", "mary", "michael", "paul", "vera",
+    ),
+    pocket_tts_timeout=_int("POCKET_TTS_TIMEOUT", 120),
+
+    # Optional server-side STT via whisper.cpp (16 kHz mono WAV input).
+    whisper_cpp_bin=_str("WHISPER_CPP_BIN"),
+    whisper_cpp_model=_str("WHISPER_CPP_MODEL"),
+    whisper_cpp_threads=max(1, min(32, _int("WHISPER_CPP_THREADS", 4))),
+    whisper_cpp_timeout=max(10, _int("WHISPER_CPP_TIMEOUT", 120)),
 
     # AuTron Real Sources: all optional. Wikipedia and OpenAlex need no key.
     searxng_url=_str("SEARXNG_URL").rstrip("/"),

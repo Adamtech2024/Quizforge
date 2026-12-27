@@ -77,12 +77,16 @@ cp var/backups/quizforge-<date>.db var/quizforge.db
 
 ## Known limitations (beta)
 
-- **Microphone tools need HTTPS or localhost.** Lecture live transcription and
-  the OTranslator oral exam rely on the browser Web Speech API, which is blocked
-  on plain HTTP. They work over the HTTPS tunnel. Chrome or Edge recommended.
+- **Microphone tools need HTTPS or localhost + whisper.cpp.** Lecture
+  transcription, the OTranslator oral exam, and Mock Oral dictation record audio
+  in the browser and transcribe it through a server-side whisper.cpp binary.
+  Set `WHISPER_CPP_BIN` and `WHISPER_CPP_MODEL` (see [STT.md](STT.md)); without
+  them STT is unavailable. Browser microphone access is blocked on plain HTTP,
+  so use the HTTPS tunnel.
 - **Offline translation quality varies.** The keyless OTranslator fallback is
   fine for gist, not for legal or medical text; the AI path is much better.
-- **Podcast playback voices** depend on what the browser/OS provides, and there
+- **Podcast playback and all read-aloud audio use Pocket TTS only.** Start it
+  with `./run.sh`; if Pocket TTS is unavailable, read-aloud is disabled. There
   is no downloadable audio file yet — export the script or listen in-app.
 - **Ollama** is wired but untested on this machine; OpenRouter and Gemini are the
   supported AI providers today.

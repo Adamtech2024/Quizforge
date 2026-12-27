@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api import ai as ai_api
-from app.schemas import DebateIn, InterviewIn, TutorChatIn, VisualIn
+from app.schemas import DebateIn, InterviewIn, TutorChatIn, VisualIn, WhiteboardAIIn
 from app.services import converse
 from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, generate, stream_openrouter
@@ -178,6 +178,40 @@ async def debate(request: Request, data: DebateIn):
         log.exception("Debate failed; using local arguments")
 
     fallback["note"] = "AI was unavailable, so these are template arguments. Add a provider for a real debate."
+    return fallback
+
+
+# ─────────────────────────── WHITEBOARD AI ───────────────────────────
+
+
+@router.post("/tools/whiteboard-ai")
+async def whiteboard_ai(request: Request, data: WhiteboardAIIn):
+    """Chat with a teacher that draws and writes on the whiteboard."""
+    ai_api._check_rate(request, "whiteboard", limit=40)
+    prompt = data.prompt.strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Ask the whiteboard AI a question first.")
+    subject = data.subject.strip()
+    context = data.context.strip()
+    fallback = converse.local_whiteboard(prompt, subject, context)
+    try:
+        raw, provider = await generate(
+            converse.whiteboard_prompt(prompt, subject, context),
+            [],
+            system="You are a precise teacher who draws clear, labelled steps on a digital whiteboard. Return JSON only.",
+            temperature=0.3,
+            max_tokens=3000,
+        )
+        parsed = converse.parse_whiteboard(raw)
+        if parsed:
+            parsed["provider"] = provider
+            return parsed
+    except AIUnavailable as exc:
+        log.info("Whiteboard AI falling back to local drawing: %s", exc)
+    except Exception:
+        log.exception("Whiteboard AI failed; using local drawing")
+
+    fallback["note"] = "AI was unavailable, so this board was drawn from your request. Add a provider for a fully worked explanation."
     return fallback
 
 

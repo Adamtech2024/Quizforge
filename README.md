@@ -4,7 +4,7 @@ An all-in-one study platform: quizzes, flashcards, exams, AI study tools, and
 research/translation utilities. FastAPI + SQLite + a server-rendered shell with
 vanilla ES modules — no Node build step, no Docker.
 
-Version: **3.0.0** — see [BETA.md](BETA.md) for the release checklist.
+Version: **3.1.0** — see [BETA.md](BETA.md) for the release checklist.
 
 ---
 
@@ -61,10 +61,12 @@ with the host/port from `.env`. Open <http://localhost:8000>.
 Set `APP_HOST=0.0.0.0` in `.env`, restart, then browse to
 `http://<your-lan-ip>:8000` from any device on the same network.
 
-> Note: browser **microphone** features (Lecture live transcription, OTranslator
-> oral exam) require HTTPS or `localhost`. Over plain HTTP on the LAN they are
-> disabled by the browser; paste or import a transcript instead. They work through
-> the HTTPS tunnel.
+> Note: **microphone** features (Lecture transcription, OTranslator oral exam,
+> Mock Oral dictation) require HTTPS or `localhost` for browser microphone
+> access and a configured whisper.cpp server for speech-to-text. See
+> [STT.md](STT.md). On plain HTTP over the LAN the microphone is blocked by the
+> browser; paste or import a transcript instead. They work through the HTTPS
+> tunnel.
 
 ## Public tunnel
 
@@ -74,11 +76,12 @@ redirects and reset links stay correct.
 
 ## Tools
 
-All 41 tools are live (including Community, Classrooms, Parent Portal, Study
+All 54 tools are live (including Community, Classrooms, Parent Portal, Study
 Rooms, and Live Quiz).
 
-**Learn:** quizzes, flashcards (SRS), Study Lab, exams, AuTron Train Memory,
-Speed Reader, AI Pomodoro, study roadmaps, AuTron Dailys, arcade.
+**Learn:** **Learn Anything (HOT)** — cheat sheets for any subject, quizzes,
+flashcards (SRS), Study Lab, exams, AuTron Exam Gallery, Past Papers, AuTron
+Train Memory, Speed Reader, AI Pomodoro, study roadmaps, AuTron Dailys, arcade.
 
 **Read & research:** OLearn, notes, summarization, AuTron Real Sources, AI Tutor,
 Visual Tutor, debate, Time Traveler Interview, Tone Rewriter, Essay Feedback,

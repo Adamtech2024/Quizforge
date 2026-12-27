@@ -4,13 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>QuizForge — Turn anything you study into a quiz</title>
-<meta name="description" content="Paste notes, a PDF, or a link — QuizForge's AI turns it into quizzes, flashcards, and exams in seconds, then helps you master them with 41 free study tools. No ads, no paywall.">
-<meta name="theme-color" content="#07070a">
+<meta name="description" content="Paste notes, a PDF, or a link — QuizForge turns it into quizzes, flashcards, and exams, then helps you study with a focused set of tools. Free.">
+<meta name="theme-color" content="#0A0A0B">
+<meta name="application-name" content="QuizForge">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="QuizForge">
+<link rel="manifest" href="/static/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=6">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css?v=24">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
@@ -20,150 +28,219 @@
 
 <!-- ══ NAV ════════════════════════════════════════════ -->
 <nav>
-  <div class="logo" onclick="nav('home')">QuizForge</div>
-  <div class="nav-links" id="nav-links">
-    <button class="nav-lnk" data-view="home"      onclick="nav('home')">Home</button>
-    <button class="nav-lnk" data-view="explore"   onclick="nav('explore')">Explore</button>
-    <button class="nav-lnk" data-view="dashboard" onclick="nav('dashboard')">Dashboard</button>
-    <button class="nav-lnk" data-view="create"    onclick="nav('create')">Create</button>
-    <button class="nav-lnk" data-view="tools"     onclick="nav('tools')">Tools</button>
-        <button class="nav-lnk" data-view="settings"  onclick="nav('settings')">Settings</button>
-        <button class="nav-lnk" data-view="admin" id="nav-admin-btn" onclick="nav('admin')" style="display:none">🔧 Admin</button>
-        <button class="nav-lnk nav-lnk-logout" id="logout-btn" style="display:none" onclick="doLogout()">Logout</button>
-      </div>
+  <div class="logo" onclick="nav('home')" role="button" tabindex="0" aria-label="QuizForge home" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nav('home')}">QuizForge</div>
+  <div class="primary-nav" role="navigation" aria-label="Primary">
+    <button class="nav-lnk" data-view="create" onclick="nav('create')">Create</button>
+    <button class="nav-lnk" data-view="tools" onclick="nav('tools')">Study</button>
+    <button class="nav-lnk" data-view="explore" onclick="nav('explore')">Explore</button>
+    <button class="nav-lnk nav-desktop" data-view="home" onclick="nav('home')">Home</button>
+    <button class="nav-lnk nav-desktop" data-view="dashboard" onclick="nav('dashboard')">Dashboard</button>
+    <button class="nav-lnk nav-desktop" data-view="settings" onclick="nav('settings')">Settings</button>
+    <button class="nav-lnk nav-desktop nav-admin-btn" id="nav-admin-btn" data-view="admin" onclick="nav('admin')" style="display:none">Admin</button>
+    <button class="nav-lnk nav-desktop nav-lnk-logout" id="logout-btn" style="display:none" onclick="doLogout()">Log out</button>
+  </div>
   <div class="nav-r">
     <div class="user-btn" id="user-btn" onclick="handleUserBtn()" role="button" tabindex="0" aria-label="Account" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();handleUserBtn()}">
       <div class="avatar" id="nav-av">?</div>
       <span id="nav-name">Sign In</span>
     </div>
-    <button class="burger" id="burger" onclick="toggleMenu()" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
+    <button class="burger" id="burger" onclick="toggleMenu()" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
       <span></span><span></span><span></span>
     </button>
+    <div class="nav-links" id="nav-links" role="menu" aria-label="More">
+      <button class="nav-lnk nav-mobile" data-view="home" onclick="nav('home')" role="menuitem">Home</button>
+      <button class="nav-lnk nav-mobile" data-view="dashboard" onclick="nav('dashboard')" role="menuitem">Dashboard</button>
+      <button class="nav-lnk nav-mobile" data-view="settings" onclick="nav('settings')" role="menuitem">Settings</button>
+      <button class="nav-lnk nav-mobile nav-admin-btn" id="nav-admin-btn-mob" data-view="admin" onclick="nav('admin')" style="display:none" role="menuitem">Admin</button>
+      <button class="nav-lnk nav-mobile nav-lnk-logout" id="logout-btn-mob" style="display:none" onclick="doLogout()" role="menuitem">Log out</button>
+    </div>
   </div>
 </nav>
 
 <!-- ══ HOME ══════════════════════════════════════════ -->
 <div id="view-home" class="view active">
-  <!-- ══ HERO ══ -->
-  <section class="hero">
-    <div class="orb orb-1"></div><div class="orb orb-2"></div>
-    <div class="eyebrow">✦ Free forever · No ads · No paywall</div>
-    <h1 class="hero-title"><span class="l1">Turn anything you study</span><span class="l2">into a quiz.</span></h1>
-    <p class="hero-sub">Paste your notes, drop a PDF, or share a link — QuizForge's AI builds quizzes, flashcards, and exams in seconds. Then master them with 41 study tools, all free.</p>
-    <div class="hero-ctas">
-      <button class="btn btn-primary btn-lg" onclick="nav('create')">⚡ Create a quiz — free</button>
-      <button class="btn btn-secondary btn-lg" onclick="document.getElementById('demo-section').scrollIntoView({behavior:'smooth'})">Try it now ↓</button>
-    </div>
-    <div class="hero-trust">
-      <span class="trust-chip">✓ No paywall</span>
-      <span class="trust-chip">✓ No ads or trackers</span>
-      <span class="trust-chip">✓ Privacy-first</span>
-      <span class="trust-chip">✓ Works offline</span>
-    </div>
-    <div class="hero-stats">
-      <div><div class="hero-stat-num" id="s-quizzes">0</div><div class="hero-stat-label">Quizzes</div></div>
-      <div><div class="hero-stat-num" id="s-plays">0</div><div class="hero-stat-label">Total Plays</div></div>
-      <div><div class="hero-stat-num" id="s-users">0</div><div class="hero-stat-label">Learners</div></div>
-      <div><div class="hero-stat-num" id="s-tools">41</div><div class="hero-stat-label">Study Tools</div></div>
-    </div>
-  </section>
-  <div class="marquee" aria-hidden="true"><div class="marquee-track">
-    <span>✦ 41 FREE TOOLS</span><span>✦ FLASHCARDS + FSRS</span><span>✦ EXAM PAPERS</span><span>✦ AI TUTOR</span><span>✦ STUDY HUB</span><span>✦ LIVE QUIZ</span><span>✦ CLASSROOMS</span><span>✦ NO PAYWALL</span>
-    <span>✦ 41 FREE TOOLS</span><span>✦ FLASHCARDS + FSRS</span><span>✦ EXAM PAPERS</span><span>✦ AI TUTOR</span><span>✦ STUDY HUB</span><span>✦ LIVE QUIZ</span><span>✦ CLASSROOMS</span><span>✦ NO PAYWALL</span>
-  </div></div>
 
-  <!-- ══ INTERACTIVE DEMO ══ -->
-  <section class="demo-section" id="demo-section">
-    <div class="section-label reveal">See it work — no signup</div>
-    <h2 class="section-title reveal">Paste anything.<br><em>Watch it become a quiz.</em></h2>
-    <div class="demo-card">
-      <div class="demo-input">
-        <textarea id="demo-text" class="demo-textarea" placeholder="Paste a paragraph of notes, a definition, or a fact here…&#10;&#10;Example: The mitochondria is the powerhouse of the cell. It generates most of the cell's ATP through cellular respiration." rows="5"></textarea>
-        <div class="demo-actions">
-          <button class="btn btn-primary" onclick="runLandingDemo()">⚡ Build a quiz</button>
-          <button class="btn btn-ghost" onclick="loadDemoSample()">Try sample text</button>
-        </div>
-        <p class="demo-note">Instant on-device preview — nothing leaves your browser. Sign in for full AI generation with explanations, images, and every question type.</p>
+  <!-- 1. HERO -->
+  <section class="lp-hero">
+    <div class="lp-hero-copy">
+      <p class="lp-kicker">Free, no ads</p>
+      <h1 class="lp-hero-title">Turn what you <span class="lp-mark">study</span> into questions.</h1>
+      <p class="lp-hero-sub">Type a topic, paste your notes, or drop a file. QuizForge builds quizzes, flashcards, and practice sets, then gives you tools to keep going.</p>
+      <div class="lp-hero-actions">
+        <button class="btn btn-primary btn-lg" onclick="lpTryQuiz()">Try a quiz</button>
+        <button class="btn btn-secondary btn-lg" onclick="qfInstallApp()">Install app</button>
       </div>
-      <div class="demo-output" id="demo-output">
-        <div class="demo-empty">
-          <div class="demo-empty-icon">🧪</div>
-          <div>Your generated questions will appear here.</div>
+    </div>
+    <div class="lp-preview" aria-label="QuizForge product preview">
+      <div class="lp-preview-bar">
+        <span class="lp-preview-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <em>Practice · Question 2 of 5</em>
+      </div>
+      <div class="lp-preview-body">
+        <span class="lp-preview-tag">Biology</span>
+        <h2>Which organelle releases energy from glucose?</h2>
+        <div class="lp-preview-options">
+          <div class="lp-preview-opt"><b>A</b><span>Chloroplast</span></div>
+          <div class="lp-preview-opt lp-correct"><b>B</b><span>Mitochondrion</span><em>Correct</em></div>
+          <div class="lp-preview-opt"><b>C</b><span>Ribosome</span></div>
+          <div class="lp-preview-opt"><b>D</b><span>Vacuole</span></div>
+        </div>
+        <div class="lp-preview-foot">
+          <span class="lp-preview-progress"><i style="width:40%"></i></span>
+          <span>2 / 5</span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ══ HOW IT WORKS ══ -->
-  <section class="how-section">
-    <div class="section-label reveal">How it works</div>
-    <h2 class="section-title reveal">From notes to mastery<br><em>in three steps.</em></h2>
-    <div class="how-grid">
-      <div class="how-card">
-        <div class="how-step">1</div>
-        <div class="how-icon">📥</div>
-        <div class="how-title">Bring anything</div>
-        <div class="how-desc">Notes, PDFs, slides, spreadsheets, images, code, YouTube links, or a topic. If it contains information, QuizForge can read it.</div>
+  <!-- 2. INSTANT DEMO (featured public quizzes, no AI) -->
+  <section class="lp-demo" id="lp-demo" hidden>
+    <div class="lp-split-head rv">
+      <div>
+        <span class="section-label">Instant demo</span>
+        <h2 class="lp-section-title">Pick a subject. Play five questions.</h2>
       </div>
-      <div class="how-card">
-        <div class="how-step">2</div>
-        <div class="how-icon">🤖</div>
-        <div class="how-title">AI builds it</div>
-        <div class="how-desc">Quizzes, flashcards, timed exams, mind maps, summaries, and study plans — generated with per-question explanations and source grounding.</div>
-      </div>
-      <div class="how-card">
-        <div class="how-step">3</div>
-        <div class="how-icon">🏆</div>
-        <div class="how-title">Master it</div>
-        <div class="how-desc">Study with spaced repetition, test yourself, play the arcade, and track mastery over time. Review weak spots until they're gone.</div>
+      <p class="lp-section-sub">No notes, no sign-in. Ready-made sample quizzes from the public library, checked right here with instant feedback and no AI calls.</p>
+    </div>
+    <div class="lp-demo-shell rv rv-d1">
+      <div class="lp-demo-subjects" id="lp-demo-subjects" aria-label="Demo subjects"></div>
+      <div class="lp-demo-stage" id="lp-demo-stage" aria-live="polite">
+        <div class="lp-demo-empty"><h3>Loading sample quizzes…</h3><p>Checking for featured public quizzes.</p></div>
       </div>
     </div>
   </section>
 
-  <!-- ══ TOOL SHOWCASE ══ -->
-  <section class="showcase-section">
-    <div class="section-label reveal">One platform · <span id="showcase-count">41</span> tools</div>
-    <h2 class="section-title reveal">Everything you need<br><em>to learn anything.</em></h2>
-    <div class="showcase-filters" id="showcase-filters"></div>
-    <div class="showcase-grid" id="showcase-grid"></div>
-    <div class="showcase-cta">
-      <button class="btn btn-secondary btn-lg" onclick="nav('tools')">Open the full toolkit →</button>
+  <!-- 3. CORE TOOLS -->
+  <section class="lp-core" aria-labelledby="lp-core-title">
+    <div class="lp-split-head rv">
+      <div>
+        <span class="section-label">Core tools</span>
+        <h2 class="lp-section-title" id="lp-core-title">Start with the essentials.</h2>
+      </div>
+    </div>
+    <div class="lp-core-grid">
+      <button class="lp-core-card rv rv-d1" onclick="openTool('quizzes')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
+        <span class="lp-core-name">Quizzes</span>
+        <span class="lp-core-desc">Create a quiz from your notes, then play it in study, test, or adaptive mode.</span>
+      </button>
+      <button class="lp-core-card rv rv-d2" onclick="openTool('flashcards')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="4" width="13" height="16" rx="2"/><path d="M4 7v13a2 2 0 0 0 2 2h10"/></svg>
+        <span class="lp-core-name">Flashcards</span>
+        <span class="lp-core-desc">Flip cards with spaced repetition and keep the hard ones coming back.</span>
+      </button>
+      <button class="lp-core-card rv rv-d3" onclick="openTool('study-lab')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7 15h10"/></svg>
+        <span class="lp-core-name">Study Lab</span>
+        <span class="lp-core-desc">See what is due, find weak spots, and focus on the next best thing.</span>
+      </button>
+      <button class="lp-core-card rv rv-d4" onclick="openTool('exams')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="m9 13 2 2 4-4"/></svg>
+        <span class="lp-core-name">Exams</span>
+        <span class="lp-core-desc">Sit a timed paper, get it marked, and print a clean exam sheet.</span>
+      </button>
+      <button class="lp-core-card rv rv-d5" onclick="openTool('tutor')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>
+        <span class="lp-core-name">AI Tutor</span>
+        <span class="lp-core-desc">Ask a question and work through it step by step in a chat.</span>
+      </button>
+      <button class="lp-core-card rv rv-d6" onclick="openTool('notes')">
+        <svg class="lp-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h6M9 16h6"/></svg>
+        <span class="lp-core-name">Notes</span>
+        <span class="lp-core-desc">Write Markdown and maths notes, keep them in one library, and share a link.</span>
+      </button>
+    </div>
+    <div class="lp-core-all">
+      <button class="btn btn-secondary btn-lg" onclick="nav('tools')">All tools</button>
     </div>
   </section>
 
-  <!-- ══ STUDENT / TEACHER TRACKS ══ -->
-  <section class="audience-section">
-    <div class="audience-grid">
-      <div class="audience-card">
-        <div class="audience-icon">🎒</div>
-        <div class="audience-title">For students</div>
-        <div class="audience-desc">Turn a messy document into a study session in one click. Flashcards with spaced repetition, timed exams, an AI tutor that explains until it clicks, and games that make revision stick.</div>
-        <div class="audience-tags">
-          <span class="tag">Flashcards</span><span class="tag">Exams</span><span class="tag">AI Tutor</span><span class="tag">Arcade</span><span class="tag">Study Lab</span>
-        </div>
-        <button class="btn btn-primary" onclick="nav('create')">Start learning free</button>
+  <!-- 4. HOW IT WORKS -->
+  <section class="lp-how" aria-labelledby="lp-how-title">
+    <div class="lp-split-head rv">
+      <div>
+        <span class="section-label">How it works</span>
+        <h2 class="lp-section-title" id="lp-how-title">From source to practice in three steps.</h2>
       </div>
-      <div class="audience-card">
-        <div class="audience-icon">🧑‍🏫</div>
-        <div class="audience-title">For teachers</div>
-        <div class="audience-desc">Run a real class for free. Assignments, join codes, attendance, report cards, live Kahoot-style quizzes, and per-question analytics — plus a Google Classroom connection so work flows both ways.</div>
-        <div class="audience-tags">
-          <span class="tag">Classrooms</span><span class="tag">Live Quiz</span><span class="tag">Assignments</span><span class="tag">Google Classroom</span><span class="tag">Analytics</span>
-        </div>
-        <button class="btn btn-secondary" onclick="nav('classrooms')">Set up a class</button>
-      </div>
+    </div>
+    <div class="lp-steps">
+      <article class="lp-step rv rv-d1">
+        <span class="lp-step-num">01</span>
+        <h3>Bring your material</h3>
+        <p>Type a topic, paste your notes, or upload a file. You can also start from a ready-made sample quiz in the demo above.</p>
+      </article>
+      <article class="lp-step rv rv-d2">
+        <span class="lp-step-num">02</span>
+        <h3>Turn it into questions</h3>
+        <p>QuizForge turns your notes or topic into questions you can practise in study, test, or adaptive mode.</p>
+      </article>
+      <article class="lp-step rv rv-d3">
+        <span class="lp-step-num">03</span>
+        <h3>Practise and review</h3>
+        <p>Review missed questions, flip flashcards, sit a timed exam, or ask the tutor to walk through a step.</p>
+      </article>
     </div>
   </section>
 
-  <!-- ══ FINAL CTA ══ -->
-  <section class="final-cta">
-    <h2 class="final-cta-title">Study smarter.<br><em>Start free today.</em></h2>
-    <p class="final-cta-sub">No credit card. No paywall. No ads — ever. Just everything you need to learn anything.</p>
-    <div class="hero-ctas">
-      <button class="btn btn-primary btn-lg" onclick="nav('create')">Create your first quiz ✨</button>
-      <button class="btn btn-secondary btn-lg" onclick="nav('explore')">Explore community quizzes</button>
+  <!-- 5. SUPPORTED EXAMS -->
+  <section class="lp-exams" aria-labelledby="lp-exams-title">
+    <div class="lp-split-head rv">
+      <div>
+        <span class="section-label">Supported exams</span>
+        <h2 class="lp-section-title" id="lp-exams-title">Supported exams.</h2>
+      </div>
+      <p class="lp-section-sub">Only boards with real QuizForge study content are listed. Open Exam Gallery for the full catalogue.</p>
+    </div>
+    <div class="lp-exams-grid rv rv-d1">
+      <button class="lp-exam" onclick="openTool('exam-gallery')"><b>Leaving Cert</b><span>Ireland</span></button>
+      <button class="lp-exam" onclick="openTool('exam-gallery')"><b>Junior Cycle</b><span>Ireland</span></button>
     </div>
   </section>
+
+  <!-- 6. FINAL CTA + FOOTER -->
+  <section class="lp-final rv">
+    <h2 class="lp-final-title">Make one from your own notes.</h2>
+    <p class="lp-final-sub">Start with a topic or upload your material, then practise straight away.</p>
+    <button class="btn btn-primary btn-lg" onclick="nav('create')">Make a quiz</button>
+  </section>
+  <footer class="lp-footer">
+    <div class="lp-footer-brand">
+      <div class="logo" onclick="nav('home')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nav('home')}">QuizForge</div>
+      <p>Practice tools for turning study material into questions.</p>
+      <div class="lp-footer-quick">
+        <button onclick="nav('create')">Create</button>
+        <button onclick="nav('tools')">Study</button>
+        <button onclick="nav('explore')">Explore</button>
+      </div>
+    </div>
+    <div class="lp-footer-cols">
+      <div class="lp-footer-col">
+        <h4>Resources</h4>
+        <button onclick="nav('help')">Help Center</button>
+        <button onclick="nav('blogs')">Blogs</button>
+        <button onclick="nav('tutorials')">Tutorials</button>
+      </div>
+      <div class="lp-footer-col">
+        <h4>Legal</h4>
+        <button onclick="nav('terms')">Terms of Service</button>
+        <button onclick="nav('privacy')">Privacy Policy</button>
+        <button onclick="nav('cookies')">Cookies Policy</button>
+      </div>
+      <div class="lp-footer-col">
+        <h4>Company</h4>
+        <button onclick="nav('about')">About</button>
+        <button onclick="nav('contact')">Contact</button>
+      </div>
+      <div class="lp-footer-col">
+        <h4>Links</h4>
+        <a href="https://www.tiktok.com/@adamtech2024" target="_blank" rel="noopener noreferrer">TikTok · adamtech2024</a>
+        <a href="https://www.youtube.com/@adamtech2024-2" target="_blank" rel="noopener noreferrer">YouTube · adamtech2024-2</a>
+        <a href="https://github.com/Adamtech2024/Quizforge" target="_blank" rel="noopener noreferrer">GitHub · Quizforge</a>
+        <a href="https://github.com/Adamtech2024" target="_blank" rel="noopener noreferrer">GitHub · Adamtech2024</a>
+      </div>
+    </div>
+    <div class="lp-footer-note">QuizForge</div>
+  </footer>
 </div>
 
 <!-- ══ EXPLORE ════════════════════════════════════════ -->
@@ -183,16 +260,16 @@
   <p class="explore-count" id="explore-count" aria-live="polite"></p>
   <div class="filters" id="explore-filters" role="group" aria-label="Filter by category">
     <button type="button" class="pill active" onclick="filterQ(this,'all')">All</button>
-    <button type="button" class="pill" onclick="filterQ(this,'science')">🔬 Science</button>
-    <button type="button" class="pill" onclick="filterQ(this,'history')">📜 History</button>
-    <button type="button" class="pill" onclick="filterQ(this,'tech')">💻 Tech</button>
-    <button type="button" class="pill" onclick="filterQ(this,'programming')">⌨️ Programming</button>
-    <button type="button" class="pill" onclick="filterQ(this,'language')">🌍 Language</button>
-    <button type="button" class="pill" onclick="filterQ(this,'maths')">📐 Maths</button>
-    <button type="button" class="pill" onclick="filterQ(this,'geography')">🧭 Geography</button>
-    <button type="button" class="pill" onclick="filterQ(this,'business')">💼 Business</button>
-    <button type="button" class="pill" onclick="filterQ(this,'medicine')">🩺 Medicine</button>
-    <button type="button" class="pill" onclick="filterQ(this,'general')">🎯 General</button>
+    <button type="button" class="pill" onclick="filterQ(this,'science')">Science</button>
+    <button type="button" class="pill" onclick="filterQ(this,'history')">History</button>
+    <button type="button" class="pill" onclick="filterQ(this,'tech')">Tech</button>
+    <button type="button" class="pill" onclick="filterQ(this,'programming')">Programming</button>
+    <button type="button" class="pill" onclick="filterQ(this,'language')">Language</button>
+    <button type="button" class="pill" onclick="filterQ(this,'maths')">Maths</button>
+    <button type="button" class="pill" onclick="filterQ(this,'geography')">Geography</button>
+    <button type="button" class="pill" onclick="filterQ(this,'business')">Business</button>
+    <button type="button" class="pill" onclick="filterQ(this,'medicine')">Medicine</button>
+    <button type="button" class="pill" onclick="filterQ(this,'general')">General</button>
   </div>
   <div class="quiz-grid" id="explore-grid"><div style="grid-column:1/-1;text-align:center;padding:56px 0"><div class="spinner"></div></div></div>
 </div>
@@ -214,19 +291,36 @@
       <div class="stat-card"><div class="stat-label">Likes</div><div class="stat-value" id="ds-li">0</div><div class="stat-sub">Received</div></div>
       <div class="stat-card"><div class="stat-label">Avg Score</div><div class="stat-value" id="ds-sc">—</div><div class="stat-sub">Last 10 sessions</div></div>
     </div>
+    <div class="streak-panel" id="dash-streak">
+      <div class="streak-panel-main">
+        <div class="streak-flame" id="dash-streak-flame" aria-hidden="true"></div>
+        <div class="streak-info">
+          <div class="streak-kicker">Study streak</div>
+          <div class="streak-days"><span id="dash-streak-days">0</span> <small>days studied</small></div>
+          <div class="streak-tier" id="dash-streak-tier">Normal fire</div>
+          <div class="streak-next" id="dash-streak-next">Study today to start your streak.</div>
+          <div class="streak-best" id="dash-streak-best">Best: 0 days</div>
+        </div>
+      </div>
+      <div class="streak-rewards">
+        <div class="streak-rewards-head"><span class="sum-block-title">Streak rewards</span><span class="badge badge-gold" id="dash-streak-reward-count">0</span></div>
+        <p class="streak-rewards-hint">Days-off rewards never expire. Use one when you need a break — your streak stays on.</p>
+        <div id="dash-streak-rewards" class="streak-rewards-list"></div>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-bottom:28px" id="dash-grid">
       <div>
-        <div class="sec-h2">📚 My Quizzes</div>
+        <div class="sec-h2"> My Quizzes</div>
         <div class="glass" style="padding:0;overflow:hidden"><div id="my-q-list" style="padding:6px 18px"></div></div>
         <button class="btn btn-secondary" style="margin-top:11px;width:100%" onclick="nav('create')">+ New Quiz</button>
       </div>
       <div>
-        <div class="sec-h2">⚡ Activity</div>
+        <div class="sec-h2"> Activity</div>
         <div class="activity-list" id="act-list"></div>
       </div>
     </div>
     <div style="margin-top:28px">
-      <div class="sec-h2">📊 Stats</div>
+      <div class="sec-h2"> Stats</div>
       <div class="glass" style="padding:18px">
         <div id="stats-summary" style="display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-bottom:18px">
           <div><div class="stat-label">Quizzes Taken</div><div class="stat-value" style="font-size:22px" id="st-total">0</div></div>
@@ -254,7 +348,7 @@
 
     <!-- Quiz Info -->
     <div class="form-sec">
-      <div class="form-sec-title">📋 Quiz Info</div>
+      <div class="form-sec-title"> Quiz Info</div>
       <div class="form-r form-r2">
         <div><label class="label">Title *</label><input class="input" id="q-title" placeholder="e.g. Biology 101 Midterm" /></div>
         <div><label class="label">Category</label>
@@ -262,11 +356,11 @@
             <div class="dd-trigger" id="dd-cat" onclick="toggleDD('cat')"><span id="dd-cat-v">General</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-cat">
               <div class="dd-opt sel" onclick="selDD('cat','General')">General</div>
-              <div class="dd-opt" onclick="selDD('cat','Science')">🔬 Science</div>
-              <div class="dd-opt" onclick="selDD('cat','History')">📜 History</div>
-              <div class="dd-opt" onclick="selDD('cat','Tech')">💻 Tech</div>
-              <div class="dd-opt" onclick="selDD('cat','Language')">🌍 Language</div>
-              <div class="dd-opt" onclick="selDD('cat','Maths')">📐 Maths</div>
+              <div class="dd-opt" onclick="selDD('cat','Science')"> Science</div>
+              <div class="dd-opt" onclick="selDD('cat','History')"> History</div>
+              <div class="dd-opt" onclick="selDD('cat','Tech')"> Tech</div>
+              <div class="dd-opt" onclick="selDD('cat','Language')"> Language</div>
+              <div class="dd-opt" onclick="selDD('cat','Maths')"> Maths</div>
               <div class="dd-opt" onclick="selDD('cat','Geography')">Geography</div>
               <div class="dd-opt" onclick="selDD('cat','Art')">Art</div>
               <div class="dd-opt" onclick="selDD('cat','Music')">Music</div>
@@ -277,7 +371,7 @@
               <div class="dd-opt" onclick="selDD('cat','Literature')">Literature</div>
               <div class="dd-opt" onclick="selDD('cat','Economics')">Economics</div>
               <div class="dd-opt" onclick="selDD('cat','Politics')">Politics</div>
-              <div class="dd-opt" onclick="setOtherCategory()" style="border-top:1px solid var(--border);color:var(--gold)">✏️ Other</div>
+              <div class="dd-opt" onclick="setOtherCategory()" style="border-top:1px solid var(--border);color:var(--gold)"> Other</div>
             </div>
           </div>
         </div>
@@ -294,9 +388,9 @@
     <!-- Tabs -->
     <div class="form-sec">
       <div class="tabs" id="create-tabs" style="margin-bottom:18px">
-        <button class="tab-btn active" onclick="switchTab('manual',this)">📝 Manual</button>
-        <button class="tab-btn" onclick="switchTab('ai',this)">⚡ AI Generate</button>
-        <button class="tab-btn" onclick="switchTab('import',this)">📥 Import</button>
+        <button class="tab-btn active" onclick="switchTab('manual',this)"> Manual</button>
+        <button class="tab-btn" onclick="switchTab('ai',this)"> AI Generate</button>
+        <button class="tab-btn" onclick="switchTab('import',this)"> Import</button>
       </div>
 
       <!-- Manual Tab -->
@@ -309,11 +403,11 @@
       <div id="tab-ai" class="tab-panel">
 
         <!-- Provider Status (single engine: Gemini default, OpenRouter fallback) -->
-        <div class="form-sec-title">🤖 AI Engine</div>
+        <div class="form-sec-title"> AI Engine</div>
         <div class="provider-cards" id="provider-cards">
           <div class="pcard active" id="pcard-gemini" data-provider="gemini">
-            <div class="pcard-check">✓</div>
-            <div class="pcard-icon">💎</div>
+            <div class="pcard-check"></div>
+            <div class="pcard-icon"></div>
             <div class="pcard-name">Gemini 3.1 Flash Lite</div>
             <div class="pcard-desc">Default engine · Automatic fallback to OpenRouter if unavailable</div>
             <div class="pcard-state" data-state="gemini">Checking…</div>
@@ -321,11 +415,11 @@
         </div>
 
         <!-- Sources -->
-        <div class="form-sec-title" style="margin-top:6px">📥 Sources</div>
+        <div class="form-sec-title" style="margin-top:6px"> Sources</div>
         <div class="src-tabs">
-          <button class="src-tab active" onclick="switchSrc('text',this)">📄 Text</button>
-          <button class="src-tab" onclick="switchSrc('url',this)">🔗 URL</button>
-          <button class="src-tab" onclick="switchSrc('file',this)">📂 File Upload</button>
+          <button class="src-tab active" onclick="switchSrc('text',this)"> Text</button>
+          <button class="src-tab" onclick="switchSrc('url',this)"> URL</button>
+          <button class="src-tab" onclick="switchSrc('file',this)"> File Upload</button>
         </div>
 
         <div id="src-text" style="margin-bottom:11px">
@@ -342,7 +436,7 @@
                ondragleave="this.classList.remove('drag-over')"
                onclick="document.getElementById('file-hidden').click()">
             <input type="file" id="file-hidden" multiple class="file-input-hidden" onchange="handleFiles(this.files)">
-            <div class="upload-icon">📂</div>
+            <div class="upload-icon"></div>
             <div class="upload-text">Drop files here or <span>browse</span></div>
             <div class="upload-sub">PDF, DOCX, Images, TXT, CSV, code files and more — any format</div>
           </div>
@@ -355,9 +449,9 @@
         </div>
 
         <!-- Generation Settings -->
-        <div class="form-sec-title">⚙️ Generation Settings</div>
+        <div class="form-sec-title"> Generation Settings</div>
         <div class="settings-g" style="margin-bottom:14px">
-          <div><label class="label">📊 Count</label>
+          <div><label class="label"> Count</label>
             <div class="count-bar" id="count-bar">
               <button class="count-btn" data-c="5" onclick="selCount(5)">5</button>
               <button class="count-btn active" data-c="10" onclick="selCount(10)">10</button>
@@ -368,7 +462,7 @@
               <button class="count-btn" data-c="50" onclick="selCount(50)">50</button>
               <button class="count-btn" data-c="75" onclick="selCount(75)">75</button>
               <button class="count-btn" data-c="100" onclick="selCount(100)">100</button>
-              <button class="count-btn custom" id="count-custom-btn" onclick="setCustomCount()">✏️</button>
+              <button class="count-btn custom" id="count-custom-btn" onclick="setCustomCount()">Custom</button>
             </div>
             <div id="custom-count-wrap" style="display:none;margin-top:7px">
               <input class="input" id="custom-count-input" type="number" min="1" max="100" placeholder="1-100" style="width:100px;display:inline-block"/>
@@ -378,42 +472,42 @@
           <div><label class="label">Difficulty</label>
             <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('diff')"><span id="dd-diff-v">Medium</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-diff">
-              <div class="dd-opt" onclick="selDD('diff','Easy')">🟢 Easy</div><div class="dd-opt sel" onclick="selDD('diff','Medium')">🟡 Medium</div>
-              <div class="dd-opt" onclick="selDD('diff','Hard')">🔴 Hard</div><div class="dd-opt" onclick="selDD('diff','Mixed')">🎲 Mixed</div>
+              <div class="dd-opt" onclick="selDD('diff','Easy')"> Easy</div><div class="dd-opt sel" onclick="selDD('diff','Medium')"> Medium</div>
+              <div class="dd-opt" onclick="selDD('diff','Hard')"> Hard</div><div class="dd-opt" onclick="selDD('diff','Mixed')"> Mixed</div>
             </div></div>
           </div>
           <div><label class="label">Type</label>
             <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('type')"><span id="dd-type-v">Mixed</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-type">
-              <div class="dd-opt sel" onclick="selDD('type','Mixed')">🔀 Mixed</div><div class="dd-opt" onclick="selDD('type','MCQ')">🅐 MCQ</div>
-              <div class="dd-opt" onclick="selDD('type','True/False')">✅ True/False</div>
+              <div class="dd-opt sel" onclick="selDD('type','Mixed')"> Mixed</div><div class="dd-opt" onclick="selDD('type','MCQ')"> MCQ</div>
+              <div class="dd-opt" onclick="selDD('type','True/False')"> True/False</div>
             </div></div>
           </div>
           <div><label class="label">Focus</label>
             <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('focus')"><span id="dd-focus-v">Balanced</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-focus">
-              <div class="dd-opt sel" onclick="selDD('focus','Balanced')">⚖️ Balanced</div><div class="dd-opt" onclick="selDD('focus','Definitions')">📖 Definitions</div>
-              <div class="dd-opt" onclick="selDD('focus','Concepts')">💡 Concepts</div><div class="dd-opt" onclick="selDD('focus','Application')">🔧 Application</div>
+              <div class="dd-opt sel" onclick="selDD('focus','Balanced')"> Balanced</div><div class="dd-opt" onclick="selDD('focus','Definitions')"> Definitions</div>
+              <div class="dd-opt" onclick="selDD('focus','Concepts')"> Concepts</div><div class="dd-opt" onclick="selDD('focus','Application')"> Application</div>
             </div></div>
           </div>
           <div><label class="label">Tone</label>
             <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('tone')"><span id="dd-tone-v">Neutral</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-tone">
-              <div class="dd-opt sel" onclick="selDD('tone','Neutral')">Neutral</div><div class="dd-opt" onclick="selDD('tone','Academic')">🎓 Academic</div>
-              <div class="dd-opt" onclick="selDD('tone','Casual')">😊 Casual</div><div class="dd-opt" onclick="selDD('tone','Challenging')">💪 Challenging</div>
+              <div class="dd-opt sel" onclick="selDD('tone','Neutral')">Neutral</div><div class="dd-opt" onclick="selDD('tone','Academic')"> Academic</div>
+              <div class="dd-opt" onclick="selDD('tone','Casual')"> Casual</div><div class="dd-opt" onclick="selDD('tone','Challenging')"> Challenging</div>
             </div></div>
           </div>
           <div><label class="label">Personality</label>
             <div class="dd-wrap"><div class="dd-trigger" onclick="toggleDD('pers')"><span id="dd-pers-v">Standard</span><span class="arr">▼</span></div>
             <div class="dd-menu" id="dm-pers">
-              <div class="dd-opt sel" onclick="selDD('pers','Standard')">🤖 Standard</div>
-              <div class="dd-opt" onclick="selDD('pers','AuTron')">✨ Gen Z (AuTron)</div>
+              <div class="dd-opt sel" onclick="selDD('pers','Standard')"> Standard</div>
+              <div class="dd-opt" onclick="selDD('pers','AuTron')"> Gen Z (AuTron)</div>
             </div></div>
           </div>
         </div>
 
         <button class="gen-btn" id="gen-btn" onclick="generateAI()">
-          <span>⚡ Generate Quiz</span>
+          <span> Generate Quiz</span>
         </button>
         <div class="ai-status" id="ai-status">
           <div class="pulse"></div>
@@ -423,13 +517,13 @@
 
       <!-- Import Tab -->
       <div id="tab-import" class="tab-panel">
-        <div class="form-sec-title" style="margin-top:0">📥 Import from Quizlet / Blooket</div>
+        <div class="form-sec-title" style="margin-top:0"> Import from Quizlet / Blooket</div>
         <p style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.5">Paste a Quizlet URL, or paste Quizlet export text (term and definition separated by tab).</p>
         <label class="label">Quizlet URL</label>
         <input class="input" id="import-url" placeholder="https://quizlet.com/123456789/set-name" style="margin-bottom:11px"/>
         <label class="label">Or paste export text</label>
         <textarea class="textarea" id="import-text" placeholder="term &#9; definition&#10;mitochondria &#9; powerhouse of the cell" rows="5" style="margin-bottom:14px"></textarea>
-        <button class="btn btn-primary" style="width:100%" onclick="doImport()" id="import-btn">📥 Import Questions</button>
+        <button class="btn btn-primary" style="width:100%" onclick="doImport()" id="import-btn"> Import Questions</button>
         <div id="import-status" style="margin-top:11px;display:none"></div>
       </div>
     </div>
@@ -438,7 +532,7 @@
     <div style="display:flex;justify-content:flex-end;gap:11px;padding-top:7px">
       <button class="btn btn-ghost" onclick="nav('dashboard')">Cancel</button>
       <button class="btn btn-secondary" onclick="saveQuiz(false)">Save Draft</button>
-      <button class="btn btn-primary" onclick="saveQuiz(true)">Publish ✓</button>
+      <button class="btn btn-primary" onclick="saveQuiz(true)">Publish </button>
     </div>
   </div>
 </div>
@@ -455,21 +549,21 @@
     <h1 class="detail-title" id="d-title">Quiz Title</h1>
     <p class="detail-desc" id="d-desc"></p>
     <div class="detail-meta">
-      <span class="detail-mi">📝 <span id="d-qc">0 questions</span></span>
-      <span class="detail-mi">👤 <span id="d-auth">Anonymous</span></span>
-      <span class="detail-mi">▶️ <span id="d-plays">0 plays</span></span>
-      <span class="detail-mi">❤️ <span id="d-likes">0</span></span>
+      <span class="detail-mi"> <span id="d-qc">0 questions</span></span>
+      <span class="detail-mi"> <span id="d-auth">Anonymous</span></span>
+      <span class="detail-mi">▶ <span id="d-plays">0 plays</span></span>
+      <span class="detail-mi"> <span id="d-likes">0</span></span>
     </div>
     <div class="chips" id="d-tags" style="margin:14px 0 18px"></div>
     <div style="display:flex;gap:9px;flex-wrap:wrap;padding-bottom:28px">
-      <button class="btn btn-ghost btn-sm" onclick="likeQuiz()">❤️ Like</button>
+      <button class="btn btn-ghost btn-sm" onclick="likeQuiz()"> Like</button>
       <button class="btn btn-ghost btn-sm" onclick="shareQuiz()">Share</button>
-      <button class="btn btn-ghost btn-sm" onclick="remixQuiz()">🔀 Remix</button>
-      <button class="btn btn-ghost btn-sm" onclick="exportAnki()">📥 Anki</button>
-      <button class="btn btn-ghost btn-sm" onclick="exportQuizlet()">📥 Quizlet</button>
-      <button class="btn btn-ghost btn-sm" onclick="exportJSON()">📥 JSON</button>
-      <button class="btn btn-ghost btn-sm" id="d-edit-btn" style="display:none" onclick="editCurrent()">✏️ Edit</button>
-      <button class="btn btn-danger btn-sm" id="d-admin-del-btn" style="display:none" onclick="adminDeleteQuizFromDetail()">🗑 Admin Delete</button>
+      <button class="btn btn-ghost btn-sm" onclick="remixQuiz()"> Remix</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportAnki()"> Anki</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportQuizlet()"> Quizlet</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportJSON()"> JSON</button>
+      <button class="btn btn-ghost btn-sm" id="d-edit-btn" style="display:none" onclick="editCurrent()"> Edit</button>
+      <button class="btn btn-danger btn-sm" id="d-admin-del-btn" style="display:none" onclick="adminDeleteQuizFromDetail()"> Admin Delete</button>
     </div>
   </div>
   <div style="max-width:960px;margin:18px auto 0;padding:0 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -478,13 +572,13 @@
     <span id="play-count-hint" style="font-size:12px;color:var(--dim)"></span>
   </div>
   <div class="mode-cards">
-    <div class="mode-card" onclick="startPlay('study')"><div class="mode-icon">📖</div><div class="mode-name">Study</div><div class="mode-desc">Instant feedback with explanations after each answer</div></div>
-    <div class="mode-card" onclick="startPlay('test')"><div class="mode-icon">⏱️</div><div class="mode-name">Test</div><div class="mode-desc">Timed exam — no hints, score revealed at the end</div></div>
-    <div class="mode-card" onclick="startPlay('practice')"><div class="mode-icon">🔥</div><div class="mode-name">Practice</div><div class="mode-desc">Smart loop — wrong answers repeat until mastered</div></div>
-    <div class="mode-card" onclick="startPlay('adaptive')"><div class="mode-icon">🧠</div><div class="mode-name">Adaptive</div><div class="mode-desc">Adjusts difficulty in real-time — gets harder as you improve</div></div>
-    <div class="mode-card" onclick="startFlashcards()"><div class="mode-icon">🃏</div><div class="mode-name">Flashcards</div><div class="mode-desc" id="d-fc-desc">Spaced repetition — rate Again, Hard, Good, or Easy</div></div>
-    <div class="mode-card" onclick="startExam()"><div class="mode-icon">📄</div><div class="mode-name">Exam Paper</div><div class="mode-desc">Full mock exam with mark scheme and print option</div></div>
-    <div class="mode-card" onclick="startMatch()"><div class="mode-icon">🧩</div><div class="mode-name">Match</div><div class="mode-desc">Speed match questions to answers against the clock</div></div>
+    <div class="mode-card" onclick="startPlay('study')"><div class="mode-icon"></div><div class="mode-name">Study</div><div class="mode-desc">Instant feedback with explanations after each answer</div></div>
+    <div class="mode-card" onclick="startPlay('test')"><div class="mode-icon">⏱</div><div class="mode-name">Test</div><div class="mode-desc">Timed exam — no hints, score revealed at the end</div></div>
+    <div class="mode-card" onclick="startPlay('practice')"><div class="mode-icon"></div><div class="mode-name">Practice</div><div class="mode-desc">Smart loop — wrong answers repeat until mastered</div></div>
+    <div class="mode-card" onclick="startPlay('adaptive')"><div class="mode-icon"></div><div class="mode-name">Adaptive</div><div class="mode-desc">Adjusts difficulty in real-time — gets harder as you improve</div></div>
+    <div class="mode-card" onclick="startFlashcards()"><div class="mode-icon"></div><div class="mode-name">Flashcards</div><div class="mode-desc" id="d-fc-desc">Spaced repetition — rate Again, Hard, Good, or Easy</div></div>
+    <div class="mode-card" onclick="startExam()"><div class="mode-icon"></div><div class="mode-name">Exam Paper</div><div class="mode-desc">Full mock exam with mark scheme and print option</div></div>
+    <div class="mode-card" onclick="startMatch()"><div class="mode-icon"></div><div class="mode-name">Match</div><div class="mode-desc">Speed match questions to answers against the clock</div></div>
   </div>
   <div style="padding:0 22px 40px;max-width:880px;margin:0 auto">
     <div class="sec-h2">Preview</div>
@@ -495,7 +589,7 @@
 <!-- ══ PLAY ══════════════════════════════════════════ -->
 <div id="view-play" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitPlay()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitPlay()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="play-title">Quiz</div>
       <span class="badge badge-gold" id="play-badge">Study</span>
@@ -508,7 +602,7 @@
   <div id="play-q-screen">
     <div class="play-body">
       <div class="mastery-wrap" id="mastery-wrap" style="display:none">
-        <div class="mastery-hd"><span>Mastery</span><div class="streak" id="streak-el">🔥 0 streak</div></div>
+        <div class="mastery-hd"><span>Mastery</span><div class="streak" id="streak-el"> 0 streak</div></div>
         <div class="mastery-track"><div class="mastery-fill" id="mastery-fill" style="width:0%"></div></div>
       </div>
       <div class="q-counter" id="q-counter">Question 1 of 10</div>
@@ -525,7 +619,7 @@
     <div class="results-wrap fade-in">
       <div class="results-ring">
         <svg width="148" height="148" viewBox="0 0 148 148">
-          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(200,168,75,.14)" stroke-width="6"/>
+          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(198,255,61,.14)" stroke-width="6"/>
           <circle cx="74" cy="74" r="68" fill="none" stroke="var(--gold)" stroke-width="6"
             stroke-dasharray="427.26" id="res-circle" stroke-dashoffset="427.26" stroke-linecap="round"
             style="transition:stroke-dashoffset 1.2s ease"/>
@@ -541,10 +635,10 @@
         <div class="res-stat"><div class="res-val" id="rc-time">0s</div><div class="res-label">Time</div></div>
       </div>
       <div class="results-actions">
-        <button class="btn btn-primary" id="review-missed-btn" onclick="reviewMissed()" style="display:none">🔥 Review Missed</button>
-        <button class="btn btn-secondary" onclick="shareResultCard()">📸 Share Result Card</button>
+        <button class="btn btn-primary" id="review-missed-btn" onclick="reviewMissed()" style="display:none"> Review Missed</button>
+        <button class="btn btn-secondary" onclick="shareResultCard()"> Share Result Card</button>
         <button class="btn btn-secondary" onclick="restartPlay()">↺ Retry</button>
-        <button class="btn btn-primary" onclick="exitPlay()">Done ✓</button>
+        <button class="btn btn-primary" onclick="exitPlay()">Done </button>
       </div>
     </div>
   </div>
@@ -553,29 +647,35 @@
 <!-- ══ SETTINGS ══════════════════════════════════════ -->
 <div id="view-settings" class="view">
   <div class="settings-layout">
-    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title">⚙️ Settings</h1></div>
+    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title"> Settings</h1></div>
     <div style="margin-bottom:28px">
-      <div class="sec-h2">👤 Profile</div>
+      <div class="sec-h2">Getting started</div>
       <div class="settings-card">
-        <div class="settings-row"><div><div class="sr-label">👤 Display Name</div><div class="sr-sub">Shown on quizzes and profile</div></div><input class="input" id="s-name" style="max-width:190px" placeholder="Your name"/></div>
-        <div class="settings-row"><div><div class="sr-label">🔑 Username</div><div class="sr-sub">Unique @handle</div></div><input class="input" id="s-user" style="max-width:190px" placeholder="@username"/></div>
-        <div class="settings-row"><div><div class="sr-label">📧 Email</div><div class="sr-sub">For account recovery</div></div><input class="input" id="s-email" style="max-width:190px" placeholder="you@email.com" type="email"/></div>
-        <div class="settings-row"><div style="flex:1"></div><button class="btn btn-primary btn-sm" onclick="saveProfile()">💾 Save</button></div>
+        <div class="settings-row"><div><div class="sr-label">Onboarding tutorial</div><div class="sr-sub">Replay the guided tour of QuizForge and every feature</div></div><button class="btn btn-primary btn-sm" onclick="qfTutorialOpen(true)">Replay tutorial</button></div>
       </div>
     </div>
     <div style="margin-bottom:28px">
-      <div class="sec-h2">🔒 Security</div>
+      <div class="sec-h2"> Profile</div>
       <div class="settings-card">
-        <div class="settings-row"><div><div class="sr-label">🔑 Change Password</div><div class="sr-sub">Update your account password</div></div></div>
-        <div style="padding:0 18px 18px;display:grid;gap:11px">
-          <input class="input" id="s-cur-pass" type="password" placeholder="Current password" style="max-width:220px"/>
-          <input class="input" id="s-new-pass" type="password" placeholder="New password (min 8 chars)" style="max-width:220px"/>
-          <div style="display:flex;gap:9px;align-items:center"><button class="btn btn-secondary btn-sm" onclick="changePassword()">🔒 Update Password</button><span id="pw-status" style="font-size:13px"></span></div>
+        <div class="settings-row"><div><div class="sr-label"> Display Name</div><div class="sr-sub">Shown on quizzes and profile</div></div><input class="input" id="s-name" style="max-width:190px" placeholder="Your name"/></div>
+        <div class="settings-row"><div><div class="sr-label"> Username</div><div class="sr-sub">Unique @handle</div></div><input class="input" id="s-user" style="max-width:190px" placeholder="@username"/></div>
+        <div class="settings-row"><div><div class="sr-label"> Email</div><div class="sr-sub">For account recovery</div></div><input class="input" id="s-email" style="max-width:190px" placeholder="you@email.com" type="email"/></div>
+        <div class="settings-row"><div style="flex:1"></div><button class="btn btn-primary btn-sm" onclick="saveProfile()"> Save</button></div>
+      </div>
+    </div>
+    <div style="margin-bottom:28px">
+      <div class="sec-h2"> Security</div>
+      <div class="settings-card">
+        <div class="settings-row"><div><div class="sr-label"> Change Password</div><div class="sr-sub">Update your account password</div></div></div>
+        <div class="pw-form">
+          <input class="input" id="s-cur-pass" type="password" placeholder="Current password" style="max-width:100%"/>
+          <input class="input" id="s-new-pass" type="password" placeholder="New password (min 8 chars)" style="max-width:100%"/>
+          <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><button class="btn btn-secondary btn-sm" onclick="changePassword()"> Update Password</button><span id="pw-status" style="font-size:13px"></span></div>
         </div>
       </div>
     </div>
     <div style="margin-bottom:28px">
-      <div class="sec-h2">🔗 Linked Accounts</div>
+      <div class="sec-h2"> Linked Accounts</div>
       <div class="settings-card">
         <div class="settings-row">
           <div><div class="sr-label">Google</div><div class="sr-sub">One-click sign-in and account recovery</div></div>
@@ -590,58 +690,68 @@
       </div>
     </div>
     <div style="margin-bottom:28px">
-      <div class="sec-h2">🎨 Appearance</div>
+      <div class="sec-h2"> Appearance</div>
       <div class="settings-card">
-        <div class="settings-row"><div><div class="sr-label">🌙 Dark Mode</div><div class="sr-sub">Toggle light/dark theme</div></div>
+        <div class="settings-row"><div><div class="sr-label"> Dark Mode</div><div class="sr-sub">Toggle light/dark theme</div></div>
           <label class="toggle-wrap"><input type="checkbox" class="toggle-input" id="dark-toggle" checked onchange="toggleTheme(this)"><span class="toggle-sl"></span></label>
         </div>
+        <div class="settings-row"><div><div class="sr-label"> Language</div><div class="sr-sub">Interface language — 24 languages, right-to-left supported</div></div>
+          <select class="input qf-lang-select" id="settings-lang-select" aria-label="Language" onchange="qfSetLanguage(this.value)"></select>
+        </div>
+        <div class="settings-row"><div><div class="sr-label">Voice</div><div class="sr-sub">Voice for read-aloud tutor replies and oral questions</div></div>
+          <select class="input qf-voice-select" id="settings-voice-select" onchange="qfSaveVoice(this)"><option value="">Loading voices…</option></select>
+        </div>
+        <p class="voice-note" style="padding:0 18px 14px">Read-aloud uses Pocket TTS only. Voices are generated on your QuizForge server; start it with ./run.sh. Voice controls are unavailable while Pocket TTS is stopped.</p>
       </div>
     </div>
     <div style="margin-bottom:28px">
-      <div class="sec-h2">ℹ️ About</div>
+      <div class="sec-h2">ℹ About</div>
       <div class="settings-card">
-        <div class="settings-row"><div class="sr-label">📦 Version</div><span id="about-version" style="font-family:var(--mono);font-size:13.5px;color:var(--muted)">Q.Ver —</span></div>
-        <div class="settings-row"><div><div class="sr-label">🗑️ Clear Local Data</div><div class="sr-sub">Wipe all local quizzes and settings</div></div><button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Clear</button></div>
+        <div class="settings-row"><div class="sr-label"> Version</div><span id="about-version" style="font-family:var(--mono);font-size:13.5px;color:var(--muted)">Q.Ver —</span></div>
+        <div class="settings-row"><div><div class="sr-label"> Clear Local Data</div><div class="sr-sub">Wipe all local quizzes and settings</div></div><button class="btn btn-danger btn-sm" onclick="clearAllData()"> Clear</button></div>
       </div>
     </div>
     <div style="margin-bottom:28px;border:2px solid rgba(220,80,80,.35);border-radius:var(--r);padding:22px;background:rgba(220,80,80,.04)">
-      <div class="sec-h2" style="color:#dc5050">☠️ HIGHLY DANGEROUS AREA</div>
+      <div class="sec-h2" style="color:#dc5050"> HIGHLY DANGEROUS AREA</div>
       <div class="settings-card" style="border-color:rgba(220,80,80,.25)">
-        <div class="settings-row"><div><div class="sr-label" style="color:#dc5050">🗑 Delete Account</div><div class="sr-sub">Permanently delete your account and all data. Requires 3 confirmations.</div></div><button class="btn btn-danger btn-sm" onclick="dangerDeleteAccount()">🗑 Delete Account</button></div>
+        <div class="settings-row"><div><div class="sr-label" style="color:#dc5050"> Delete Account</div><div class="sr-sub">Permanently delete your account and all data. Requires 3 confirmations.</div></div><button class="btn btn-danger btn-sm" onclick="dangerDeleteAccount()"> Delete Account</button></div>
         <div style="border-top:1px solid rgba(220,80,80,.15);padding:14px 18px">
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
-            <div style="flex:1;min-width:140px"><div class="sr-label" style="color:#dc5050;font-size:13px">📊 Clear Stats</div><div class="sr-sub" style="font-size:11px">Remove attempts, scores, or activity</div></div>
-            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('attempts')">🧹 Attempts</button>
-            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('scores')">🧹 Scores</button>
-            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('activity')">🧹 Activity</button>
-            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('all')">🧹 All Stats</button>
+            <div style="flex:1;min-width:140px"><div class="sr-label" style="color:#dc5050;font-size:13px"> Clear Stats</div><div class="sr-sub" style="font-size:11px">Remove attempts, scores, or activity</div></div>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('attempts')"> Attempts</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('scores')"> Scores</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('activity')"> Activity</button>
+            <button class="btn btn-danger btn-sm" onclick="dangerClearStat('all')"> All Stats</button>
           </div>
         </div>
       </div>
     </div>
-    <div class="settings-card">
-      <h3>🧪 PWA &amp; Offline Mode <span class="badge badge-gold">Unstable Dev</span></h3>
-      <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5">Experimental opt-in preview. Not published as stable yet — caches the app shell for offline use and queues quiz attempts until you reconnect.</p>
-      <div class="settings-row">
-        <div>
-          <div style="font-weight:500">Enable Unstable Dev PWA</div>
-          <div id="pwa-dev-status" style="font-size:12px;color:var(--muted)">Disabled (default)</div>
+    <details class="advanced-settings settings-card">
+      <summary>App &amp; Offline <span class="badge badge-gold">PWA</span></summary>
+      <div class="advanced-settings-body">
+        <h3>Install QuizForge</h3>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5">Install QuizForge as an app for a full-screen window, home-screen icon, and offline access to pages you have already opened. Queued quiz attempts sync automatically when you reconnect.</p>
+        <div class="settings-row">
+          <div>
+            <div style="font-weight:500">App install</div>
+            <div id="pwa-install-status" style="font-size:12px;color:var(--muted)">Checking install support…</div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="pwa-install-btn" onclick="qfInstallApp()">Install app</button>
         </div>
-        <label class="toggle"><input type="checkbox" id="pwa-dev-toggle" onchange="qfTogglePwaDev(this.checked)"><span class="slider"></span></label>
-      </div>
-      <div class="settings-row" style="margin-top:8px">
-        <div>
-          <div style="font-weight:500">Offline quiz queue</div>
-          <div id="pwa-queue-status" style="font-size:12px;color:var(--muted)">0 queued attempts</div>
+        <div class="settings-row" style="margin-top:8px">
+          <div>
+            <div style="font-weight:500">Offline quiz queue</div>
+            <div id="pwa-queue-status" style="font-size:12px;color:var(--muted)">0 queued attempts</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="qfFlushOfflineQueue()">Sync queue</button>
         </div>
-        <button class="btn btn-secondary btn-sm" onclick="qfFlushOfflineQueue()">Sync queue</button>
       </div>
-    </div>
+    </details>
     <div class="donate-card">
-      <div style="font-size:26px;margin-bottom:11px">☕ 💜 ✨</div>
+      <div style="font-size:26px;margin-bottom:11px">  </div>
       <div style="font-family:var(--head);font-size:22px;font-weight:700;margin-bottom:7px">Support QuizForge</div>
       <div style="font-size:13.5px;color:var(--muted);margin-bottom:18px;line-height:1.6">If QuizForge has helped you learn, consider buying us a coffee!</div>
-      <a href="https://revolut.me/adamtech2024" target="_blank" class="btn btn-primary btn-lg">💜 Donate via Revolut</a>
+      <a href="https://revolut.me/adamtech2024" target="_blank" class="btn btn-primary btn-lg"> Donate via Revolut</a>
     </div>
   </div>
 </div>
@@ -649,12 +759,12 @@
 <!-- ══ ADMIN ══════════════════════════════════════════ -->
 <div id="view-admin" class="view">
   <div class="admin-layout">
-    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title">🔧 Admin Panel</h1><p class="view-sub">Manage users and quizzes across QuizForge</p></div>
+    <div class="view-hd" style="padding-left:0;padding-right:0"><h1 class="view-title"> Admin Panel</h1><p class="view-sub">Manage users and quizzes across QuizForge</p></div>
     <div class="admin-section">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
         <h2 style="margin:0">Server Health &amp; Backups</h2>
         <div style="display:flex;gap:8px">
-          <button class="btn btn-secondary btn-sm" onclick="adminRunBackup()">💾 Backup now</button>
+          <button class="btn btn-secondary btn-sm" onclick="adminRunBackup()"> Backup now</button>
           <button class="btn btn-ghost btn-sm" onclick="loadAdminHealth()">↻ Refresh</button>
         </div>
       </div>
@@ -678,12 +788,7 @@
   <div class="tools-layout">
     <div class="view-hd tools-hd">
       <h1 class="view-title">All Tools</h1>
-      <p class="view-sub">Every QuizForge workspace in one place. All free, no credits, no paywall.</p>
-    </div>
-    <div class="ai-engine-bar">
-      <span class="ai-engine-label">AI engine</span>
-      <span class="ai-engine-opt active">💎 Gemini 3.1 Flash Lite</span>
-      <span class="ai-engine-note" id="ai-engine-note">Default engine with automatic OpenRouter fallback.</span>
+      <p class="view-sub">Every finished QuizForge workspace in one place.</p>
     </div>
     <div class="tools-controls">
       <input class="input tools-search" id="tools-search" type="search" placeholder="Search tools… e.g. flashcards, essay, mindmap" oninput="filterTools(this.value)" autocomplete="off"/>
@@ -699,7 +804,7 @@
   <div class="tool-layout">
     <button class="btn btn-ghost btn-sm tool-back" onclick="nav('tools')">← All tools</button>
     <div class="tool-head">
-      <div class="tool-head-icon" id="tool-icon">🧰</div>
+      <div class="tool-head-icon" id="tool-icon"></div>
       <div style="flex:1;min-width:0">
         <h1 class="view-title" id="tool-title">Tool</h1>
         <p class="view-sub" id="tool-desc"></p>
@@ -707,12 +812,12 @@
       <span class="badge badge-gold" id="tool-phase">Phase 3</span>
     </div>
     <div class="tool-placeholder">
-      <div class="tool-placeholder-mark" id="tool-placeholder-icon">🧰</div>
+      <div class="tool-placeholder-mark" id="tool-placeholder-icon"></div>
       <h2 id="tool-placeholder-title">Workspace in progress</h2>
       <p id="tool-placeholder-body">This tool is registered and routed. Its workspace ships in an upcoming patch.</p>
       <div class="tool-placeholder-meta">
         <span class="badge" id="tool-category">Learn</span>
-        <span class="badge badge-green">Free forever</span>
+        <span class="badge badge-green">Free</span>
       </div>
       <button class="btn btn-secondary" style="margin-top:22px" onclick="nav('tools')">Browse other tools</button>
     </div>
@@ -724,7 +829,7 @@
 <div id="view-lab" class="view">
   <div class="lab-layout">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🧪 Study Lab</h1>
+      <h1 class="view-title"> Study Lab</h1>
       <p class="view-sub">Your next best action, due reviews, weak spots, and a focus timer.</p>
     </div>
 
@@ -739,16 +844,16 @@
       <div class="lab-main">
         <div class="lab-next" id="lab-next"></div>
 
-        <div class="sec-h2" style="margin-top:28px">🃏 Due cards</div>
+        <div class="sec-h2" style="margin-top:28px"> Due cards</div>
         <div class="lab-list" id="lab-due-list"></div>
 
-        <div class="sec-h2" style="margin-top:28px">🎯 Needs practice</div>
+        <div class="sec-h2" style="margin-top:28px"> Needs practice</div>
         <div class="lab-list" id="lab-weak-list"></div>
       </div>
 
       <aside class="lab-side">
         <div class="lab-card">
-          <div class="lab-card-title">⏱️ Focus timer</div>
+          <div class="lab-card-title">⏱ Focus timer</div>
           <div class="lab-timer" id="lab-timer">25:00</div>
           <div class="lab-presets">
             <button class="pill" onclick="labTimerPreset(15)">15</button>
@@ -780,8 +885,8 @@
 <div id="view-calc" class="view">
   <div class="calc-layout">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🧮 AuTron-Calc</h1>
-      <p class="view-sub">Scientific calculator, unit converter, and grade tools. No ads, no paywall.</p>
+      <h1 class="view-title"> AuTron-Calc</h1>
+      <p class="view-sub">Scientific calculator, unit converter, and grade tools.</p>
     </div>
 
     <div class="calc-tabs">
@@ -892,13 +997,13 @@
 <!-- ══ FLASHCARDS ══════════════════════════════════════ -->
 <div id="view-flashcards" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitFlashcards()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitFlashcards()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="fc-title">Flashcards</div>
-      <span class="badge badge-gold" id="fc-badge">🃏 Flashcards</span>
+      <span class="badge badge-gold" id="fc-badge"> Flashcards</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center">
-      <button class="btn btn-ghost btn-sm" onclick="shuffleFlashcards()">🔀 Shuffle</button>
+      <button class="btn btn-ghost btn-sm" onclick="shuffleFlashcards()"> Shuffle</button>
       <span class="q-counter" id="fc-counter" style="margin-bottom:0">1 / 10</span>
     </div>
   </div>
@@ -912,7 +1017,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
             <span class="badge badge-gold" id="fc-cat">General</span>
             <div style="display:flex;gap:8px;align-items:center">
-              <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-q-text').textContent)" title="Read aloud">🔊</button>
+              <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-q-text').textContent)" title="Read aloud"></button>
               <span class="badge badge-green" id="fc-type">MCQ</span>
             </div>
           </div>
@@ -923,8 +1028,8 @@
         </div>
         <div class="fc-back">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-            <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#7eda96">✓ CORRECT ANSWER</span>
-            <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-answer').textContent)" title="Read aloud">🔊</button>
+            <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#7eda96"> CORRECT ANSWER</span>
+            <button class="audio-btn" onclick="event.stopPropagation();speakText(document.getElementById('fc-answer').textContent)" title="Read aloud"></button>
           </div>
           <div id="fc-answer" style="font-family:var(--head);font-size:clamp(17px,3vw,23px);font-weight:700;line-height:1.3;color:#7eda96;margin-bottom:16px"></div>
           <div id="fc-explanation" style="font-size:14px;color:var(--muted);line-height:1.6;flex:1"></div>
@@ -948,7 +1053,7 @@
   <!-- Flashcard Complete Screen -->
   <div id="fc-complete-screen" style="display:none">
     <div class="results-wrap fade-in">
-      <div style="font-size:52px;margin-bottom:16px">🎉</div>
+      <div style="font-size:52px;margin-bottom:16px"></div>
       <div class="results-title" id="fc-complete-title">All Cards Reviewed!</div>
       <div class="results-sub" id="fc-complete-sub">Review summary</div>
       <div class="results-grid" style="margin-bottom:28px">
@@ -958,8 +1063,8 @@
       </div>
       <div class="results-actions">
         <button class="btn btn-secondary" onclick="restartFlashcards()">↺ Restart All</button>
-        <button class="btn btn-primary" id="fc-study-unmastered-btn" onclick="studyUnmastered()" style="display:none">🔥 Study Unmastered</button>
-        <button class="btn btn-ghost" onclick="exitFlashcards()">Done ✓</button>
+        <button class="btn btn-primary" id="fc-study-unmastered-btn" onclick="studyUnmastered()" style="display:none"> Study Unmastered</button>
+        <button class="btn btn-ghost" onclick="exitFlashcards()">Done </button>
       </div>
     </div>
   </div>
@@ -968,10 +1073,10 @@
 <!-- ══ EXAM PAPER ══════════════════════════════════════ -->
 <div id="view-exam" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitExam()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitExam()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="exam-title">Mock Exam</div>
-      <span class="badge badge-gold">📄 Exam Paper</span>
+      <span class="badge badge-gold"> Exam Paper</span>
       <span class="exam-save-state" id="exam-save-state"></span>
     </div>
     <div class="play-timer" id="exam-timer" style="display:none">0:00</div>
@@ -1002,9 +1107,9 @@
       </div>
       <div id="exam-questions"></div>
       <div class="exam-actions" style="display:flex;gap:11px;justify-content:center;margin-top:32px;flex-wrap:wrap">
-        <button class="btn btn-primary btn-lg" onclick="submitExam()">📤 Submit Mock Exam</button>
-        <button class="btn btn-secondary" onclick="toggleMarkScheme()">👁️ Toggle Mark Scheme</button>
-        <button class="btn btn-ghost" onclick="window.print()">🖨️ Print Exam Paper</button>
+        <button class="btn btn-primary btn-lg" onclick="submitExam()"> Submit Mock Exam</button>
+        <button class="btn btn-secondary" onclick="toggleMarkScheme()"> Toggle Mark Scheme</button>
+        <button class="btn btn-ghost" onclick="window.print()"> Print Exam Paper</button>
       </div>
     </div>
   </div>
@@ -1014,7 +1119,7 @@
     <div class="results-wrap fade-in">
       <div class="results-ring">
         <svg width="148" height="148" viewBox="0 0 148 148">
-          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(200,168,75,.14)" stroke-width="6"/>
+          <circle cx="74" cy="74" r="68" fill="none" stroke="rgba(198,255,61,.14)" stroke-width="6"/>
           <circle cx="74" cy="74" r="68" fill="none" stroke="var(--gold)" stroke-width="6"
             stroke-dasharray="427.26" id="exam-res-circle" stroke-dashoffset="427.26" stroke-linecap="round"
             style="transition:stroke-dashoffset 1.2s ease"/>
@@ -1030,9 +1135,9 @@
         <div class="res-stat"><div class="res-val" id="exam-rc-marks">0/0</div><div class="res-label">Marks</div></div>
       </div>
       <div class="results-actions">
-        <button class="btn btn-secondary" onclick="reviewExamAnswers()">📋 Review Paper & Mark Scheme</button>
+        <button class="btn btn-secondary" onclick="reviewExamAnswers()"> Review Paper & Mark Scheme</button>
         <button class="btn btn-secondary" onclick="startExam()">↺ Retake Exam</button>
-        <button class="btn btn-primary" onclick="exitExam()">Done ✓</button>
+        <button class="btn btn-primary" onclick="exitExam()">Done </button>
       </div>
     </div>
   </div>
@@ -1041,10 +1146,10 @@
 <!-- ══ MATCH GAME ══════════════════════════════════════ -->
 <div id="view-match" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitMatch()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitMatch()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="match-title">Match Game</div>
-      <span class="badge badge-gold">🧩 Match</span>
+      <span class="badge badge-gold"> Match</span>
     </div>
     <div class="match-timer" id="match-timer">0.0s</div>
   </div>
@@ -1062,13 +1167,13 @@
   <!-- Match Complete Screen -->
   <div id="match-complete-screen" style="display:none">
     <div class="match-complete fade-in">
-      <div style="font-size:52px;margin-bottom:14px">🏆</div>
+      <div style="font-size:52px;margin-bottom:14px"></div>
       <div class="match-time-result" id="match-final-time">0.0s</div>
       <div style="font-family:var(--head);font-size:28px;font-weight:700;margin-bottom:8px">All Matched!</div>
       <div style="font-size:15px;color:var(--muted);margin-bottom:28px" id="match-best-msg"></div>
       <div class="results-actions">
         <button class="btn btn-secondary" onclick="startMatch(matchState.origin)">↺ Play Again</button>
-        <button class="btn btn-primary" onclick="exitMatch()">Done ✓</button>
+        <button class="btn btn-primary" onclick="exitMatch()">Done </button>
       </div>
     </div>
   </div>
@@ -1078,7 +1183,7 @@
 <div id="view-arcade" class="view">
   <div class="arcade-layout">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🕹️ Arcade</h1>
+      <h1 class="view-title"> Arcade</h1>
       <p class="view-sub">Turn revision into a game. Match pairs, beat the clock, or train your memory.</p>
     </div>
     <div class="arcade-picker">
@@ -1088,7 +1193,7 @@
     </div>
     <div class="arcade-grid" id="arcade-grid"></div>
     <div class="arcade-empty" id="arcade-empty" style="display:none">
-      <div style="font-size:38px;margin-bottom:10px">🎮</div>
+      <div style="font-size:38px;margin-bottom:10px"></div>
       <div style="font-family:var(--head);font-size:21px;font-weight:700;margin-bottom:6px">No quizzes to play yet</div>
       <div style="color:var(--muted);font-size:13.5px;line-height:1.6;margin-bottom:18px">Create or import a quiz first, then the Arcade can turn it into games.</div>
       <button class="btn btn-primary" onclick="nav('create')">Create a quiz</button>
@@ -1099,10 +1204,10 @@
 <!-- ══ SPEED QUIZ ══════════════════════════════════════ -->
 <div id="view-speed" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitSpeed()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitSpeed()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="speed-title">Speed Quiz</div>
-      <span class="badge badge-gold">⚡ Speed Quiz</span>
+      <span class="badge badge-gold"> Speed Quiz</span>
     </div>
     <div class="speed-hud"><span id="speed-score">0</span> pts <span class="speed-combo" id="speed-combo">x0</span></div>
     <div class="match-timer" id="speed-timer">60.0s</div>
@@ -1117,7 +1222,7 @@
     </div>
     <div id="speed-complete-screen" style="display:none">
       <div class="arcade-complete">
-        <div style="font-size:50px;margin-bottom:8px">⚡</div>
+        <div style="font-size:50px;margin-bottom:8px"></div>
         <div class="arcade-final" id="speed-final-score">0</div>
         <div class="arcade-final-label">points</div>
         <div class="arcade-result-grid">
@@ -1127,7 +1232,7 @@
         <div class="arcade-best" id="speed-best-msg"></div>
         <div class="results-actions">
           <button class="btn btn-secondary" onclick="startSpeedQuiz()">↺ Play again</button>
-          <button class="btn btn-primary" onclick="exitSpeed()">Done ✓</button>
+          <button class="btn btn-primary" onclick="exitSpeed()">Done </button>
         </div>
       </div>
     </div>
@@ -1137,10 +1242,10 @@
 <!-- ══ MEMORY GAME ═════════════════════════════════════ -->
 <div id="view-memory" class="view">
   <div class="play-hd">
-    <button class="btn btn-ghost btn-icon" onclick="exitMemory()">✕</button>
+    <button class="btn btn-ghost btn-icon" onclick="exitMemory()" aria-label="Back" title="Back"></button>
     <div class="play-info">
       <div class="play-quiz-title" id="memory-title">Memory</div>
-      <span class="badge badge-gold">🧠 Memory</span>
+      <span class="badge badge-gold"> Memory</span>
     </div>
     <div class="speed-hud"><span id="memory-moves">0</span> moves</div>
     <div class="match-timer" id="memory-timer">0.0s</div>
@@ -1152,7 +1257,7 @@
     </div>
     <div id="memory-complete-screen" style="display:none">
       <div class="arcade-complete">
-        <div style="font-size:50px;margin-bottom:8px">🏆</div>
+        <div style="font-size:50px;margin-bottom:8px"></div>
         <div class="arcade-final" id="memory-final-time">0.0s</div>
         <div class="arcade-final-label">all pairs found</div>
         <div class="arcade-result-grid">
@@ -1162,7 +1267,7 @@
         <div class="arcade-best" id="memory-best-msg"></div>
         <div class="results-actions">
           <button class="btn btn-secondary" onclick="startMemoryGame()">↺ Play again</button>
-          <button class="btn btn-primary" onclick="exitMemory()">Done ✓</button>
+          <button class="btn btn-primary" onclick="exitMemory()">Done </button>
         </div>
       </div>
     </div>
@@ -1173,7 +1278,7 @@
 <div id="view-train" class="view">
   <div class="train-layout">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🧠 AuTron Train Memory</h1>
+      <h1 class="view-title"> AuTron Train Memory</h1>
       <p class="view-sub">Active recall drills that move knowledge into long-term memory — then show you the retention curve.</p>
     </div>
 
@@ -1185,17 +1290,17 @@
 
     <div class="train-grid">
       <button class="train-mode" onclick="trainStart('blurt')">
-        <span class="train-mode-icon">💭</span>
+        <span class="train-mode-icon"></span>
         <span class="train-mode-name">Blurt</span>
         <span class="train-mode-desc">Write everything you remember before the answer appears.</span>
       </button>
       <button class="train-mode" onclick="trainStart('reverse')">
-        <span class="train-mode-icon">🔄</span>
+        <span class="train-mode-icon"></span>
         <span class="train-mode-name">Reverse Mastery</span>
         <span class="train-mode-desc">See the answer, then pick the question it belongs to.</span>
       </button>
       <button class="train-mode" onclick="trainStart('ladder')">
-        <span class="train-mode-icon">🪜</span>
+        <span class="train-mode-icon"></span>
         <span class="train-mode-name">Recall Ladder</span>
         <span class="train-mode-desc">Reveal one letter at a time and score more for fewer hints.</span>
       </button>
@@ -1215,7 +1320,7 @@
       </div>
       <div id="train-complete" style="display:none">
         <div class="arcade-complete">
-          <div style="font-size:48px;margin-bottom:8px">🧠</div>
+          <div style="font-size:48px;margin-bottom:8px"></div>
           <div class="arcade-final" id="train-final-score">0</div>
           <div class="arcade-final-label">points</div>
           <div class="arcade-result-grid">
@@ -1226,7 +1331,7 @@
           <div class="arcade-best" id="train-final-note"></div>
           <div class="results-actions">
             <button class="btn btn-secondary" onclick="trainAgain()">↺ Train again</button>
-            <button class="btn btn-primary" onclick="trainExit()">Done ✓</button>
+            <button class="btn btn-primary" onclick="trainExit()">Done </button>
           </div>
         </div>
       </div>
@@ -1238,7 +1343,7 @@
 <div id="view-olearn" class="view">
   <div class="toolpage">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎓 OLearn</h1>
+      <h1 class="view-title"> OLearn</h1>
       <p class="view-sub">A personalised path through one quiz: diagnose, explain, practise, then prove mastery.</p>
     </div>
 
@@ -1280,7 +1385,7 @@
 <div id="view-summarize" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📄 Note Summarization</h1>
+      <h1 class="view-title"> Note Summarization</h1>
       <p class="view-sub">Summarise text, files, and public URLs. Every quote is checked against the source.</p>
     </div>
 
@@ -1328,7 +1433,7 @@
 
       <section class="sum-panel sum-output">
         <div id="sum-empty" class="sum-empty">
-          <div class="sum-empty-icon">📝</div>
+          <div class="sum-empty-icon"></div>
           <h3>Your summary appears here</h3>
           <p>Key points, terms, and quotes stay attached to the source. No invented citations.</p>
         </div>
@@ -1372,7 +1477,7 @@
 <div id="view-mindmap" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🧩 AI Mindmap</h1>
+      <h1 class="view-title"> AI Mindmap</h1>
       <p class="view-sub">Grow a topic or your notes into an expandable map. Export it as SVG or PNG.</p>
     </div>
 
@@ -1411,7 +1516,7 @@
       </div>
       <div class="mm-canvas-wrap" id="mm-wrap">
         <div id="mm-canvas" class="mm-canvas">
-          <div class="mm-empty"><div class="sum-empty-icon">🧩</div><p>Add a topic or paste an outline, then build your map.</p></div>
+          <div class="mm-empty"><div class="sum-empty-icon"></div><p>Add a topic or paste an outline, then build your map.</p></div>
         </div>
       </div>
       <div class="mm-tip">Click any branch to collapse or expand it. Hover a node to see the full label.</div>
@@ -1427,7 +1532,7 @@
 <div id="view-graph" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📈 Graph Maker</h1>
+      <h1 class="view-title"> Graph Maker</h1>
       <p class="view-sub">Plot functions and data with a safe expression parser. Export SVG, PNG, or CSV.</p>
     </div>
 
@@ -1438,7 +1543,7 @@
 
     <div id="graph-fn" class="graph-panel active">
       <div class="graph-controls">
-        <div class="graph-fn-row"><span class="graph-swatch" style="background:#f0ca55"></span><input class="input" id="graph-f1" value="sin(x)" placeholder="y = f(x)" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
+        <div class="graph-fn-row"><span class="graph-swatch" style="background:#C6FF3D"></span><input class="input" id="graph-f1" value="sin(x)" placeholder="y = f(x)" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
         <div class="graph-fn-row"><span class="graph-swatch" style="background:#7eda96"></span><input class="input" id="graph-f2" value="x^2/8 - 2" placeholder="optional second function" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
         <div class="graph-fn-row"><span class="graph-swatch" style="background:#8ab4ff"></span><input class="input" id="graph-f3" value="" placeholder="optional third function" onkeydown="if(event.key==='Enter')graphPlot()"/></div>
         <div class="graph-range">
@@ -1503,7 +1608,7 @@ Jun,86</textarea>
 <div id="view-notes" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🗒️ Notes</h1>
+      <h1 class="view-title"> Notes</h1>
       <p class="view-sub">Markdown, LaTeX, and code with an AI co-writer. Share a read-only snapshot when you're ready.</p>
     </div>
 
@@ -1574,7 +1679,7 @@ Jun,86</textarea>
 <div id="view-shared-note" class="view">
   <div class="toolpage">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📎 Shared note</h1>
+      <h1 class="view-title"> Shared note</h1>
       <p class="view-sub" id="shared-note-meta">A read-only snapshot from QuizForge Notes.</p>
     </div>
     <article class="shared-note-card">
@@ -1594,7 +1699,7 @@ Jun,86</textarea>
 <div id="view-flowchart" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🔀 Flowchart Maker</h1>
+      <h1 class="view-title"> Flowchart Maker</h1>
       <p class="view-sub">Drag nodes, connect the steps, and export a clean SVG or PNG.</p>
     </div>
 
@@ -1636,7 +1741,7 @@ Jun,86</textarea>
 <div id="view-table" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📊 Table Gen</h1>
+      <h1 class="view-title"> Table Gen</h1>
       <p class="view-sub">Build comparison and study tables by hand or with AI. Export clean CSV or Markdown.</p>
     </div>
 
@@ -1698,7 +1803,7 @@ Jun,86</textarea>
 <div id="view-whiteboard" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🖼️ Whiteboard</h1>
+      <h1 class="view-title"> Whiteboard</h1>
       <p class="view-sub">A big, scrollable canvas for diagrams, sketches, and explanations. Export a PNG when it's ready.</p>
     </div>
 
@@ -1706,18 +1811,18 @@ Jun,86</textarea>
       <section class="wb-main">
         <div class="wb-toolbar">
           <div class="wb-tools">
-            <button class="pill active" data-wb-tool="pen" onclick="wbSetTool('pen',this)">✏️ Pen</button>
+            <button class="pill active" data-wb-tool="pen" onclick="wbSetTool('pen',this)"> Pen</button>
             <button class="pill" data-wb-tool="eraser" onclick="wbSetTool('eraser',this)">◻ Eraser</button>
             <button class="pill" data-wb-tool="line" onclick="wbSetTool('line',this)">／ Line</button>
             <button class="pill" data-wb-tool="arrow" onclick="wbSetTool('arrow',this)">→ Arrow</button>
             <button class="pill" data-wb-tool="rect" onclick="wbSetTool('rect',this)">▭ Rect</button>
             <button class="pill" data-wb-tool="ellipse" onclick="wbSetTool('ellipse',this)">◯ Ellipse</button>
             <button class="pill" data-wb-tool="text" onclick="wbSetTool('text',this)">T Text</button>
-            <button class="pill" data-wb-tool="image" onclick="wbPickImage()">🖼 Image</button>
+            <button class="pill" data-wb-tool="image" onclick="wbPickImage()"> Image</button>
           </div>
           <div class="wb-controls">
             <div class="wb-colors" id="wb-colors">
-              <button class="wb-swatch active" data-wb-color="#f0ca55" style="background:#f0ca55" onclick="wbSetColor('#f0ca55',this)" aria-label="Gold"></button>
+              <button class="wb-swatch active" data-wb-color="#C6FF3D" style="background:#C6FF3D" onclick="wbSetColor('#C6FF3D',this)" aria-label="Gold"></button>
               <button class="wb-swatch" data-wb-color="#f0ecde" style="background:#f0ecde" onclick="wbSetColor('#f0ecde',this)" aria-label="White"></button>
               <button class="wb-swatch" data-wb-color="#7eda96" style="background:#7eda96" onclick="wbSetColor('#7eda96',this)" aria-label="Green"></button>
               <button class="wb-swatch" data-wb-color="#8ab4ff" style="background:#8ab4ff" onclick="wbSetColor('#8ab4ff',this)" aria-label="Blue"></button>
@@ -1747,6 +1852,18 @@ Jun,86</textarea>
       <aside class="wb-side">
         <label class="conv-field"><span>Board name</span><input class="input" id="wb-title" value="Untitled board" oninput="wbTouch()"/></label>
         <div class="wb-tip">Tip: the board is 2000 × 1400 and scrolls. Use the zoom buttons to see more at once.</div>
+        <div class="wb-ai" id="wb-ai">
+          <div class="sum-block-title">Ask AI to draw</div>
+          <p class="wb-hint">Chat with a teacher that draws on the board with you. Try “Solve 3x + 5 = 20 step by step” or “Draw a right triangle and explain Pythagoras”.</p>
+          <div class="wb-ai-log" id="wb-ai-log" aria-live="polite"></div>
+          <label class="conv-field"><span>Subject (optional)</span><input class="input" id="wb-ai-subject" placeholder="e.g. Algebra, Biology"/></label>
+          <textarea class="textarea wb-ai-input" id="wb-ai-input" rows="3" placeholder="Ask a question or ask AI to draw a diagram…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();wbAiSend();}"></textarea>
+          <div class="wb-ai-actions">
+            <button class="btn btn-primary btn-sm" id="wb-ai-send" onclick="wbAiSend()">Draw on board</button>
+            <button class="btn btn-ghost btn-sm" onclick="wbAiClear()">Clear chat</button>
+          </div>
+          <span class="hub-status" id="wb-ai-status"></span>
+        </div>
         <div class="flow-saved-head" style="margin-top:18px">
           <span class="sum-block-title">Saved boards</span>
           <button class="btn btn-ghost btn-sm" onclick="wbNew()">New</button>
@@ -1762,7 +1879,7 @@ Jun,86</textarea>
 <div id="view-presentation" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📽️ Presentation Gen</h1>
+      <h1 class="view-title"> Presentation Gen</h1>
       <p class="view-sub">Turn notes or a topic into a clean slide deck with speaker notes, then present or export it.</p>
     </div>
 
@@ -1851,7 +1968,7 @@ Jun,86</textarea>
 <div id="view-roadmaps" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🗺️ Study Roadmaps</h1>
+      <h1 class="view-title"> Study Roadmaps</h1>
       <p class="view-sub">A day-by-day plan from your topics and deadline. It reacts to your quiz mastery and updates as you tick days off.</p>
     </div>
 
@@ -1900,7 +2017,7 @@ Jun,86</textarea>
 <div id="view-pomodoro" class="view">
   <div class="toolpage">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🍅 AI Pomodoro</h1>
+      <h1 class="view-title"> AI Pomodoro</h1>
       <p class="view-sub">A focus timer that shortens or lengthens each session based on the task difficulty and how tired you feel.</p>
     </div>
 
@@ -1962,7 +2079,7 @@ Jun,86</textarea>
 <div id="view-speed-read" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">👁️ Speed Reader</h1>
+      <h1 class="view-title"> Speed Reader</h1>
       <p class="view-sub">Read faster with one-word-at-a-time flashing, then prove you understood it with a quick comprehension check.</p>
     </div>
 
@@ -2022,7 +2139,7 @@ Jun,86</textarea>
 <div id="view-tone-rewriter" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎚️ Tone Rewriter</h1>
+      <h1 class="view-title"> Tone Rewriter</h1>
       <p class="view-sub">Slide from casual to academic in one pass. Every change keeps its meaning, and you see exactly what moved.</p>
     </div>
 
@@ -2082,7 +2199,7 @@ Jun,86</textarea>
 <div id="view-essay-feedback" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">✍️ Essay Feedback</h1>
+      <h1 class="view-title"> Essay Feedback</h1>
       <p class="view-sub">Rubric-based marking with structure, evidence, and clarity notes, plus a concrete rewrite plan.</p>
     </div>
 
@@ -2109,7 +2226,7 @@ Jun,86</textarea>
 
       <section class="efb-panel efb-report">
         <div class="efb-empty" id="efb-empty">
-          <div class="sum-empty-icon">📝</div>
+          <div class="sum-empty-icon"></div>
           <h3>Your report appears here</h3>
           <p>Scores out of 10 for each criterion, what already works, what to fix, and the next three moves.</p>
         </div>
@@ -2157,7 +2274,7 @@ Jun,86</textarea>
 <div id="view-dailys" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📅 AuTron Dailys</h1>
+      <h1 class="view-title"> AuTron Dailys</h1>
       <p class="view-sub">A short mastery curriculum for each day, built from your due cards and weak quizzes. Keep the streak alive.</p>
     </div>
 
@@ -2165,7 +2282,7 @@ Jun,86</textarea>
       <section class="dly-main">
         <div class="dly-head">
           <div class="dly-streak">
-            <span class="dly-flame" id="dly-flame">🔥</span>
+            <span class="dly-flame" id="dly-flame"></span>
             <div>
               <div class="dly-streak-num" id="dly-streak">0</div>
               <div class="dly-streak-label">day streak</div>
@@ -2239,7 +2356,7 @@ Jun,86</textarea>
 <div id="view-templates" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📁 Template Hub</h1>
+      <h1 class="view-title"> Template Hub</h1>
       <p class="view-sub">Ready-made study and business templates. Open one in a tool, or copy the raw text and make it yours.</p>
     </div>
 
@@ -2271,7 +2388,7 @@ Jun,86</textarea>
 <div id="view-tutor" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🦉 AI Tutor</h1>
+      <h1 class="view-title"> AI Tutor</h1>
       <p class="view-sub">Chat with Socratic, gentle, or exam-coach modes. Attach your notes so answers stay grounded.</p>
     </div>
 
@@ -2307,7 +2424,7 @@ Jun,86</textarea>
               <option value="1.4">1.4×</option>
             </select>
           </label>
-          <button class="btn btn-secondary btn-sm" id="tutor-speak-btn" onclick="tutorSpeakLast()">🔊 Read reply</button>
+          <button class="btn btn-secondary btn-sm btn-speak" id="tutor-speak-btn" onclick="tutorSpeakLast()">Read reply</button>
           <span style="flex:1"></span>
           <button class="btn btn-secondary btn-sm" onclick="tutorExport()">Export .md</button>
           <button class="btn btn-ghost btn-sm" onclick="tutorDelete()">Delete</button>
@@ -2336,7 +2453,7 @@ Jun,86</textarea>
 <div id="view-visual-tutor" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎨 Visual Tutor</h1>
+      <h1 class="view-title"> Visual Tutor</h1>
       <p class="view-sub">Turn notes into a step-by-step sketch with narration. Step through it, or let it play.</p>
     </div>
 
@@ -2387,7 +2504,7 @@ Jun,86</textarea>
 <div id="view-debate" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">⚖️ Debate with/watch AI</h1>
+      <h1 class="view-title"> Debate with/watch AI</h1>
       <p class="view-sub">Two AI advocates argue a motion, round by round. Watch it play, then judge the round or take a side.</p>
     </div>
 
@@ -2442,8 +2559,8 @@ Jun,86</textarea>
 <div id="view-time-traveler" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🕰️ Time Traveler Interview</h1>
-      <p class="view-sub">Interview a historical figure, grounded in the documented record. No invented quotes, ever.</p>
+      <h1 class="view-title"> Time Traveler Interview</h1>
+      <p class="view-sub">Interview a historical figure, grounded in the documented record. No invented quotes.</p>
     </div>
 
     <div class="chat-layout">
@@ -2490,16 +2607,16 @@ Jun,86</textarea>
 <div id="view-real-sources" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🔎 AuTron Real Sources</h1>
+      <h1 class="view-title"> AuTron Real Sources</h1>
       <p class="view-sub">Answers built only from pages we actually read. Every citation is checked — anything invented is stripped before you see it.</p>
     </div>
 
     <div class="rs-layout">
       <section class="rs-main">
         <div class="rs-empty" id="rs-empty">
-          <div class="rs-empty-icon">🔎</div>
+          <div class="rs-empty-icon"></div>
           <h3>Your researched answer appears here</h3>
-          <p>We search real providers, read the pages, then cite only what we read. No fabricated sources, ever.</p>
+          <p>We search real providers, read the pages, then cite only what we read. No fabricated sources.</p>
         </div>
 
         <div id="rs-result" style="display:none">
@@ -2570,7 +2687,7 @@ Jun,86</textarea>
 <div id="view-filing-sorter" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🗂️ AuTron Filing Sorter</h1>
+      <h1 class="view-title"> AuTron Filing Sorter</h1>
       <p class="view-sub">Sort your notes and quizzes into folders and tags. You approve the plan — nothing moves on its own.</p>
     </div>
 
@@ -2593,7 +2710,7 @@ Jun,86</textarea>
         <div class="pres-status" id="fs-status"></div>
 
         <div class="fs-empty" id="fs-empty">
-          <div class="rs-empty-icon">🗂️</div>
+          <div class="rs-empty-icon"></div>
           <h3>No plan yet</h3>
           <p>Sort your notes and quizzes into tidy folders. Every change is shown for your approval first.</p>
         </div>
@@ -2624,7 +2741,7 @@ Jun,86</textarea>
 <div id="view-otranslator" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🌍 OTranslator</h1>
+      <h1 class="view-title"> OTranslator</h1>
       <p class="view-sub">Translate text and documents across 40+ languages, then rehearse out loud with an oral-exam report.</p>
     </div>
 
@@ -2668,7 +2785,7 @@ Jun,86</textarea>
             <div class="ot-file-row">
               <button class="btn btn-ghost btn-sm" onclick="otCopy()">Copy</button>
               <button class="btn btn-ghost btn-sm" onclick="otDownload()">Download .txt</button>
-              <button class="btn btn-ghost btn-sm" onclick="otSpeak()">🔊 Speak</button>
+              <button class="btn btn-ghost btn-sm" onclick="otSpeak()"> Speak</button>
               <button class="btn btn-secondary btn-sm" onclick="otSave()">Save</button>
             </div>
           </div>
@@ -2691,10 +2808,10 @@ Jun,86</textarea>
 
       <aside class="ot-side">
         <div class="sum-panel-title">Oral exam</div>
-        <p class="ot-hint">Read the sentence aloud — OTranslator scores it against the translation.</p>
+        <p class="ot-hint">Read the sentence aloud — the recording is transcribed by whisper.cpp and scored against the translation.</p>
         <div class="ot-exam-target" id="ot-exam-target">Translate something first.</div>
         <div class="ot-exam-row">
-          <button class="btn btn-primary btn-sm" onclick="otExamStart()">🎤 Start</button>
+          <button class="btn btn-primary btn-sm" id="ot-exam-btn" onclick="otExamStart()">Start</button>
           <button class="btn btn-ghost btn-sm" onclick="otExamNew()">New sentence</button>
         </div>
         <div class="ot-exam-result" id="ot-exam-result"></div>
@@ -2710,8 +2827,8 @@ Jun,86</textarea>
 <div id="view-podcast" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎧 Podcast</h1>
-      <p class="view-sub">Turn any topic or set of notes into a two-host episode you can play, read along with, and export — free and offline.</p>
+      <h1 class="view-title"> Podcast</h1>
+      <p class="view-sub">Turn any topic or set of notes into a two-host episode you can play, read along with, and export — free and downloadable.</p>
     </div>
 
     <div class="pc-layout">
@@ -2743,7 +2860,7 @@ Jun,86</textarea>
 
         <div class="pc-script" id="pc-script">
           <div class="pc-empty">
-            <div class="rs-empty-icon">🎧</div>
+            <div class="rs-empty-icon"></div>
             <h3>Your episode appears here</h3>
             <p>Give a topic or paste your notes, choose two hosts, and generate a script you can play or read.</p>
           </div>
@@ -2801,15 +2918,15 @@ Jun,86</textarea>
 <div id="view-lecture" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎙️ Lecture</h1>
+      <h1 class="view-title"> Lecture</h1>
       <p class="view-sub">Record or paste a lecture, then get faithful notes, highlights, key terms, and revision questions.</p>
     </div>
 
     <div class="lec-layout">
       <section class="lec-main">
         <div class="lec-tabs">
-          <button class="tab-btn active" id="lec-tab-live" onclick="lecMode('live',this)">🎤 Live</button>
-          <button class="tab-btn" id="lec-tab-paste" onclick="lecMode('paste',this)">📋 Paste</button>
+          <button class="tab-btn active" id="lec-tab-live" onclick="lecMode('live',this)"> Live</button>
+          <button class="tab-btn" id="lec-tab-paste" onclick="lecMode('paste',this)"> Paste</button>
         </div>
 
         <div class="lec-live" id="lec-live">
@@ -2889,15 +3006,15 @@ Jun,86</textarea>
 <div id="view-mailings" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📬 AuTron Mailings</h1>
+      <h1 class="view-title"> AuTron Mailings</h1>
       <p class="view-sub">Draft a class email or a weekly digest, save it, schedule it, and send it through your configured mail provider.</p>
     </div>
 
     <div class="mail-layout">
       <section class="mail-main">
         <div class="mail-tabs">
-          <button class="tab-btn active" id="mail-tab-email" onclick="mailMode('email')">✉️ Email</button>
-          <button class="tab-btn" id="mail-tab-digest" onclick="mailMode('digest')">📈 Weekly digest</button>
+          <button class="tab-btn active" id="mail-tab-email" onclick="mailMode('email')"> Email</button>
+          <button class="tab-btn" id="mail-tab-digest" onclick="mailMode('digest')"> Weekly digest</button>
         </div>
 
         <div class="mail-panel" id="mail-compose">
@@ -2929,7 +3046,7 @@ Jun,86</textarea>
             </label>
           </div>
           <div class="mail-row">
-            <button class="btn btn-secondary btn-sm" id="mail-draft" onclick="mailDraft()">✨ Draft with AI</button>
+            <button class="btn btn-secondary btn-sm" id="mail-draft" onclick="mailDraft()"> Draft with AI</button>
             <span class="mail-hint">Falls back to a local draft when no AI key is set.</span>
           </div>
 
@@ -2970,7 +3087,7 @@ Jun,86</textarea>
             <textarea class="textarea" id="dig-note" placeholder="Anything to add before the round-up?"></textarea>
           </label>
           <div class="mail-row">
-            <button class="btn btn-secondary btn-sm" id="dig-build" onclick="mailDigest()">✨ Build digest</button>
+            <button class="btn btn-secondary btn-sm" id="dig-build" onclick="mailDigest()"> Build digest</button>
             <label class="mail-check"><input type="checkbox" id="dig-include-local" checked/> Include my quizzes and recent scores</label>
           </div>
           <label class="conv-field"><span>Subject</span><input class="input" id="dig-subject"/></label>
@@ -2989,7 +3106,7 @@ Jun,86</textarea>
 
       <aside class="mail-side">
         <div class="mail-side-head">
-          <span class="sum-block-title">📤 Campaigns</span>
+          <span class="sum-block-title"> Campaigns</span>
           <button class="btn btn-ghost btn-sm" onclick="mailLoadCampaigns()">↻</button>
         </div>
         <div class="mail-list" id="mail-list"></div>
@@ -3003,7 +3120,7 @@ Jun,86</textarea>
 <div id="view-surveys" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">📋 Survey &amp; Questions</h1>
+      <h1 class="view-title"> Survey &amp; Questions</h1>
       <p class="view-sub">Build surveys, polls, and questionnaires, share a link, then read the analysis.</p>
     </div>
 
@@ -3016,7 +3133,7 @@ Jun,86</textarea>
             <span>Generate from a brief (optional)</span>
             <div class="sv-gen-row">
               <input class="input" id="sv-brief" placeholder="e.g. student satisfaction with the library"/>
-              <button class="btn btn-secondary btn-sm" id="sv-gen" onclick="svGenerate()">✨ Suggest</button>
+              <button class="btn btn-secondary btn-sm" id="sv-gen" onclick="svGenerate()"> Suggest</button>
             </div>
           </div>
           <div class="sv-q-head">
@@ -3044,7 +3161,7 @@ Jun,86</textarea>
       </section>
 
       <aside class="sv-side">
-        <div class="mail-side-head"><span class="sum-block-title">🗂️ My surveys</span></div>
+        <div class="mail-side-head"><span class="sum-block-title"> My surveys</span></div>
         <div class="mail-list" id="sv-list"></div>
       </aside>
     </div>
@@ -3064,7 +3181,7 @@ Jun,86</textarea>
       <span style="flex:1"></span>
       <span class="mail-status" id="svf-status"></span>
     </div>
-    <div class="svf-done" id="svf-done" style="display:none">✅ Thanks — your response was recorded.</div>
+    <div class="svf-done" id="svf-done" style="display:none"> Thanks — your response was recorded.</div>
   </div>
 </div>
 
@@ -3072,7 +3189,7 @@ Jun,86</textarea>
 <div id="view-academy" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🏛️ AuTron Academy Architect</h1>
+      <h1 class="view-title"> AuTron Academy Architect</h1>
       <p class="view-sub">Describe a course and AuTron lays out the modules and lessons, then writes each lesson's content, key terms and quiz. Save it as a course to publish and share.</p>
     </div>
 
@@ -3093,7 +3210,7 @@ Jun,86</textarea>
         <label class="conv-field"><span>Subject</span><input class="input" id="aca-category" placeholder="optional"/></label>
       </div>
       <div class="mail-row">
-        <button class="btn btn-primary btn-sm" id="aca-generate" onclick="acaGenerate()">✨ Generate outline</button>
+        <button class="btn btn-primary btn-sm" id="aca-generate" onclick="acaGenerate()"> Generate outline</button>
         <button class="btn btn-secondary btn-sm" onclick="acaReset()">Clear</button>
         <span style="flex:1"></span>
         <span class="mail-status" id="aca-status"></span>
@@ -3117,10 +3234,10 @@ Jun,86</textarea>
         <button class="btn btn-secondary btn-sm" onclick="acaAddModule()">+ Module</button>
         <span style="flex:1"></span>
         <span class="aca-saved" id="aca-saved"></span>
-        <button class="btn btn-secondary btn-sm" id="aca-save" onclick="acaSaveCourse()">💾 Save course</button>
-        <button class="btn btn-primary btn-sm" id="aca-publish" onclick="acaPublish()">🚀 Save &amp; publish</button>
+        <button class="btn btn-secondary btn-sm" id="aca-save" onclick="acaSaveCourse()"> Save course</button>
+        <button class="btn btn-primary btn-sm" id="aca-publish" onclick="acaPublish()"> Save &amp; publish</button>
       </div>
-      <div class="mail-tip">Write lessons one at a time with “✨ Write lesson” so you can review each before publishing. Every step works without an AI key, using a local fallback.</div>
+      <div class="mail-tip">Write lessons one at a time with “ Write lesson” so you can review each before publishing. Every step works without an AI key, using a local fallback.</div>
     </div>
   </div>
 </div>
@@ -3129,12 +3246,12 @@ Jun,86</textarea>
 <div id="view-courses" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🏫 Public Courses</h1>
+      <h1 class="view-title"> Public Courses</h1>
       <p class="view-sub">Browse published courses, enrol and learn at your own pace — or manage the courses you have built.</p>
     </div>
     <div class="mail-tabs">
-      <button class="tab-btn active" id="cr-tab-catalog" onclick="crTab('catalog')">📚 Catalog</button>
-      <button class="tab-btn" id="cr-tab-mine" onclick="crTab('mine')">🗂️ My courses</button>
+      <button class="tab-btn active" id="cr-tab-catalog" onclick="crTab('catalog')"> Catalog</button>
+      <button class="tab-btn" id="cr-tab-mine" onclick="crTab('mine')"> My courses</button>
     </div>
 
     <div class="cr-panel" id="cr-catalog">
@@ -3171,7 +3288,7 @@ Jun,86</textarea>
       </label>
       <button class="btn btn-secondary btn-sm" onclick="crsSaveName()">Save name</button>
       <span style="flex:1"></span>
-      <button class="btn btn-primary btn-sm" id="crs-cert-btn" onclick="crsRequestCert()" style="display:none">🎓 Get certificate</button>
+      <button class="btn btn-primary btn-sm" id="crs-cert-btn" onclick="crsRequestCert()" style="display:none"> Get certificate</button>
     </div>
     <div class="crs-cert" id="crs-cert" style="display:none"></div>
     <div class="mail-status" id="crs-status"></div>
@@ -3182,7 +3299,7 @@ Jun,86</textarea>
 <div id="view-classrooms" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🧑‍🏫 Classrooms</h1>
+      <h1 class="view-title"> Classrooms</h1>
       <p class="view-sub">Run a class with a join code: roster, assignments, grading, attendance and report cards. Students join in one click, and parents can follow along from the Parent Portal.</p>
     </div>
 
@@ -3191,15 +3308,15 @@ Jun,86</textarea>
     <div id="cls-main">
       <div id="gclass-bar" class="gclass-bar" style="display:none"></div>
       <div class="mail-tabs">
-        <button class="tab-btn active" id="cls-tab-teaching" onclick="clsTab('teaching')">🎓 Teaching</button>
-        <button class="tab-btn" id="cls-tab-joined" onclick="clsTab('joined')">📚 My classes</button>
-        <button class="tab-btn" id="cls-tab-assignments" onclick="clsTab('assignments')">📋 My assignments</button>
+        <button class="tab-btn active" id="cls-tab-teaching" onclick="clsTab('teaching')"> Teaching</button>
+        <button class="tab-btn" id="cls-tab-joined" onclick="clsTab('joined')"> My classes</button>
+        <button class="tab-btn" id="cls-tab-assignments" onclick="clsTab('assignments')"> My assignments</button>
       </div>
 
       <div class="cls-panel" id="cls-panel-teaching">
         <div class="mail-actions" style="margin:0 0 12px">
           <button class="btn btn-primary btn-sm" onclick="clsToggleCreate()">+ New class</button>
-          <button class="btn btn-secondary btn-sm" onclick="clsToggleJoin()">🔑 Join a class</button>
+          <button class="btn btn-secondary btn-sm" onclick="clsToggleJoin()"> Join a class</button>
           <span style="flex:1"></span>
           <button class="btn btn-ghost btn-sm" onclick="clsLoad()">↻ Refresh</button>
         </div>
@@ -3248,7 +3365,7 @@ Jun,86</textarea>
 <div id="view-parent-portal" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">👨‍👩‍👧 Parent Portal</h1>
+      <h1 class="view-title"> Parent Portal</h1>
       <p class="view-sub">Students share a private invite code; parents follow grades and attendance, pause access, and message the classroom teacher. No public profiles — only people you invite.</p>
     </div>
 
@@ -3256,8 +3373,8 @@ Jun,86</textarea>
 
     <div id="par-main">
       <div class="mail-tabs">
-        <button class="tab-btn active" id="par-tab-student" onclick="parTab('student')">🎒 As a student</button>
-        <button class="tab-btn" id="par-tab-parent" onclick="parTab('parent')">👪 As a parent</button>
+        <button class="tab-btn active" id="par-tab-student" onclick="parTab('student')"> As a student</button>
+        <button class="tab-btn" id="par-tab-parent" onclick="parTab('parent')"> As a parent</button>
       </div>
 
       <div class="par-panel" id="par-panel-student">
@@ -3292,7 +3409,7 @@ Jun,86</textarea>
 <div id="view-community" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">💬 Community</h1>
+      <h1 class="view-title"> Community</h1>
       <p class="view-sub">Ask questions, share study wins, run polls and help each other. Reading is open to everyone; posting needs a free account.</p>
     </div>
 
@@ -3300,17 +3417,17 @@ Jun,86</textarea>
 
     <div class="com-toolbar">
       <div class="com-toolbar-group">
-        <button class="pill active" id="com-sort-new" onclick="comSetSort('new')">🆕 New</button>
-        <button class="pill" id="com-sort-top" onclick="comSetSort('top')">🔥 Top</button>
+        <button class="pill active" id="com-sort-new" onclick="comSetSort('new')"> New</button>
+        <button class="pill" id="com-sort-top" onclick="comSetSort('top')"> Top</button>
       </div>
       <div class="com-toolbar-group">
         <button class="pill active" id="com-kind-all" onclick="comSetKind('')">All</button>
-        <button class="pill" id="com-kind-text" onclick="comSetKind('text')">💬 Discussions</button>
-        <button class="pill" id="com-kind-poll" onclick="comSetKind('poll')">📊 Polls</button>
+        <button class="pill" id="com-kind-text" onclick="comSetKind('text')"> Discussions</button>
+        <button class="pill" id="com-kind-poll" onclick="comSetKind('poll')"> Polls</button>
       </div>
       <span style="flex:1"></span>
-      <button class="btn btn-ghost btn-sm" id="com-admin-btn" style="display:none" onclick="comToggleModeration()">🛡️ Moderation</button>
-      <button class="btn btn-primary btn-sm" id="com-new-btn" onclick="comToggleCompose()">✍️ New post</button>
+      <button class="btn btn-ghost btn-sm" id="com-admin-btn" style="display:none" onclick="comToggleModeration()"> Moderation</button>
+      <button class="btn btn-primary btn-sm" id="com-new-btn" onclick="comToggleCompose()"> New post</button>
     </div>
 
     <div class="com-tagbar" id="com-tagbar"></div>
@@ -3318,10 +3435,10 @@ Jun,86</textarea>
     <div class="com-compose" id="com-compose" style="display:none">
       <div class="com-compose-head">
         <div class="mail-tabs com-compose-tabs">
-          <button class="tab-btn active" id="com-compose-text" onclick="comSetComposeKind('text')">💬 Discussion</button>
-          <button class="tab-btn" id="com-compose-poll" onclick="comSetComposeKind('poll')">📊 Poll</button>
+          <button class="tab-btn active" id="com-compose-text" onclick="comSetComposeKind('text')"> Discussion</button>
+          <button class="tab-btn" id="com-compose-poll" onclick="comSetComposeKind('poll')"> Poll</button>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="comToggleCompose(false)">✕</button>
+        <button class="btn btn-ghost btn-sm" onclick="comToggleCompose(false)" aria-label="Close composer">&times;</button>
       </div>
       <input class="input" id="com-title" maxlength="200" placeholder="Title (optional)"/>
       <textarea class="textarea" id="com-body" maxlength="20000" placeholder="What's on your mind? Share a question, a study tip, or a win..."></textarea>
@@ -3370,7 +3487,7 @@ Jun,86</textarea>
 <div id="view-study-rooms" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">👥 Study Rooms</h1>
+      <h1 class="view-title"> Study Rooms</h1>
       <p class="view-sub">Co-study in real time with a room code: shared notes, a group focus timer, chat, and goals. Everyone on your network can join from any device.</p>
     </div>
 
@@ -3379,7 +3496,7 @@ Jun,86</textarea>
     <div id="study-lobby">
       <div class="study-topbar">
         <button class="btn btn-primary btn-sm" onclick="studyToggleCreate()">+ New room</button>
-        <button class="btn btn-secondary btn-sm" onclick="studyToggleJoin()">🔑 Join with code</button>
+        <button class="btn btn-secondary btn-sm" onclick="studyToggleJoin()"> Join with code</button>
         <span style="flex:1"></span>
         <button class="btn btn-ghost btn-sm" onclick="studyLoadList()">↻ Refresh</button>
       </div>
@@ -3431,7 +3548,7 @@ Jun,86</textarea>
           </div>
 
           <div class="study-card study-notes-card">
-            <div class="study-card-hd"><span>📝 Shared notes</span><span class="study-muted" id="study-notes-meta"></span></div>
+            <div class="study-card-hd"><span> Shared notes</span><span class="study-muted" id="study-notes-meta"></span></div>
             <textarea class="textarea" id="study-notes" maxlength="40000" placeholder="Everyone in the room can edit these notes..." oninput="studyNotesDirty()" onblur="studySaveNotes()"></textarea>
             <div class="mail-actions">
               <button class="btn btn-secondary btn-sm" onclick="studySaveNotes()">Save notes</button>
@@ -3440,7 +3557,7 @@ Jun,86</textarea>
           </div>
 
           <div class="study-card study-chat-card">
-            <div class="study-card-hd"><span>💬 Room chat</span><span class="study-muted" id="study-chat-count"></span></div>
+            <div class="study-card-hd"><span> Room chat</span><span class="study-muted" id="study-chat-count"></span></div>
             <div class="study-chat" id="study-chat"></div>
             <div class="study-chat-form">
               <input class="input" id="study-msg-input" maxlength="2000" placeholder="Message the room..." onkeydown="if(event.key==='Enter'){event.preventDefault();studySendMessage()}"/>
@@ -3483,7 +3600,7 @@ Jun,86</textarea>
 <div id="view-live-quiz" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🎯 Live Quiz</h1>
+      <h1 class="view-title"> Live Quiz</h1>
       <p class="view-sub">Host a quiz game for your class or friends: share a code, everyone answers on their own device, and the leaderboard updates live. No accounts needed for guests.</p>
     </div>
 
@@ -3492,7 +3609,7 @@ Jun,86</textarea>
     <div id="live-lobby">
       <div class="live-lobby-grid">
         <section class="live-card">
-          <div class="live-card-hd">🎤 Host a game</div>
+          <div class="live-card-hd"> Host a game</div>
           <p class="live-muted">Pick one of your quizzes. Questions are snapshotted when the game starts, so editing the quiz later will not break it.</p>
           <label class="live-label" for="live-quiz-select">Quiz</label>
           <select class="input" id="live-quiz-select" onchange="liveSelectQuiz(this.value)"></select>
@@ -3503,7 +3620,7 @@ Jun,86</textarea>
         </section>
 
         <section class="live-card">
-          <div class="live-card-hd">🎮 Join a game</div>
+          <div class="live-card-hd"> Join a game</div>
           <p class="live-muted">Enter the code your host shared. Guests can play with just a name.</p>
           <label class="live-label" for="live-join-code">Game code</label>
           <input class="input live-code-input" id="live-join-code" maxlength="20" placeholder="ABC123" style="text-transform:uppercase"/>
@@ -3531,7 +3648,7 @@ Jun,86</textarea>
         <section class="live-stage">
           <div id="live-lobby-panel">
             <div class="live-lobby-inner">
-              <div class="live-lobby-icon">🎟️</div>
+              <div class="live-lobby-icon"></div>
               <div class="live-lobby-code" id="live-lobby-code">—</div>
               <p class="live-muted">Share this code. Players appear here as they join.</p>
               <button class="btn btn-ghost btn-sm" onclick="liveCopyCode()">Copy code</button>
@@ -3551,14 +3668,14 @@ Jun,86</textarea>
             <div class="live-answer-note" id="live-answer-note"></div>
             <div class="live-reveal" id="live-reveal"></div>
             <div class="live-host-controls" id="live-host-controls">
-              <button class="btn btn-secondary btn-sm" id="live-reveal-btn" onclick="liveReveal()">👁 Reveal answer</button>
+              <button class="btn btn-secondary btn-sm" id="live-reveal-btn" onclick="liveReveal()"> Reveal answer</button>
               <button class="btn btn-primary btn-sm" id="live-next-btn" onclick="liveNext()">Next question →</button>
               <button class="btn btn-ghost btn-sm" id="live-finish-btn" onclick="liveFinish()">Finish game</button>
             </div>
           </div>
 
           <div id="live-final-panel" style="display:none">
-            <div class="live-final-icon">🏁</div>
+            <div class="live-final-icon"></div>
             <div class="live-final-title">Final leaderboard</div>
             <div class="live-final-board" id="live-final-board"></div>
             <button class="btn btn-primary" onclick="liveLeave()">Back to lobby</button>
@@ -3567,7 +3684,7 @@ Jun,86</textarea>
 
         <aside class="live-side">
           <div class="live-card live-board-card">
-            <div class="live-card-hd">🏆 Leaderboard</div>
+            <div class="live-card-hd"> Leaderboard</div>
             <div id="live-board" class="live-board"></div>
           </div>
           <div class="live-card" id="live-host-side" style="display:none">
@@ -3589,7 +3706,7 @@ Jun,86</textarea>
 <div id="view-study-hub" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">✨ AuTron Study Hub</h1>
+      <h1 class="view-title"> AuTron Study Hub</h1>
       <p class="view-sub">One source, every study format. Drop notes, a file, or a link once — then launch summaries, flashcards, quizzes, mock papers, mind maps, podcasts, and tutors from the same grounded material.</p>
     </div>
 
@@ -3622,18 +3739,18 @@ Jun,86</textarea>
         <div class="sum-panel-title">Launch into any format</div>
         <p class="hub-hint">Your current source is carried over automatically so every tool stays aligned to the same topic.</p>
         <div class="hub-grid">
-          <button class="hub-card" onclick="hubLaunch('notes')"><span>🗒️</span><b>Notes</b><small>Open in Markdown &amp; LaTeX suite</small></button>
-          <button class="hub-card" onclick="hubLaunch('summarize')"><span>📄</span><b>Summary</b><small>Grounded key points &amp; quotes</small></button>
-          <button class="hub-card" onclick="hubLaunch('feynman')"><span>💡</span><b>Feynman Lab</b><small>Explain it simply &amp; find gaps</small></button>
-          <button class="hub-card" onclick="hubLaunch('tutor')"><span>🦉</span><b>AI Tutor</b><small>Attach material to Socratic chat</small></button>
-          <button class="hub-card" onclick="hubLaunch('visual-tutor')"><span>🎨</span><b>Visual Tutor</b><small>Step-by-step sketch &amp; narration</small></button>
-          <button class="hub-card" onclick="hubLaunch('mindmap')"><span>🧩</span><b>AI Mindmap</b><small>Expandable concept map</small></button>
-          <button class="hub-card" onclick="hubLaunch('presentation')"><span>📽️</span><b>Presentation</b><small>Build a visual slide deck</small></button>
-          <button class="hub-card" onclick="hubLaunch('podcast')"><span>🎧</span><b>Podcast</b><small>Two-host audio discussion</small></button>
-          <button class="hub-card" onclick="hubLaunch('roadmaps')"><span>🗺️</span><b>Study Roadmap</b><small>Day-by-day revision plan</small></button>
-          <button class="hub-card" onclick="hubLaunch('horizon')"><span>🏔️</span><b>AuTron Horizon</b><small>Stage-calibrated worksheet</small></button>
-          <button class="hub-card" onclick="hubLaunch('lecture')"><span>🎙️</span><b>Lecture</b><small>Highlights, terms &amp; notes</small></button>
-          <button class="hub-card" onclick="hubLaunch('create')"><span>⚡</span><b>Quiz / Cards</b><small>Generate practice questions</small></button>
+          <button class="hub-card" onclick="hubLaunch('notes')"><span></span><b>Notes</b><small>Open in Markdown &amp; LaTeX suite</small></button>
+          <button class="hub-card" onclick="hubLaunch('summarize')"><span></span><b>Summary</b><small>Grounded key points &amp; quotes</small></button>
+          <button class="hub-card" onclick="hubLaunch('feynman')"><span></span><b>Feynman Lab</b><small>Explain it simply &amp; find gaps</small></button>
+          <button class="hub-card" onclick="hubLaunch('tutor')"><span></span><b>AI Tutor</b><small>Attach material to Socratic chat</small></button>
+          <button class="hub-card" onclick="hubLaunch('visual-tutor')"><span></span><b>Visual Tutor</b><small>Step-by-step sketch &amp; narration</small></button>
+          <button class="hub-card" onclick="hubLaunch('mindmap')"><span></span><b>AI Mindmap</b><small>Expandable concept map</small></button>
+          <button class="hub-card" onclick="hubLaunch('presentation')"><span></span><b>Presentation</b><small>Build a visual slide deck</small></button>
+          <button class="hub-card" onclick="hubLaunch('podcast')"><span></span><b>Podcast</b><small>Two-host audio discussion</small></button>
+          <button class="hub-card" onclick="hubLaunch('roadmaps')"><span></span><b>Study Roadmap</b><small>Day-by-day revision plan</small></button>
+          <button class="hub-card" onclick="hubLaunch('horizon')"><span></span><b>AuTron Horizon</b><small>Stage-calibrated worksheet</small></button>
+          <button class="hub-card" onclick="hubLaunch('lecture')"><span></span><b>Lecture</b><small>Highlights, terms &amp; notes</small></button>
+          <button class="hub-card" onclick="hubLaunch('create')"><span></span><b>Quiz / Cards</b><small>Generate practice questions</small></button>
         </div>
       </section>
     </div>
@@ -3647,7 +3764,7 @@ Jun,86</textarea>
 <div id="view-horizon" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🏔️ AuTron Horizon</h1>
+      <h1 class="view-title"> AuTron Horizon</h1>
       <p class="view-sub">Climb from First encounter to Fluent recall with guided worksheets calibrated to your grade, subject, and mastery stage.</p>
     </div>
 
@@ -3734,7 +3851,7 @@ Jun,86</textarea>
 <div id="view-exam-gallery" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">🗂️ AuTron Exam Gallery</h1>
+      <h1 class="view-title"> AuTron Exam Gallery</h1>
       <p class="view-sub">Pick an exam board and subject to launch a board-aligned mock worksheet, study roadmap, or timed examination paper.</p>
     </div>
 
@@ -3742,13 +3859,8 @@ Jun,86</textarea>
       <input class="input eg-search" id="eg-search" placeholder="Search exam boards, subjects, or papers (e.g. GCSE, IB, SAT, JEE)…" oninput="egRender()"/>
       <select class="input eg-select" id="eg-region" onchange="egRender()">
         <option value="all">All regions</option>
-        <option value="UK">UK</option>
-        <option value="US">United States</option>
-        <option value="International">International</option>
-        <option value="Ireland">Ireland</option>
-        <option value="India">India</option>
-        <option value="Europe">Europe</option>
       </select>
+      <button class="btn btn-secondary btn-sm" onclick="openTool('past-papers')">Past papers</button>
     </div>
 
     <div class="eg-grid" id="eg-grid"></div>
@@ -3759,7 +3871,7 @@ Jun,86</textarea>
 <div id="view-feynman" class="view">
   <div class="toolpage toolpage-wide">
     <div class="view-hd lab-hd">
-      <h1 class="view-title">💡 Feynman Lab</h1>
+      <h1 class="view-title"> Feynman Lab</h1>
       <p class="view-sub">If you cannot explain it simply, you do not know it well enough yet. Teach a concept in plain words and let AuTron spot jargon, gaps, and analogies.</p>
     </div>
 
@@ -3792,7 +3904,7 @@ Jun,86</textarea>
 
       <section class="efb-panel efb-report">
         <div id="fey-empty" class="efb-empty">
-          <div style="font-size:32px">💡</div>
+          <div style="font-size:32px"></div>
           <h3>Ready for your explanation</h3>
           <p>Write a short plain-English draft. You'll get Clarity, Simplicity, and Completeness scores, flagged jargon, gaps, analogies, and a tightened rewrite.</p>
         </div>
@@ -3842,10 +3954,491 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ MISTAKE BANK (PHASE 4) ═════════════════════════ -->
+<div id="view-mistake-bank" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Mistake Bank</h1>
+      <p class="view-sub">Every question you missed, collected in one private list. Review the correct answer and explanation, then build a fresh practice quiz.</p>
+    </div>
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Practice</div>
+        <label class="conv-field"><span>Filter by quiz</span>
+          <select class="input" id="mb-quiz-filter" onchange="mbRender()"><option value="">All quizzes</option></select>
+        </label>
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="mb-practice-btn" onclick="mbBuildPractice()">Build practice quiz</button>
+          <button class="btn btn-secondary btn-sm" onclick="mbLoad()">Refresh</button>
+          <span class="hub-status" id="mb-status"></span>
+        </div>
+        <p class="gclass-hint" style="margin-top:12px">Signed in: mistakes come from your saved attempts. Signed out: mistakes come from attempts stored on this device. Nothing is shared publicly.</p>
+      </section>
+      <section class="efb-panel">
+        <div class="sum-panel-title">Mistakes <span id="mb-count"></span></div>
+        <div id="mb-list"><div class="mail-empty">Loading…</div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAST PAPER ANALYSER (PHASE 4) ══════════════════ -->
+<div id="view-past-paper" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Past Paper Analyser</h1>
+      <p class="view-sub">Paste a past paper or upload a text/PDF/DOCX file to see topic frequency, question types, likely topics, and what to revise first.</p>
+    </div>
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Paper</div>
+        <div class="mail-row">
+          <label class="conv-field"><span>Subject</span><input class="input" id="pp-subject" placeholder="e.g. Biology"/></label>
+          <label class="conv-field"><span>Exam board</span><input class="input" id="pp-board" placeholder="e.g. AQA, IB, AP"/></label>
+          <label class="conv-field"><span>Year</span><input class="input" id="pp-year" placeholder="e.g. 2025"/></label>
+        </div>
+        <label class="conv-field" style="margin-top:10px"><span>Past paper text</span>
+          <textarea class="textarea efb-source" id="pp-text" placeholder="Paste questions, command words, and marks from the paper…"></textarea>
+        </label>
+        <div class="hz-actions">
+          <label class="btn btn-secondary btn-sm" for="pp-file" style="cursor:pointer">Upload file</label>
+          <input id="pp-file" type="file" accept=".txt,.md,.pdf,.docx,.odt" style="display:none" onchange="ppReadFile(this)"/>
+          <button class="btn btn-primary" id="pp-go" onclick="ppAnalyse()">Analyse paper</button>
+          <span class="hub-status" id="pp-status"></span>
+        </div>
+        <p class="gclass-hint" style="margin-top:12px">When an AI provider is available, the pasted/uploaded paper text is sent to that provider to generate the analysis. Otherwise it is analysed on this device.</p>
+      </section>
+      <section class="efb-panel">
+        <div class="sum-panel-title">Analysis</div>
+        <div id="pp-result"><div class="efb-empty"><h3>No analysis yet</h3><p>Paste a past paper and press Analyse paper to see topics and priorities.</p></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ LEARN ANYTHING ════════════════════════════════ -->
+<div id="view-learn-anything" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <div class="la-title-row"><h1 class="view-title">Learn Anything</h1><span class="badge tool-hot">HOT</span></div>
+      <p class="view-sub">Type any subject — languages, coding, science, music, business — and get a personalised cheat sheet with key terms, worked examples, practice questions and next steps.</p>
+    </div>
+    <div class="la-layout">
+      <section class="la-main">
+        <div class="la-form">
+          <div class="la-grid">
+            <label class="conv-field"><span>What do you want to learn? *</span><input class="input" id="la-topic" placeholder="e.g. Python decorators, Spanish past tense, photosynthesis" maxlength="200"/></label>
+            <label class="conv-field"><span>Subject area (optional)</span><input class="input" id="la-subject" placeholder="e.g. Coding, Languages, Biology" maxlength="100"/></label>
+            <label class="conv-field"><span>Level</span>
+              <select class="input" id="la-level">
+                <option value="beginner" selected>Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+                <option value="exam prep">Exam prep</option>
+                <option value="career / project">Career / project</option>
+              </select>
+            </label>
+            <label class="conv-field"><span>Goal (optional)</span><input class="input" id="la-goal" placeholder="e.g. pass an exam, build a first app, travel" maxlength="300"/></label>
+          </div>
+          <div class="la-actions">
+            <button class="btn btn-primary" id="la-go" onclick="laGenerate()">Generate cheat sheet</button>
+            <button class="btn btn-secondary" onclick="laClear()">Clear</button>
+            <button class="btn btn-ghost" onclick="laSave()">Save sheet</button>
+            <button class="btn btn-ghost" onclick="laCopy()">Copy</button>
+            <button class="btn btn-ghost" onclick="laDownload()">Download .md</button>
+            <span class="hub-status" id="la-status"></span>
+          </div>
+        </div>
+        <div id="la-result" class="la-result">
+          <div class="efb-empty"><h3>Learn anything</h3><p>Enter a topic above. You will get a cheat sheet, key terms, examples, practice questions, memory hooks, and next steps — for any subject.</p></div>
+        </div>
+      </section>
+      <aside class="la-side">
+        <div class="sum-panel-title">Saved sheets</div>
+        <div class="flow-saved" id="la-saved"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAST PAPERS BROWSER ═══════════════════════════ -->
+<div id="view-past-papers" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Past Papers</h1>
+      <p class="view-sub">Browse recent past papers from exam boards worldwide. Filter by board, subject, year, or region, then open the official archive or launch practice on that paper.</p>
+    </div>
+    <div class="ppb-filters">
+      <input class="input ppb-search" id="ppb-search" placeholder="Search boards, subjects, or years…" oninput="ppbQueueSearch()" autocomplete="off"/>
+      <select class="input" id="ppb-region" aria-label="Region" onchange="ppbFilter()"><option value="all">All regions</option></select>
+      <select class="input" id="ppb-board" aria-label="Exam board" onchange="ppbFilter()"><option value="">All exam boards</option></select>
+      <select class="input" id="ppb-subject" aria-label="Subject" onchange="ppbFilter()"><option value="">All subjects</option></select>
+      <select class="input" id="ppb-year" aria-label="Year" onchange="ppbFilter()"><option value="">All years</option></select>
+      <button class="btn btn-ghost btn-sm" onclick="ppbReset()">Reset</button>
+    </div>
+    <div class="ppb-meta">
+      <span id="ppb-count">Loading past papers…</span>
+      <span class="gclass-hint" style="margin:0">Links open each board's official past-paper archive.</span>
+    </div>
+    <div class="ppb-grid" id="ppb-grid"></div>
+    <div class="ppb-more" id="ppb-more" style="display:none">
+      <button class="btn btn-secondary btn-sm" onclick="ppbLoadMore()">Load more papers</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SNAP & SOLVE (PHASE 4) ═════════════════════════ -->
+<div id="view-snap-solve" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Snap &amp; Solve</h1>
+      <p class="view-sub">Snap a photo of a question or type it in. Get a clear answer, step-by-step working, and the key ideas to remember.</p>
+    </div>
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Question</div>
+        <label class="conv-field"><span>Subject</span><input class="input" id="ss-subject" placeholder="e.g. Algebra, Physics"/></label>
+        <label class="conv-field" style="margin-top:10px"><span>Photo (optional)</span>
+          <input class="input" id="ss-image" type="file" accept="image/*" onchange="ssPickImage(this)"/>
+        </label>
+        <div id="ss-preview" class="ss-preview" style="display:none"><img id="ss-preview-img" alt="Question preview"/></div>
+        <label class="conv-field" style="margin-top:10px"><span>Question text (optional if photo is clear)</span>
+          <textarea class="textarea efb-source" id="ss-text" placeholder="Type the question or describe what is in the photo…"></textarea>
+        </label>
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="ss-go" onclick="ssSolve()">Solve step by step</button>
+          <button class="btn btn-secondary btn-sm" onclick="ssClear()">Clear</button>
+          <span class="hub-status" id="ss-status"></span>
+        </div>
+        <p class="gclass-hint" style="margin-top:12px">When an AI provider is available, the text and/or image you submit is sent to that provider. Otherwise a local guide is shown.</p>
+      </section>
+      <section class="efb-panel">
+        <div class="sum-panel-title">Solution</div>
+        <div id="ss-result"><div class="efb-empty"><h3>Ready to solve</h3><p>Add a photo or type a question to get started.</p></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MOCK ORAL (PHASE 4) ════════════════════════════ -->
+<div id="view-mock-oral" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Mock Oral</h1>
+      <p class="view-sub">Practise a viva-style oral exam. Generate questions, read them aloud, answer in your own words, and get rubric-based feedback.</p>
+    </div>
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Set up your oral</div>
+        <label class="conv-field"><span>Topic</span><input class="input" id="mo-topic" placeholder="e.g. Photosynthesis, Supply and demand"/></label>
+        <div class="mail-row">
+          <label class="conv-field"><span>Subject</span><input class="input" id="mo-subject" placeholder="e.g. Biology"/></label>
+          <label class="conv-field"><span>Level</span>
+            <select class="input" id="mo-level"><option value="standard">Standard</option><option value="gcse">GCSE</option><option value="a-level">A-Level / IB</option><option value="university">University</option></select>
+          </label>
+          <label class="conv-field"><span>Questions</span>
+            <select class="input" id="mo-count"><option value="3">3</option><option value="5" selected>5</option><option value="7">7</option></select>
+          </label>
+        </div>
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="mo-go" onclick="moGenerate()">Generate oral questions</button>
+          <span class="hub-status" id="mo-status"></span>
+        </div>
+        <p class="gclass-hint" style="margin-top:12px">When an AI provider is available, your topic, questions, and answers are sent to that provider. Otherwise local question templates and a local rubric are used. Read-aloud uses Pocket TTS.</p>
+      </section>
+      <section class="efb-panel">
+        <div class="sum-panel-title">Questions</div>
+        <div id="mo-questions"><div class="efb-empty"><h3>No oral yet</h3><p>Enter a topic and generate a set of questions.</p></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FORMULA SHEET MAKER (PHASE 4) ══════════════════ -->
+<div id="view-formula-sheet" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Formula Sheet Maker</h1>
+      <p class="view-sub">Build a clean, printable formula sheet for a topic, subject, and level, with a short note on when to use each formula.</p>
+    </div>
+    <div class="efb-layout">
+      <section class="efb-panel">
+        <div class="sum-panel-title">Sheet details</div>
+        <label class="conv-field"><span>Topic</span><input class="input" id="fs-topic" placeholder="e.g. Mechanics, Trigonometry, Moles"/></label>
+        <div class="mail-row">
+          <label class="conv-field"><span>Subject</span><input class="input" id="fs-subject" placeholder="e.g. Physics, Maths, Chemistry"/></label>
+          <label class="conv-field"><span>Level</span>
+            <select class="input" id="fs-level"><option value="standard">Standard</option><option value="gcse">GCSE</option><option value="a-level">A-Level / IB</option><option value="university">University</option></select>
+          </label>
+        </div>
+        <label class="conv-field" style="margin-top:10px"><span>Optional notes / formulas to include</span>
+          <textarea class="textarea" id="fs-notes" style="min-height:100px" placeholder="Paste your own formula list or notes…"></textarea>
+        </label>
+        <div class="hz-actions">
+          <button class="btn btn-primary" id="fs-go" onclick="fsGenerate()">Make formula sheet</button>
+          <button class="btn btn-secondary btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <span class="hub-status" id="fs-status"></span>
+        </div>
+        <p class="gclass-hint" style="margin-top:12px">When an AI provider is available, your topic and notes are sent to that provider. Otherwise the local formula bank is used.</p>
+      </section>
+      <section class="efb-panel">
+        <div class="sum-panel-title">Formula sheet</div>
+        <div id="fs-result"><div class="efb-empty"><h3>No sheet yet</h3><p>Enter a topic and generate a formula sheet.</p></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCHEDULED TESTS (PHASE 2) ═══════════════════════ -->
+<div id="view-scheduled-tests" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Scheduled tests</h1>
+      <p class="view-sub">Opt in to a suggested quiz every 2 weeks, built from the Google Classroom coursework and materials you choose. Only read-only Classroom data is used, and you can delete the imported data at any time.</p>
+    </div>
+
+    <div id="sched-auth-note" class="mail-empty" style="display:none">Sign in to set up scheduled tests.</div>
+
+    <div id="sched-main">
+      <div id="sched-gclass-note" class="gclass-panel" style="display:none"></div>
+      <div class="sched-layout">
+        <section class="efb-panel">
+          <div class="sum-panel-title">New scheduled test</div>
+          <label class="conv-field"><span>Google Classroom class</span>
+            <select class="input" id="sched-course"><option value="">Connect Google Classroom first</option></select>
+          </label>
+          <div class="mail-row">
+            <label class="conv-field"><span>Weeks of material to cover</span>
+              <input class="input" id="sched-weeks" type="number" min="1" max="12" value="4"/>
+            </label>
+            <label class="conv-field"><span>Suggest every</span>
+              <select class="input" id="sched-frequency">
+                <option value="1">1 week</option>
+                <option value="2" selected>2 weeks</option>
+                <option value="3">3 weeks</option>
+                <option value="4">4 weeks</option>
+              </select>
+            </label>
+          </div>
+          <div class="hz-actions">
+            <button class="btn btn-primary" id="sched-add-btn" onclick="schedCreate()">Start schedule</button>
+            <button class="btn btn-secondary btn-sm" onclick="schedLoad()">Refresh</button>
+            <span class="hub-status" id="sched-status"></span>
+          </div>
+          <p class="gclass-hint" style="margin-top:12px">Opt-in. You can change the range, skip a suggestion, turn a schedule off, or delete imported data at any time.</p>
+        </section>
+
+        <section class="efb-panel">
+          <div class="sum-panel-title">Your schedules</div>
+          <div id="sched-list"><div class="mail-empty">Loading…</div></div>
+          <div class="mail-actions" style="margin-top:16px">
+            <button class="btn btn-ghost btn-sm" onclick="schedDeleteImports()">Delete imported data</button>
+            <button class="btn btn-ghost btn-sm" onclick="gclassConnect()">Reconnect Google Classroom</button>
+          </div>
+        </section>
+      </div>
+      <div id="sched-result"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ HELP CENTER ═══════════════════════════════════ -->
+<div id="view-help" class="view">
+  <div class="legal-page">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Help Center</h1>
+    <p class="view-sub">Short answers to common questions, plus the fastest ways to get unstuck.</p>
+    <div class="legal-cards">
+      <button class="legal-card" onclick="qfTutorialOpen(true)"><b>Take the tour</b><span>Replay the step-by-step tutorial that explains every feature.</span></button>
+      <button class="legal-card" onclick="nav('create')"><b>Make your first quiz</b><span>Paste notes, a link, or a file and generate a quiz or flashcard set.</span></button>
+      <button class="legal-card" onclick="openTool('past-papers')"><b>Find past papers</b><span>Filter papers by board, subject, year, and region.</span></button>
+      <button class="legal-card" onclick="openTool('whiteboard')"><b>Try the whiteboard</b><span>Sketch by hand or ask the AI teacher to draw worked steps with you.</span></button>
+    </div>
+    <h2 class="legal-h2">Frequently asked questions</h2>
+    <div class="legal-faq">
+      <details><summary>Do I need an account?</summary><p>No. You can create quizzes, use most study tools, and keep data in this browser without signing in. An account syncs quizzes and attempts across devices, enables community features, and lets you recover your work.</p></details>
+      <details><summary>How does the AI work, and what happens without an API key?</summary><p>When a provider is configured on the server, AI tools use that provider. Every AI tool also has a local fallback, so the app keeps working with no key at all — the result is built on-device and labelled as local.</p></details>
+      <details><summary>Why are some voice options missing?</summary><p>Pocket TTS is the only voice engine and its voices appear only while the Pocket TTS server is reachable. If it is not running, read-aloud is unavailable until you start it with <code>./run.sh</code>. There is no browser-voice fallback.</p></details>
+      <details><summary>How do past papers work?</summary><p>The Past Papers browser indexes recent papers by board, subject, year, and region. Each entry links to the exam board's official archive so you always get the authentic paper, and you can launch practice or analysis directly from the card.</p></details>
+      <details><summary>Can I use QuizForge on my phone?</summary><p>Yes. The interface is responsive and installable as a web app from supported browsers. Study data saved locally stays on that device unless you sign in.</p></details>
+      <details><summary>How do I change the language or replay the tutorial?</summary><p>Open Settings. The tutorial replay is the first option under Getting started. Language, theme, and voice live under Appearance.</p></details>
+    </div>
+    <div class="legal-callout">
+      <b>Still stuck?</b>
+      <p>Check the <button class="legal-inline" onclick="nav('tutorials')">Tutorials</button> page or <button class="legal-inline" onclick="nav('contact')">Contact</button> us with details of what happened.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══ BLOGS ═════════════════════════════════════════ -->
+<div id="view-blogs" class="view">
+  <div class="legal-page">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Blogs</h1>
+    <p class="view-sub">Study methods and product notes from the QuizForge team.</p>
+    <div class="legal-blog-grid">
+      <article class="legal-post">
+        <span class="badge badge-gold">Study method</span>
+        <h2>Turn a messy lecture into a quiz in ten minutes</h2>
+        <p class="legal-meta">A practical routine for active recall.</p>
+        <p>Paste your lecture notes into Create, pick 10 questions, and generate a first set. Read the questions before you look at the answers — noticing what you cannot recall is the point. Then play in Study mode, read the explanation for every miss, and rebuild a short quiz from those misses using the Mistake Bank.</p>
+        <button class="btn btn-secondary btn-sm" onclick="nav('create')">Try it in Create</button>
+      </article>
+      <article class="legal-post">
+        <span class="badge badge-gold">Exam prep</span>
+        <h2>Use past papers without burning out</h2>
+        <p class="legal-meta">Filter first, then practise one paper at a time.</p>
+        <p>Open Past Papers and narrow to one board and one subject. Pick a year you have not seen, try it under timed conditions, then paste the paper text into Past Paper Analyser to see which topics keep appearing. Use that list to choose your next three practice worksheets in Horizon instead of rereading everything.</p>
+        <button class="btn btn-secondary btn-sm" onclick="openTool('past-papers')">Browse Past Papers</button>
+      </article>
+      <article class="legal-post">
+        <span class="badge badge-gold">Product</span>
+        <h2>Why the whiteboard has an AI teacher</h2>
+        <p class="legal-meta">Drawing beside the student, not replacing them.</p>
+        <p>A worked solution is easier to follow when the steps appear on the same canvas you are using. Ask the whiteboard AI to solve an equation or explain a diagram and it draws labels, arrows, boxes, and working step by step. The actions are saved on your board, so you can undo them, add your own notes, and export a PNG.</p>
+        <button class="btn btn-secondary btn-sm" onclick="openTool('whiteboard')">Open Whiteboard</button>
+      </article>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TUTORIALS ═════════════════════════════════════ -->
+<div id="view-tutorials" class="view">
+  <div class="legal-page">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Tutorials</h1>
+    <p class="view-sub">Guided walkthroughs for the core parts of QuizForge.</p>
+    <div class="legal-steps">
+      <div class="legal-step"><span class="legal-step-n">1</span><div><h3>Start with the full tour</h3><p>The onboarding tutorial covers every area of the app in a few minutes. Replay it whenever you want a refresher.</p><button class="btn btn-primary btn-sm" onclick="qfTutorialOpen(true)">Open tutorial</button></div></div>
+      <div class="legal-step"><span class="legal-step-n">2</span><div><h3>Create a quiz from your notes</h3><p>Go to Create, choose Text, URL, or File, set the question count, and generate. You can edit questions before saving.</p><button class="btn btn-secondary btn-sm" onclick="nav('create')">Go to Create</button></div></div>
+      <div class="legal-step"><span class="legal-step-n">3</span><div><h3>Play in the right mode</h3><p>Study mode explains after each answer. Test mode holds feedback until the end. Practice and Adaptive modes use your history to focus on weak spots.</p><button class="btn btn-secondary btn-sm" onclick="nav('explore')">Explore quizzes</button></div></div>
+      <div class="legal-step"><span class="legal-step-n">4</span><div><h3>Build a worksheet on an exam board</h3><p>Open Exam Gallery, find your board, and launch a worksheet, roadmap, or tutor prompt. Use Past Papers to start from a specific sitting.</p><button class="btn btn-secondary btn-sm" onclick="openTool('exam-gallery')">Open Exam Gallery</button></div></div>
+      <div class="legal-step"><span class="legal-step-n">5</span><div><h3>Draw through a problem with AI</h3><p>On the Whiteboard, type a maths or science question in the AI panel. The teacher replies and draws the steps on the canvas; you can add your own marks on top.</p><button class="btn btn-secondary btn-sm" onclick="openTool('whiteboard')">Open Whiteboard</button></div></div>
+      <div class="legal-step"><span class="legal-step-n">6</span><div><h3>Personalise voice, language, and theme</h3><p>Settings → Appearance lets you pick a Pocket TTS voice, switch the interface language, and toggle dark mode. Voice controls require the Pocket TTS server; your setup is saved on this device.</p><button class="btn btn-secondary btn-sm" onclick="nav('settings')">Open Settings</button></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TERMS OF SERVICE ══════════════════════════════ -->
+<div id="view-terms" class="view">
+  <div class="legal-page legal-doc">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Terms of Service</h1>
+    <p class="legal-updated">Last updated: December 2026</p>
+    <h2>Using QuizForge</h2>
+    <p>QuizForge is a study workspace for creating and practising quizzes, flashcards, worksheets, and other learning material. By using the app you agree to these terms. If you do not agree, do not use the service.</p>
+    <h2>Your account</h2>
+    <p>You are responsible for the activity under your account and for keeping your password safe. Provide accurate account details and tell us if you believe your account has been accessed without permission. You must be old enough to consent to online services in your jurisdiction, or have permission from a parent or guardian.</p>
+    <h2>Your content</h2>
+    <p>You keep ownership of the notes, files, questions, and other material you upload or create. You give QuizForge permission to store, process, and display that content only as needed to run the features you use, including sending prompts to the configured AI provider when you use an AI tool.</p>
+    <h2>Acceptable use</h2>
+    <p>Do not upload unlawful material, attempt to break the service or other users' accounts, scrape or overload the service, or use AI tools to produce harmful or deceptive content. Do not post content that infringes someone else's rights in community features.</p>
+    <h2>AI output and study content</h2>
+    <p>AI tools can make mistakes. Generated questions, explanations, drawings, and translations are study aids, not guaranteed exam answers or professional advice. Always check important material against your course or official specification.</p>
+    <h2>Availability and changes</h2>
+    <p>The service is provided as-is and may change, pause, or stop. Features that rely on optional third-party providers may be unavailable when those providers are not configured or reachable. Local fallbacks are provided where possible.</p>
+    <h2>Termination</h2>
+    <p>You can delete your account from Settings. We may suspend or remove accounts that violate these terms or put the service or other users at risk.</p>
+    <h2>Contact</h2>
+    <p>Questions about these terms can be sent through the <button class="legal-inline" onclick="nav('contact')">Contact</button> page.</p>
+  </div>
+</div>
+
+<!-- ══ PRIVACY POLICY ════════════════════════════════ -->
+<div id="view-privacy" class="view">
+  <div class="legal-page legal-doc">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Privacy Policy</h1>
+    <p class="legal-updated">Last updated: December 2026</p>
+    <h2>What we store</h2>
+    <p>QuizForge stores the account details you provide (username, display name, email if given, password hash), the quizzes and notes you create, attempts and progress needed for your dashboard, and community content you choose to post. Data you create without signing in is stored in your browser's local storage on your device.</p>
+    <h2>How data is used</h2>
+    <p>We use your data to operate your account, sync your study content, show progress, and respond to support or safety issues. We do not sell your data and we do not run advertising trackers.</p>
+    <h2>AI providers</h2>
+    <p>When you use an AI-powered tool, the text, file content, or image you submit is sent to the AI provider configured on the server for that request. When no provider is available, processing falls back to code running on the QuizForge server and nothing is sent externally. The AI provider's own privacy terms apply to that processing.</p>
+    <h2>Voice</h2>
+    <p>Pocket TTS is the only read-aloud voice engine. Text you choose to hear is sent to your QuizForge server's Pocket TTS service to generate audio; audio is returned to your browser and is not stored by QuizForge. Browser speech voices are not used.</p>
+    <h2>Cookies and local storage</h2>
+    <p>Cookies are used for sign-in sessions and CSRF protection. Preferences and unsynced work are stored in local storage. See the <button class="legal-inline" onclick="nav('cookies')">Cookies Policy</button> for details.</p>
+    <h2>Sharing and retention</h2>
+    <p>Public quizzes and community posts are visible to others as described in the app. Private quizzes, notes, and local data are not shown publicly. Data stays until you delete it, delete your account, or clear it in your browser. Backups are kept for a short period for recovery.</p>
+    <h2>Your choices</h2>
+    <p>You can edit or delete your content, clear local data, or delete your account in Settings. For other privacy requests, use the <button class="legal-inline" onclick="nav('contact')">Contact</button> page.</p>
+  </div>
+</div>
+
+<!-- ══ COOKIES POLICY ════════════════════════════════ -->
+<div id="view-cookies" class="view">
+  <div class="legal-page legal-doc">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Cookies Policy</h1>
+    <p class="legal-updated">Last updated: December 2026</p>
+    <p>QuizForge uses a small number of cookies and browser storage entries needed to make the app work. We do not use advertising or third-party analytics cookies.</p>
+    <div class="legal-table-wrap">
+      <table class="legal-table">
+        <thead><tr><th>Name</th><th>Type</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td>Session cookie</td><td>Essential cookie</td><td>Keeps you signed in to your QuizForge account.</td></tr>
+          <tr><td>qf_csrf</td><td>Essential cookie</td><td>Protects signed-in form submissions from cross-site request forgery.</td></tr>
+          <tr><td>qf_theme</td><td>Local storage</td><td>Remembers dark or light mode on this device.</td></tr>
+          <tr><td>qf_voice_name / qf_voice_rate</td><td>Local storage</td><td>Remembers your selected voice and speaking pace.</td></tr>
+          <tr><td>qf3_lang</td><td>Local storage</td><td>Remembers your interface language.</td></tr>
+          <tr><td>qf3_onboarded</td><td>Local storage</td><td>Remembers that you have finished the onboarding tutorial.</td></tr>
+          <tr><td>qf3_quizzes, qf3_attempts, qf3_whiteboard*</td><td>Local storage</td><td>Stores your onsite quizzes, attempts, whiteboards, and other unsynced work in this browser.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h2>Managing storage</h2>
+    <p>You can clear cookies and local storage through your browser settings. Clearing the session cookie signs you out; clearing local storage removes unsynced work kept only in this browser. Settings → About → Clear Local Data clears onsite app data from within QuizForge.</p>
+  </div>
+</div>
+
+<!-- ══ ABOUT ═════════════════════════════════════════ -->
+<div id="view-about" class="view">
+  <div class="legal-page legal-doc">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">About QuizForge</h1>
+    <p class="view-sub">Turn what you study into questions, then keep practising.</p>
+    <p>QuizForge is an all-in-one study workspace. Paste notes, drop in a file, or share a link and generate quizzes, flashcards, worksheets, mind maps, presentations, and more. Every tool is built around active recall: make something to practise, get feedback, find weak spots, and try again.</p>
+    <h2>What we believe</h2>
+    <ul class="legal-list">
+      <li><b>Free and no ads.</b> Study tools should not be interrupted by advertising or paywalls.</li>
+      <li><b>Useful with or without AI.</b> Every AI feature degrades to a local fallback, so the app still works when no provider is configured.</li>
+      <li><b>Honest about limits.</b> Generated material can be wrong and past papers live on official exam board archives. We link to the source instead of pretending to replace it.</li>
+      <li><b>Your data stays yours.</b> Onsite work is stored in your browser unless you sign in; we do not sell data or add trackers.</li>
+    </ul>
+    <h2>Built with</h2>
+    <p>A FastAPI and SQLite backend, a server-rendered shell, and vanilla JavaScript and CSS. Pocket TTS provides server-side read-aloud voices, and configurable AI providers power generation.</p>
+    <div class="legal-callout"><b>Explore the app</b><p>Take the <button class="legal-inline" onclick="qfTutorialOpen(true)">onboarding tutorial</button>, browse <button class="legal-inline" onclick="openTool('past-papers')">Past Papers</button>, or read the <button class="legal-inline" onclick="nav('blogs')">Blogs</button>.</p></div>
+  </div>
+</div>
+
+<!-- ══ CONTACT ═══════════════════════════════════════ -->
+<div id="view-contact" class="view">
+  <div class="legal-page legal-doc">
+    <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
+    <h1 class="view-title">Contact</h1>
+    <p class="view-sub">Questions, bug reports, and feature requests are welcome.</p>
+    <div class="legal-cards legal-contact-cards">
+      <a class="legal-card" href="https://github.com/Adamtech2024/Quizforge/issues" target="_blank" rel="noopener"><b>GitHub Issues</b><span>Report a bug or request a feature with a description of what happened.</span></a>
+      <button class="legal-card" onclick="nav('help')"><b>Help Center</b><span>Check the FAQ before sending a report.</span></button>
+      <button class="legal-card" onclick="qfTutorialOpen(true)"><b>Replay the tutorial</b><span>Many answers are covered in the guided tour.</span></button>
+    </div>
+    <h2>What to include in a bug report</h2>
+    <ul class="legal-list">
+      <li>The page or tool you were using and what you expected to happen.</li>
+      <li>What happened instead, including any error message you saw.</li>
+      <li>Your device and browser (for example Android Chrome or desktop Firefox).</li>
+      <li>If it is safe to share, the steps that reproduce the problem.</li>
+    </ul>
+    <p>Please do not include passwords, session tokens, or private notes in a public report.</p>
+  </div>
+</div>
+
 <!-- ══ MODALS ══════════════════════════════════════════ -->
 <div class="modal-ov" id="modal-login">
   <div class="modal-box">
-    <div class="modal-hd"><div class="modal-title">Join QuizForge</div><button class="modal-close" onclick="closeModal('modal-login')">✕</button></div>
+    <div class="modal-hd"><div class="modal-title">Join QuizForge</div><button class="modal-close" onclick="closeModal('modal-login')"></button></div>
     <div class="tabs" style="margin-bottom:18px">
       <button class="tab-btn active" onclick="switchLoginTab('signin',this)">Sign In</button>
       <button class="tab-btn" onclick="switchLoginTab('signup',this)">Sign Up</button>
@@ -3880,7 +4473,7 @@ Jun,86</textarea>
 
 <div class="modal-ov" id="modal-forgot">
   <div class="modal-box">
-    <div class="modal-hd"><div class="modal-title">Reset Password</div><button class="modal-close" onclick="closeModal('modal-forgot')">✕</button></div>
+    <div class="modal-hd"><div class="modal-title">Reset Password</div><button class="modal-close" onclick="closeModal('modal-forgot')"></button></div>
     <div id="forgot-step-email">
       <p style="color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6">Enter your email or username and we'll send you a reset link.</p>
       <label class="label">Email or Username</label>
@@ -3893,7 +4486,7 @@ Jun,86</textarea>
       <p style="color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6">Enter your new password below.</p>
       <label class="label">New Password</label>
       <input class="input" id="forgot-new-pass" type="password" placeholder="At least 8 characters" style="margin-bottom:18px" onkeydown="if(event.key==='Enter')doResetPassword()"/>
-      <button class="btn btn-primary" style="width:100%" onclick="doResetPassword()">Reset Password ✓</button>
+      <button class="btn btn-primary" style="width:100%" onclick="doResetPassword()">Reset Password </button>
       <p id="reset-error" style="color:#ff8888;font-size:13px;margin-top:9px;display:none"></p>
       <p id="reset-success" style="color:#7eda96;font-size:13px;margin-top:9px;display:none"></p>
     </div>
@@ -3902,7 +4495,7 @@ Jun,86</textarea>
 
 <div class="modal-ov" id="modal-confirm">
   <div class="modal-box">
-    <div class="modal-hd"><div class="modal-title" id="conf-title">Are you sure?</div><button class="modal-close" onclick="closeModal('modal-confirm')">✕</button></div>
+    <div class="modal-hd"><div class="modal-title" id="conf-title">Are you sure?</div><button class="modal-close" onclick="closeModal('modal-confirm')"></button></div>
     <p id="conf-body" style="color:var(--muted);font-size:14.5px;margin-bottom:22px;line-height:1.6"></p>
     <div style="display:flex;gap:11px;justify-content:flex-end">
       <button class="btn btn-secondary" id="conf-cancel" onclick="closeModal('modal-confirm')">Cancel</button>
@@ -3910,7 +4503,29 @@ Jun,86</textarea>
     </div>
   </div>
 </div>
+
+<!-- ══ ONBOARDING TUTORIAL ═══════════════════════════ -->
+<div class="modal-ov qf-tut-ov" id="modal-tutorial" role="dialog" aria-modal="true" aria-labelledby="tut-title">
+  <div class="modal-box qf-tut-box">
+    <div class="modal-hd">
+      <div>
+        <div class="tut-kicker" id="tut-kicker">Step 1 of 8</div>
+        <div class="modal-title" id="tut-title">Welcome to QuizForge</div>
+      </div>
+      <button class="modal-close" onclick="qfTutorialClose()" aria-label="Close tutorial"></button>
+    </div>
+    <div class="tut-body" id="tut-body"></div>
+    <div class="tut-dots" id="tut-dots" aria-hidden="true"></div>
+    <div class="tut-actions">
+      <button class="btn btn-ghost btn-sm" onclick="qfTutorialClose()">Skip</button>
+      <span style="flex:1"></span>
+      <button class="btn btn-secondary btn-sm" id="tut-back" onclick="qfTutorialStep(-1)">Back</button>
+      <button class="btn btn-primary btn-sm" id="tut-next" onclick="qfTutorialStep(1)">Next</button>
+    </div>
+  </div>
+</div>
 <script src="/static/js/core/tools.js"></script>
-<script src="/static/js/app.js?v=10"></script>
+<script src="/static/js/i18n.js?v=2"></script>
+<script src="/static/js/app.js?v=31"></script>
 </body>
 </html>

@@ -145,6 +145,12 @@ class TutorChatIn(BaseModel):
     material: str = Field(default="", max_length=60_000)
 
 
+class WhiteboardAIIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    subject: str = Field(default="", max_length=100)
+    context: str = Field(default="", max_length=4000)
+
+
 class VisualIn(BaseModel):
     topic: str = Field(default="", max_length=200)
     text: str = Field(default="", max_length=60_000)
@@ -506,3 +512,48 @@ class LiveAnswerIn(BaseModel):
     playerToken: str = Field(min_length=8, max_length=80)
     questionIndex: int = Field(ge=0, le=500)
     choice: int | str | list[int] | None = None
+
+
+# ───────────────────── Phase 4: learning tools ─────────────────────
+
+
+class PastPaperIn(BaseModel):
+    text: str = Field(min_length=20, max_length=80_000)
+    subject: str = Field(default="", max_length=100)
+    board: str = Field(default="", max_length=100)
+    year: str = Field(default="", max_length=20)
+
+
+class SnapSolveIn(BaseModel):
+    text: str = Field(default="", max_length=12_000)
+    image: str = Field(default="", max_length=12_000_000)
+    mime: str = Field(default="image/jpeg", max_length=80)
+    subject: str = Field(default="", max_length=100)
+
+
+class MockOralIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    subject: str = Field(default="", max_length=100)
+    level: str = Field(default="standard", max_length=40)
+    count: int = Field(default=5, ge=1, le=10)
+
+
+class MockOralGradeIn(BaseModel):
+    topic: str = Field(default="", max_length=200)
+    question: str = Field(min_length=1, max_length=1_000)
+    answer: str = Field(min_length=1, max_length=12_000)
+    keyPoints: list[str] = Field(default_factory=list, max_length=12)
+
+
+class FormulaSheetIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    subject: str = Field(default="", max_length=100)
+    level: str = Field(default="standard", max_length=40)
+    text: str = Field(default="", max_length=30_000)
+
+
+class LearnAnythingIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    subject: str = Field(default="", max_length=100)
+    level: str = Field(default="beginner", max_length=40)
+    goal: str = Field(default="", max_length=300)

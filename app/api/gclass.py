@@ -381,6 +381,11 @@ def gclass_disconnect(
     for link in links:
         db.delete(link)
     db.flush()
+    # Disconnecting Classroom also removes any opt-in scheduled-test imports
+    # derived from that connection.
+    from app.api.scheduled_tests import delete_user_scheduled_data
+
+    delete_user_scheduled_data(db, user, delete_quizzes=False)
     db.delete(conn)
     db.commit()
     return {"ok": True, "connected": False}

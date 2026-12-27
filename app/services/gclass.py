@@ -263,6 +263,81 @@ def normalize_coursework(raw: dict) -> dict:
     }
 
 
+def _material_attachments(raw: dict) -> list[dict]:
+    """Flatten the material attachment shapes returned by Classroom."""
+    out: list[dict] = []
+    for key, kind in (("driveFile", "drive"), ("youtubeVideo", "video"), ("link", "link"), ("form", "form")):
+        item = raw.get(key)
+        if not isinstance(item, dict):
+            continue
+        if key == "driveFile":
+            item = item.get("driveFile") if isinstance(item.get("driveFile"), dict) else item
+        title = str(item.get("title") or item.get("displayName") or "").strip()
+        url = str(item.get("alternateLink") or item.get("url") or "").strip()
+        if title or url:
+            out.append({"kind": kind, "title": title, "url": url})
+    return out
+
+
+def normalize_coursework_detail(raw: dict) -> dict:
+    """Coursework fields needed by the read-only scheduled-test analyser."""
+    base = normalize_coursework(raw)
+    attachments = _material_attachments(raw)
+    for item in raw.get("materials") or []:
+        if isinstance(item, dict):
+            attachments.extend(_material_attachments(item))
+    return {
+        **base,
+        "description": str(raw.get("description") or "").strip(),
+        "creationTime": str(raw.get("creationTime") or ""),
+        "dueDate": raw.get("dueDate") if isinstance(raw.get("dueDate"), dict) else None,
+        "dueTime": raw.get("dueTime") if isinstance(raw.get("dueTime"), dict) else None,
+        "attachments": attachments,
+        "topicId": str(raw.get("topicId") or ""),
+    }
+
+
+def normalize_material(raw: dict) -> dict:
+    attachments = _material_attachments(raw)
+    for item in raw.get("materials") or []:
+        if isinstance(item, dict):
+            attachments.extend(_material_attachments(item))
+    return {
+        "id": str(raw.get("id") or ""),
+        "title": str(raw.get("title") or "").strip(),
+        "description": str(raw.get("description") or "").strip(),
+        "state": str(raw.get("state") or "PUBLISHED").upper(),
+        "alternateLink": str(raw.get("alternateLink") or "").strip(),
+        "creationTime": str(raw.get("creationTime") or ""),
+        "updateTime": str(raw.get("updateTime") or ""),
+        "attachments": attachments,
+    }
+
+
+async def list_coursework_full(token: str, course_id: str) -> list[dict]:
+    """Read-only list of coursework for a course (student or teacher)."""
+    raw = await _paged_list(
+        token,
+        f"courses/{course_id}/courseWork",
+        "courseWork",
+        params={"pageSize": 100},
+    )
+    rows = [normalize_coursework_detail(item) for item in raw]
+    return [row for row in rows if row["id"]]
+
+
+async def list_coursework_materials(token: str, course_id: str) -> list[dict]:
+    """Read-only list of course materials (fewest read-only scopes)."""
+    raw = await _paged_list(
+        token,
+        f"courses/{course_id}/courseWorkMaterials",
+        "courseWorkMaterials",
+        params={"pageSize": 100},
+    )
+    rows = [normalize_material(item) for item in raw]
+    return [row for row in rows if row["id"]]
+
+
 async def create_coursework(token: str, course_id: str, payload: dict) -> dict:
     raw = await _request(token, "POST", f"courses/{course_id}/courseWork", json_body=payload)
     item = normalize_coursework(raw)

@@ -54,7 +54,24 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_additive_columns() -> None:
+    """Additive SQLite migrations for columns added after initial schema."""
+    if not str(engine.url).startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(quizzes)")}
+        if cols and "is_featured" not in cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE quizzes ADD COLUMN is_featured BOOLEAN NOT NULL DEFAULT 0"
+            )
+        if cols:
+            conn.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_quizzes_is_featured ON quizzes (is_featured)"
+            )
+
+
 def init_db() -> None:
     from app import models  # noqa: F401  (register mappers)
 
     Base.metadata.create_all(engine)
+    _ensure_additive_columns()

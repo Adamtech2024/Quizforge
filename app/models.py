@@ -96,6 +96,7 @@ class Quiz(Base):
     tone: Mapped[str] = mapped_column(String(30), default="Neutral")
     cover: Mapped[str] = mapped_column(String(500), default="")
     is_public: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    is_featured: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     share_slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     plays: Mapped[int] = mapped_column(Integer, default=0)
     likes_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -909,3 +910,53 @@ class GClassSubmissionState(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+# ───────────────────── Phase 2: scheduled tests ─────────────────────
+
+
+class ScheduledTest(Base):
+    """Opt-in recurring quiz suggestion built from a Google Classroom course."""
+
+    __tablename__ = "scheduled_tests"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[str] = mapped_column(String(80), index=True)
+    course_name: Mapped[str] = mapped_column(String(300), default="")
+    course_section: Mapped[str] = mapped_column(String(200), default="")
+    weeks: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    frequency_weeks: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_quiz_id: Mapped[str | None] = mapped_column(String(80))
+    last_note: Mapped[str] = mapped_column(Text, default="")
+    last_sources: Mapped[list] = mapped_column(JSON, default=list)
+    last_insufficient: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class ScheduledTestImport(Base):
+    """Imported Classroom source metadata so students can inspect and delete it."""
+
+    __tablename__ = "scheduled_test_imports"
+    __table_args__ = (
+        UniqueConstraint("schedule_id", "source_type", "source_id", name="uq_sched_import_source"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schedule_id: Mapped[str] = mapped_column(
+        ForeignKey("scheduled_tests.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    source_type: Mapped[str] = mapped_column(String(20), default="coursework")
+    source_id: Mapped[str] = mapped_column(String(160), index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    course_id: Mapped[str] = mapped_column(String(80), default="")
+    link: Mapped[str] = mapped_column(Text, default="")
+    excerpt: Mapped[str] = mapped_column(Text, default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
