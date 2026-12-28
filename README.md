@@ -1,4 +1,4 @@
-# QuizForge 2
+# QuizForge 3.1
 
 An all-in-one study platform: quizzes, flashcards, exams, AI study tools, and
 research/translation utilities. FastAPI + SQLite + a server-rendered shell with
