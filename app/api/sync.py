@@ -13,6 +13,7 @@ from app import models
 from app.accounts.auth import require_user
 from app.db import get_db
 from app.services.quizzes import get_storage, record_attempt, upsert_quiz
+from app.services.streaks import merge_streaks
 
 router = APIRouter(prefix="/api/v1", tags=["sync"])
 
@@ -77,6 +78,12 @@ def sync_data(
     if isinstance(progress, list):
         blob["progress"] = (list(blob.get("progress") or []) + progress)[-100:]
 
+    streak = data.get("streak")
+    if isinstance(streak, dict):
+        merged_streak = merge_streaks(blob.get("streak"), streak)
+        if merged_streak is not None:
+            blob["streak"] = merged_streak
+
     storage.data = blob
 
     activity = data.get("activity")
@@ -106,7 +113,14 @@ def sync_data(
                 )
 
     db.commit()
-    return {"status": "ok", "skippedQuizzes": skipped_quizzes, "skippedAttempts": skipped_attempts}
+    return {
+        "status": "ok",
+        "skippedQuizzes": skipped_quizzes,
+        "skippedAttempts": skipped_attempts,
+        # Return the canonical merged copy so a device that was behind catches
+        # up immediately instead of waiting for the next profile refresh.
+        "streak": blob.get("streak"),
+    }
 
 
 @router.post("/sync/attempts")

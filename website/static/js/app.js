@@ -35,8 +35,15 @@ const DB = {
     const attempts=DB.get('attempts')||[];
     const scores=DB.get('scores')||[];
     const activity=DB.get('activity')||[];
+    const streak=DB.get('streak')||null;
     fetch('/api/v1/sync',{method:'POST',headers:authHeaders({'Content-Type':'application/json'}),
-      body:JSON.stringify({user,quizzes,attempts,scores,activity,ts:Date.now()})}).catch(()=>{});
+      body:JSON.stringify({user,quizzes,attempts,scores,activity,streak,ts:Date.now()})})
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{
+        // The server merges streaks from every device and returns the canonical
+        // copy. Apply it without starting a sync loop (identical state is a no-op).
+        if(d&&d.streak&&typeof d.streak==='object')qfApplyCloudStreak(d.streak);
+      }).catch(()=>{});
   }
 };
 
@@ -137,6 +144,9 @@ function mergeCloudData(cloudStorage){
   }
   if(cloudStorage.progress&&cloudStorage.progress.length){
     DB.set('progress',[...(DB.get('progress')||[]),...cloudStorage.progress].slice(-50));
+  }
+  if(cloudStorage.streak&&typeof cloudStorage.streak==='object'){
+    qfApplyCloudStreak(cloudStorage.streak);
   }
 }
 
@@ -2515,18 +2525,79 @@ function qfStreakFlameSvg(color, name){
   }
   return '<svg class="streak-flame-svg" viewBox="0 0 24 24" role="img" aria-label="' + label + '"><path d="M12 2.2c1.9 3.1 4.8 4.7 5.8 8.2 1 3.6-.8 7.4-3.4 9.4.2-2.5-.7-4.6-2.3-6.1-.3 2.3-1.4 4-3 5.3.2-2.7-.7-4.6-2.2-6.2C5.1 10.5 4.4 8 5.6 5.7 6.7 3.6 8.9 2.5 12 2.2z" fill="' + color + '"/><path d="M12 12.1c.9 1.5 2.2 2.3 2.6 4 .4 1.7-.5 3.4-1.8 4.4.1-1.2-.4-2.2-1.2-2.9-.2 1.1-.7 1.9-1.5 2.6.1-1.3-.3-2.2-1-3-.6-1.2-.2-2.7.7-3.8.5-.6 1.3-1 2.2-1.3z" fill="#ffffff" opacity=".38"/></svg>';
 }
-function qfStreakLoad(){
-  const raw = DB.get('streak');
+function qfStreakNormalize(raw){
   const state = (raw && typeof raw === 'object') ? raw : {};
-  state.days = Array.isArray(state.days) ? state.days.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x))) : [];
-  state.rewards = Array.isArray(state.rewards) ? state.rewards : [];
-  state.freezes = Array.isArray(state.freezes) ? state.freezes : [];
-  state.runAwarded = Array.isArray(state.runAwarded) ? state.runAwarded : [];
-  state.lastStreak = Number(state.lastStreak) || 0;
-  state.best = Number(state.best) || 0;
-  return state;
+  const days = Array.isArray(state.days)
+    ? state.days.map(String).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x))
+    : [];
+  const rewards = Array.isArray(state.rewards)
+    ? state.rewards.filter(r => r && typeof r === 'object' && r.id).map(r => ({...r}))
+    : [];
+  const freezes = Array.isArray(state.freezes)
+    ? state.freezes.filter(f => f && typeof f === 'object' && f.from && f.to).map(f => ({...f}))
+    : [];
+  const runAwarded = Array.isArray(state.runAwarded)
+    ? state.runAwarded.map(Number).filter(n => Number.isFinite(n) && n >= 0)
+    : [];
+  rewards.sort((a, b) => ((Number(b.earnedAt) || 0) - (Number(a.earnedAt) || 0)) || String(a.id).localeCompare(String(b.id)));
+  freezes.sort((a, b) => String(a.from).localeCompare(String(b.from)) || String(a.to).localeCompare(String(b.to)) || String(a.rewardId || '').localeCompare(String(b.rewardId || '')));
+  return {
+    days: [...new Set(days)].sort(),
+    rewards,
+    freezes,
+    runAwarded: [...new Set(runAwarded)].sort((a, b) => a - b),
+    lastStreak: Math.max(0, Number(state.lastStreak) || 0),
+    best: Math.max(0, Number(state.best) || 0),
+  };
 }
-function qfStreakSave(state){ DB.set('streak', state); }
+function qfStreakSignature(raw){ return JSON.stringify(qfStreakNormalize(raw)); }
+function qfStreakRewardBetter(candidate, current){
+  if(!current) return true;
+  const cUsed = candidate.usedAt ? 1 : 0;
+  const pUsed = current.usedAt ? 1 : 0;
+  if(cUsed !== pUsed) return cUsed > pUsed;
+  const cAt = Number(candidate.usedAt) || 0;
+  const pAt = Number(current.usedAt) || 0;
+  if(cAt !== pAt) return cAt > pAt;
+  return (Number(candidate.earnedAt) || 0) >= (Number(current.earnedAt) || 0);
+}
+function qfStreakFreezeKey(freeze){
+  return freeze.rewardId ? 'reward:' + freeze.rewardId : 'range:' + freeze.from + '|' + freeze.to;
+}
+function qfStreakMerge(local, cloud){
+  const a = qfStreakNormalize(local);
+  const b = qfStreakNormalize(cloud);
+  const rewards = new Map();
+  [...a.rewards, ...b.rewards].forEach(r => {
+    const key = String(r.id);
+    if(qfStreakRewardBetter(r, rewards.get(key))) rewards.set(key, r);
+  });
+  const freezes = new Map();
+  [...a.freezes, ...b.freezes].forEach(f => freezes.set(qfStreakFreezeKey(f), f));
+  return qfStreakNormalize({
+    days: [...a.days, ...b.days],
+    rewards: [...rewards.values()],
+    freezes: [...freezes.values()],
+    runAwarded: [...a.runAwarded, ...b.runAwarded],
+    lastStreak: Math.max(a.lastStreak, b.lastStreak),
+    best: Math.max(a.best, b.best),
+  });
+}
+function qfApplyCloudStreak(cloud){
+  if(!cloud || typeof cloud !== 'object') return false;
+  const local = DB.get('streak');
+  const merged = qfStreakMerge(local, cloud);
+  if(local && qfStreakSignature(local) === qfStreakSignature(merged)) return false;
+  DB.set('streak', merged);
+  // Unioning days from another device can complete a gap and unlock rewards.
+  qfStreakInit();
+  if(activeView === 'dashboard') renderStreakCard();
+  return true;
+}
+function qfStreakLoad(){
+  return qfStreakNormalize(DB.get('streak'));
+}
+function qfStreakSave(state){ DB.set('streak', qfStreakNormalize(state)); }
 function qfStreakCovered(state, date){
   const key = qfDayKey(date);
   return (state.freezes || []).some(f => f && f.from && f.to && f.from <= key && key <= f.to);

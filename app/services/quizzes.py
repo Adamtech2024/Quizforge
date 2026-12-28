@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.streaks import normalize_streak
 
 
 def _ms(value: datetime | None) -> int | None:
@@ -309,4 +310,9 @@ def user_payload(db: Session, user: models.User, include_private: bool) -> dict[
         ).all()
         payload["storage"]["attempts"] = [attempt_to_dict(a) for a in attempts][-200:]
         payload["storage"]["activity"] = [activity_to_dict(a) for a in activities][-50:]
+        # Study streaks are private account data: only the owner (or an admin
+        # viewing the private profile) receives them, never anonymous callers.
+        streak = normalize_streak(storage.get("streak"))
+        if streak is not None:
+            payload["storage"]["streak"] = streak
     return payload
