@@ -152,7 +152,7 @@ def test_streak_normalisation_handles_malformed_and_untrusted_data():
 def test_client_sends_merges_and_renders_cloud_streaks():
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
     assert "const streak=DB.get('streak')||null;" in js
-    assert "body:JSON.stringify({user,quizzes,attempts,scores,activity,streak,ts:Date.now()})" in js
+    assert "body:JSON.stringify({user,quizzes,attempts,scores,activity,progress,likes,kv,streak,ts:Date.now()})" in js
     assert "if(d&&d.streak&&typeof d.streak==='object')qfApplyCloudStreak(d.streak);" in js
     assert "if(cloudStorage.streak&&typeof cloudStorage.streak==='object')" in js
     assert "function qfStreakMerge(local, cloud)" in js

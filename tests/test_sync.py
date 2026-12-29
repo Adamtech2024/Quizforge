@@ -165,3 +165,75 @@ def test_quiz_id_collision_is_skipped_for_other_owner(client):
 
     owner_view = client.get(f"/api/v1/quizzes/{QUIZ['id']}").json()
     assert owner_view["quiz"]["title"] == "Photosynthesis"
+
+
+def test_sync_kv_full_state_roundtrip_and_merge(client):
+    response = signup(client, "kvuser")
+    headers = auth_headers(response)
+    storage_url = "/api/v1/users/kvuser"
+
+    first = client.post(
+        "/api/v1/sync",
+        headers=headers,
+        json={
+            "kv": {
+                "qf3_streak": {"v": '{"days":["2026-12-28"],"best":4}', "ts": 1000},
+                "qf3_notes": {"v": '["note one"]', "ts": 1000},
+                "qf3_lang": {"v": '"es"', "ts": 1000},
+                # Blocked / unsafe entries must never be persisted.
+                "qf3_token": {"v": "secret-token", "ts": 1000},
+                "qf3_user": {"v": '{"username":"kvuser"}', "ts": 1000},
+                "qf_offline_queue": {"v": "[]", "ts": 1000},
+                "other_app_key": {"v": "nope", "ts": 1000},
+                "qf3_huge": {"v": "x" * 2_000_001, "ts": 1000},
+            }
+        },
+    )
+    assert first.status_code == 200, first.text
+
+    # Stale update (older ts) must not overwrite a newer value; newer wins;
+    # null is a tombstone so deletions propagate across devices.
+    second = client.post(
+        "/api/v1/sync",
+        headers=headers,
+        json={
+            "kv": {
+                "qf3_streak": {"v": '{"days":["2026-12-27"],"best":1}', "ts": 500},
+                "qf3_notes": {"v": None, "ts": 2000},
+                "qf3_mindmaps": {"v": '[{"id":"m1"}]', "ts": 2000},
+            }
+        },
+    )
+    assert second.status_code == 200, second.text
+
+    owner_view = client.get(storage_url, headers=headers)
+    assert owner_view.status_code == 200
+    kv = owner_view.json()["storage"]["kv"]
+    assert kv["qf3_streak"] == {"v": '{"days":["2026-12-28"],"best":4}', "ts": 1000}
+    assert kv["qf3_notes"] == {"v": None, "ts": 2000}
+    assert kv["qf3_mindmaps"] == {"v": '[{"id":"m1"}]', "ts": 2000}
+    assert kv["qf3_lang"]["v"] == '"es"'
+    assert "qf3_token" not in kv
+    assert "qf3_user" not in kv
+    assert "qf_offline_queue" not in kv
+    assert "other_app_key" not in kv
+    assert "qf3_huge" not in kv
+
+    # Private study state is never exposed on anonymous/public profiles.
+    client.cookies.clear()
+    public_view = client.get(storage_url)
+    assert public_view.status_code == 200
+    assert public_view.json()["storage"]["kv"] == {}
+
+
+def test_sync_progress_and_likes_roundtrip(client):
+    response = signup(client, "progressuser")
+    headers = auth_headers(response)
+    client.post(
+        "/api/v1/sync",
+        headers=headers,
+        json={"progress": [{"quizId": "q1", "at": 1}], "likes": ["q1"]},
+    )
+    view = client.get("/api/v1/users/progressuser", headers=headers).json()["storage"]
+    assert view["progress"] == [{"quizId": "q1", "at": 1}]
+    assert "q1" in view["likes"]

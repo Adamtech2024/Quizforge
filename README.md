@@ -4,7 +4,7 @@ An all-in-one study platform: quizzes, flashcards, exams, AI study tools, and
 research/translation utilities. FastAPI + SQLite + a server-rendered shell with
 vanilla ES modules — no Node build step, no Docker.
 
-Version: **3.1.2** — see [BETA.md](BETA.md) for the release checklist.
+Version: **3.1.3** — see [BETA.md](BETA.md) for the release checklist.
 
 ---
 

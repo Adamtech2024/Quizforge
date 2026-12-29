@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_version_and_changelog_307(client):
-    assert __version__ == "3.1.2"
-    assert "Version: **3.1.2**" in (ROOT / "README.md").read_text()
+    assert __version__ == "3.1.3"
+    assert "Version: **3.1.3**" in (ROOT / "README.md").read_text()
     changelog = (ROOT / "CHANGELOG.md").read_text()
     assert "Version 3.0.7" in changelog and "Version 3.1" in changelog
     headings = [line for line in changelog.splitlines() if line.startswith("## ")]
@@ -21,7 +21,7 @@ def test_version_and_changelog_307(client):
     assert "newest first" in changelog.lower()
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["version"] == "3.1.2"
+    assert health.json()["version"] == "3.1.3"
 
 
 def test_pwa_manifest_is_polished_and_icons_exist():
@@ -52,7 +52,7 @@ def test_pwa_manifest_is_polished_and_icons_exist():
 
 def test_service_worker_and_install_flow():
     sw = (ROOT / "website" / "static" / "sw.js").read_text()
-    assert "quizforge-pwa-v3.1.2" in sw
+    assert "quizforge-pwa-v3.1.3" in sw
     assert "You're offline" in sw
     assert "networkFirst" in sw
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()

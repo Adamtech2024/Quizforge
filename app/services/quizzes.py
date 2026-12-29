@@ -281,6 +281,9 @@ def user_payload(db: Session, user: models.User, include_private: bool) -> dict[
         row[0]
         for row in db.execute(select(models.Like.quiz_id).where(models.Like.user_id == user.id)).all()
     ]
+    if include_private:
+        stored_likes = [x for x in (storage.get("likes") or []) if isinstance(x, str)]
+        liked_ids = list(dict.fromkeys(liked_ids + stored_likes))
 
     payload: dict[str, Any] = {
         "user": {
@@ -298,6 +301,10 @@ def user_payload(db: Session, user: models.User, include_private: bool) -> dict[
             "activity": [],
             "attempts": [],
             "scores": storage.get("scores", []) if include_private else [],
+            # Extra local-first app state (streak, notes, SRS, mind maps, ...).
+            # Synced through the same UserStorage JSON blob; never exposed on
+            # public profiles because it can contain private study material.
+            "kv": storage.get("kv", {}) if include_private else {},
         },
     }
     if include_private:

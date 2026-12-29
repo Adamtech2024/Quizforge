@@ -28,6 +28,56 @@ def _ms_to_dt(value: Any) -> datetime:
     return datetime.now(timezone.utc)
 
 
+SYNC_KV_BLOCKED = {
+    "qf3_token",
+    "qf3_user",
+    "qf3_kv_meta",
+    "qf3_live_tokens",
+    "qf_offline_queue",
+    "qf3_quizzes",
+    "qf3_attempts",
+    "qf3_scores",
+    "qf3_activity",
+    "qf3_progress",
+    "qf3_likes",
+}
+SYNC_KV_MAX_KEYS = 600
+SYNC_KV_MAX_VALUE_BYTES = 2_000_000
+
+
+def _sanitize_kv(raw_kv: Any) -> dict[str, dict[str, Any]]:
+    """Keep only app-prefixed string values with millisecond timestamps.
+
+    Entries are stored as ``{"v": "<raw localStorage string>", "ts": <ms>}``.
+    ``v: None`` is a tombstone so deleting a note/streak on one device does
+    not get resurrected by another device's stale copy.
+    """
+    if not isinstance(raw_kv, dict):
+        return {}
+    cleaned: dict[str, dict[str, Any]] = {}
+    for key, entry in list(raw_kv.items())[:SYNC_KV_MAX_KEYS]:
+        if not isinstance(key, str) or len(key) > 120:
+            continue
+        if not (key.startswith("qf3_") or key.startswith("qf_")):
+            continue
+        if key in SYNC_KV_BLOCKED:
+            continue
+        if isinstance(entry, dict):
+            value = entry.get("v")
+            try:
+                ts = int(entry.get("ts") or 0)
+            except (TypeError, ValueError):
+                ts = 0
+        else:
+            value = entry
+            ts = 0
+        if value is not None:
+            if not isinstance(value, str) or len(value.encode("utf-8")) > SYNC_KV_MAX_VALUE_BYTES:
+                continue
+        cleaned[key] = {"v": value, "ts": max(ts, 0)}
+    return cleaned
+
+
 @router.post("/sync")
 def sync_data(
     data: dict[str, Any] = Body(...),
@@ -83,6 +133,31 @@ def sync_data(
         merged_streak = merge_streaks(blob.get("streak"), streak)
         if merged_streak is not None:
             blob["streak"] = merged_streak
+    likes = data.get("likes")
+    if isinstance(likes, list):
+        cleaned_likes = []
+        for value in likes[-500:]:
+            if isinstance(value, str) and value.strip():
+                cleaned_likes.append(value.strip()[:120])
+        if cleaned_likes:
+            existing_likes = [x for x in (blob.get("likes") or []) if isinstance(x, str)]
+            blob["likes"] = list(dict.fromkeys(existing_likes + cleaned_likes))[-500:]
+
+    incoming_kv = _sanitize_kv(data.get("kv"))
+    if incoming_kv:
+        existing_kv = blob.get("kv")
+        merged_kv = dict(existing_kv) if isinstance(existing_kv, dict) else {}
+        for key, entry in incoming_kv.items():
+            previous = merged_kv.get(key)
+            previous_ts = 0
+            if isinstance(previous, dict):
+                try:
+                    previous_ts = int(previous.get("ts") or 0)
+                except (TypeError, ValueError):
+                    previous_ts = 0
+            if not isinstance(previous, dict) or entry["ts"] >= previous_ts:
+                merged_kv[key] = entry
+        blob["kv"] = merged_kv
 
     storage.data = blob
 

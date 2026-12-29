@@ -9,6 +9,39 @@ Entries are ordered **newest first** — the latest release is at the top and th
 
 ---
 
+## Version 3.1.3 — Full cloud sync & working examination links (2026-12-29)
+
+Patch release fixing examination entry points and extending cloud sync to all local study state. Version bumped to `3.1.3`.
+
+### Added
+
+- **Full cloud sync for all local-first state** (`app/api/sync.py`, `app/services/quizzes.py`, `website/static/js/app.js`):
+  - New `kv` map stored inside the existing `UserStorage.data` JSON blob (no schema migration): every syncable `qf3_*` / `qf_*` localStorage key (streak, notes, SRS decks, mind maps, flowcharts, tables, whiteboards, focus sessions, Learn Anything sheets, exam drafts, tutor chats, essays, presentations, roadmaps, dailies, speed-read stats, preferences, etc.) syncs with per-key timestamps and last-write-wins merge.
+  - Deletions propagate as tombstones (`v: null`); streak days/rewards/freezes merge additively before last-write-wins.
+  - Auth token/profile, live-quiz ephemeral keys, offline retry queue, and relationally-synced stats (quizzes, attempts, scores, activity, progress, likes) stay excluded from `kv`; progress and likes are now sent explicitly with `/api/v1/sync`.
+  - Direct `localStorage.setItem` / `removeItem` calls are wrapped so every tool's saves mark the key dirty and schedule a debounced sync; boot/session restore now sends the auth header so private cloud state is fetched and merged.
+  - Server sanitises keys/values, enforces size and count caps, rejects blocked keys, and never exposes `kv` on public/anonymous profile views.
+- **Exam picker empty state** for `/exam` and Exam tools: instead of bouncing to Explore, the exam view lists available quizzes (local + public) and links to Explore / Exam Gallery.
+
+### Changed
+
+- **Exam board links repaired** (`app/services/exam_catalog.py`): replaced dead or generic archive links with official archive pages where verified (FIPI for EGE, SNPMB UTBK, IAVE archive, Qiyas, Malaysia MOE, CEEC, AQA, SQA, WJEC, Pearson BTEC, College Board SAT/AP, ACT, HSC, VCE, WAEC, NSC, Cambridge IGCSE/A-Level/Lower Secondary, IB, etc.).
+- Exam Gallery’s **Past papers** button now opens the in-app Past Papers browser pre-filtered to that board; official archive links remain on each paper card.
+- PWA cache renamed `quizforge-pwa-v3.1.3`; assets cache-busted to `app.css?v=26`, `app.js?v=33`, `core/tools.js?v=33`, `i18n-data.js?v=1`, `i18n.js?v=3`.
+
+### Fixed
+
+- Examination deep links (`/exam`, `/tools/exams`) no longer show a toast and silently redirect to Explore; users get a usable quiz picker or resume saved draft.
+- External past-paper links no longer point at dead domains or board homepages where a real archive page exists.
+- Cloud sync now restores streak and all other local study data after sign-in or reload on another device.
+
+### Tests
+
+- Added sync `kv` roundtrip/merge/tombstone/blocked-key/privacy and progress/likes tests (`tests/test_sync.py`).
+- Added exam picker, gallery/past-paper routing, URL repair, and cloud-sync wiring regression tests (`tests/test_exam_sync_fixes.py`).
+
+---
+
 ## Version 3.1.2 — Repository reorganisation, migration tools, localisation, PWA & bug fixes (2026-12-27)
 
 Bug-fix and polish release. Version bumped to `3.1.2`.

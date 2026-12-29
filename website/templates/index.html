@@ -19,7 +19,7 @@
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=25">
+<link rel="stylesheet" href="/static/css/app.css?v=26">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
@@ -1081,6 +1081,18 @@
       <span class="exam-save-state" id="exam-save-state"></span>
     </div>
     <div class="play-timer" id="exam-timer" style="display:none">0:00</div>
+  </div>
+
+  <div id="exam-empty-screen" style="display:none">
+    <div class="efb-empty exam-empty">
+      <h3>Pick a quiz first</h3>
+      <p>Open a quiz to sit an exam</p>
+      <div id="exam-pick-list" class="exam-pick-list"></div>
+      <div class="exam-pick-actions">
+        <button class="btn btn-secondary" onclick="nav('explore')">Explore quizzes</button>
+        <button class="btn btn-ghost" onclick="openTool('exam-gallery')">Open Exam Gallery</button>
+      </div>
+    </div>
   </div>
 
   <div id="exam-paper-screen">
@@ -4525,9 +4537,9 @@ Jun,86</textarea>
     </div>
   </div>
 </div>
-<script src="/static/js/core/tools.js?v=32"></script>
+<script src="/static/js/core/tools.js?v=33"></script>
 <script src="/static/js/i18n-data.js?v=1"></script>
 <script src="/static/js/i18n.js?v=3"></script>
-<script src="/static/js/app.js?v=32"></script>
+<script src="/static/js/app.js?v=33"></script>
 </body>
 </html>

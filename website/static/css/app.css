@@ -755,6 +755,14 @@ nav{background:var(--bg2);backdrop-filter:none}
 
 /* ─────────────────── EXAM HARDENING ─────────────────── */
 .exam-save-state{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-left:8px;align-self:center}
+.exam-empty{max-width:720px;margin:0 auto;padding:32px 20px}
+.exam-empty p{max-width:420px}
+.exam-pick-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;margin:20px 0;text-align:left}
+.exam-pick-card{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg2);color:var(--text);font-family:var(--body);cursor:pointer;text-align:left;transition:transform .22s cubic-bezier(.22,1,.36,1),border-color var(--ease),background var(--ease)}
+.exam-pick-card:hover{border-color:var(--gold);background:var(--surface);transform:translateY(-2px)}
+.exam-pick-card b{font-size:13.5px;font-weight:700}
+.exam-pick-card span{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.exam-pick-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .exam-timer-warning{color:#ff9999 !important;font-weight:700}
 .exam-checkbox-square{border-radius:4px}
 .exam-multi-opts .exam-mcq-opt.selected .exam-checkbox-square::after{content:''}
@@ -2509,6 +2517,7 @@ nav{border-bottom:1px solid var(--border2)}
   .reveal{opacity:1;transform:none}
   .rv{opacity:1;transform:none}
   .lp-preview-body{animation:none}
+  .exam-pick-card:hover{transform:none}
 }
 
 /* ═══════════════════════════════════════════════════════════════

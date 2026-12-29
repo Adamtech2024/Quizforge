@@ -17,10 +17,70 @@ function authHeaders(h){
 /* ═══════════════════════════════════════════════════════
    STATE & DB
 ═══════════════════════════════════════════════════════ */
+/* Everything else kept in localStorage (streak, notes, SRS, mind maps,
+   whiteboards, preferences, ...) syncs through one generic key/value map.
+   Only auth/ephemeral keys and the relationally-synced stats are excluded. */
+const QF_SYNC_BLOCKED = new Set([
+  'qf3_token','qf3_user','qf3_kv_meta','qf3_live_tokens','qf_offline_queue',
+  'qf3_quizzes','qf3_attempts','qf3_scores','qf3_activity','qf3_progress','qf3_likes'
+]);
+const QF_KV_META_KEY = 'qf3_kv_meta';
+const QF_KV_MAX_ONE = 2 * 1024 * 1024;
+const QF_KV_MAX_TOTAL = 6 * 1024 * 1024;
+let qfApplyingCloud = false;
+function qfIsSyncKey(k){
+  return typeof k === 'string' && k.length <= 120 &&
+    (k.startsWith('qf3_') || k.startsWith('qf_')) && !QF_SYNC_BLOCKED.has(k);
+}
+function qfKvMeta(){
+  try{
+    const m = JSON.parse(localStorage.getItem(QF_KV_META_KEY) || '{}');
+    return m && typeof m === 'object' ? m : {};
+  }catch{ return {}; }
+}
+function qfKvMetaSave(meta){
+  try{ localStorage.setItem(QF_KV_META_KEY, JSON.stringify(meta)); }catch{}
+}
+function qfNoteKeyChange(key){
+  if(!qfIsSyncKey(key) || qfApplyingCloud) return;
+  const meta = qfKvMeta();
+  meta[key] = Date.now();
+  qfKvMetaSave(meta);
+  DB.sync();
+}
+function qfMergeStreakRaw(aRaw, bRaw){
+  try{
+    const a = JSON.parse(aRaw) || {};
+    const b = JSON.parse(bRaw) || {};
+    const days = [...new Set([...(Array.isArray(a.days)?a.days:[]), ...(Array.isArray(b.days)?b.days:[])])].sort();
+    const rewards = new Map();
+    [...(Array.isArray(a.rewards)?a.rewards:[]), ...(Array.isArray(b.rewards)?b.rewards:[])].forEach(r => {
+      if(!r || !r.id) return;
+      const prev = rewards.get(r.id);
+      if(!prev || (Number(r.usedAt)||0) > (Number(prev.usedAt)||0)) rewards.set(r.id, r);
+    });
+    const freezes = new Map();
+    [...(Array.isArray(a.freezes)?a.freezes:[]), ...(Array.isArray(b.freezes)?b.freezes:[])].forEach(f => {
+      if(!f) return;
+      const id = f.rewardId || (f.from + '_' + f.to);
+      if(!freezes.has(id)) freezes.set(id, f);
+    });
+    const runAwarded = [...new Set([...(Array.isArray(a.runAwarded)?a.runAwarded:[]), ...(Array.isArray(b.runAwarded)?b.runAwarded:[])])];
+    return JSON.stringify({
+      ...a, ...b,
+      days,
+      rewards: [...rewards.values()].sort((x, y) => (Number(y.earnedAt)||0) - (Number(x.earnedAt)||0)),
+      freezes: [...freezes.values()],
+      runAwarded,
+      lastStreak: Math.max(Number(a.lastStreak)||0, Number(b.lastStreak)||0),
+      best: Math.max(Number(a.best)||0, Number(b.best)||0),
+    });
+  }catch{ return bRaw; }
+}
 const DB = {
   get(k){try{return JSON.parse(localStorage.getItem('qf3_'+k))}catch{return null}},
   set(k,v){localStorage.setItem('qf3_'+k,JSON.stringify(v));DB.sync()},
-  del(k){localStorage.removeItem('qf3_'+k)},
+  del(k){localStorage.removeItem('qf3_'+k);DB.sync()},
   _syncTimer:null,
   sync(){
     // Debounce: merging cloud data fires several DB.set calls in a row —
@@ -28,16 +88,49 @@ const DB = {
     clearTimeout(DB._syncTimer);
     DB._syncTimer=setTimeout(DB._doSync,1500);
   },
+  _collectKv(){
+    const meta = qfKvMeta();
+    const out = {};
+    const present = new Set();
+    let total = 0;
+    let keys = [];
+    try{
+      for(let i=0;i<localStorage.length;i++){
+        const k = localStorage.key(i);
+        if(qfIsSyncKey(k)) keys.push(k);
+      }
+    }catch{}
+    keys.sort();
+    for(const k of keys){
+      const v = localStorage.getItem(k);
+      if(v == null || v.length > QF_KV_MAX_ONE) continue;
+      if(total + v.length > QF_KV_MAX_TOTAL) continue;
+      present.add(k);
+      out[k] = {v, ts: Number(meta[k]) || 0};
+      total += v.length;
+    }
+    for(const k of Object.keys(meta)){
+      if(!qfIsSyncKey(k) || present.has(k)) continue;
+      let stillThere = false;
+      try{ stillThere = localStorage.getItem(k) != null; }catch{}
+      if(stillThere) continue;
+      out[k] = {v: null, ts: Number(meta[k]) || Date.now()};
+    }
+    return out;
+  },
   _doSync(){
     const user=DB.get('user');
-    if(!user)return;
+    if(!user || qfApplyingCloud)return;
     const quizzes=DB.get('quizzes')||[];
     const attempts=DB.get('attempts')||[];
     const scores=DB.get('scores')||[];
     const activity=DB.get('activity')||[];
     const streak=DB.get('streak')||null;
+    const progress=DB.get('progress')||[];
+    const likes=DB.get('likes')||[];
+    const kv=DB._collectKv();
     fetch('/api/v1/sync',{method:'POST',headers:authHeaders({'Content-Type':'application/json'}),
-      body:JSON.stringify({user,quizzes,attempts,scores,activity,streak,ts:Date.now()})})
+      body:JSON.stringify({user,quizzes,attempts,scores,activity,progress,likes,kv,streak,ts:Date.now()})})
       .then(r=>r.ok?r.json():null)
       .then(d=>{
         // The server merges streaks from every device and returns the canonical
@@ -46,6 +139,41 @@ const DB = {
       }).catch(()=>{});
   }
 };
+/* Wrap localStorage writes so every feature's direct setItem/removeItem calls
+   mark the key dirty and schedule a cloud sync, without touching each tool. */
+(function(){
+  if(typeof Storage === 'undefined' || !Storage.prototype) return;
+  const proto = Storage.prototype;
+  if(proto.__qfSyncPatched) return;
+  const origSet = proto.setItem;
+  const origRemove = proto.removeItem;
+  proto.setItem = function(k, v){
+    origSet.call(this, k, v);
+    if(this === window.localStorage){ try{ qfNoteKeyChange(String(k)); }catch{} }
+  };
+  proto.removeItem = function(k){
+    const had = this.getItem(k) != null;
+    origRemove.call(this, k);
+    if(this === window.localStorage && had){ try{ qfNoteKeyChange(String(k)); }catch{} }
+  };
+  proto.__qfSyncPatched = true;
+})();
+
+function qfInitKvMeta(){
+  try{
+    const meta = qfKvMeta();
+    let changed = false;
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(qfIsSyncKey(k) && meta[k] == null && localStorage.getItem(k) != null){
+        meta[k] = Date.now();
+        changed = true;
+      }
+    }
+    if(changed) qfKvMetaSave(meta);
+  }catch{}
+}
+qfInitKvMeta();
 
 let currentUser   = DB.get('user')||null;
 let currentQuiz   = null;
@@ -121,6 +249,9 @@ function mergeQuizLists(a,b){
 }
 function mergeCloudData(cloudStorage){
   if(!cloudStorage)return;
+  const prevApplying = qfApplyingCloud;
+  qfApplyingCloud = true;
+  try{
   if(cloudStorage.quizzes)DB.set('quizzes',mergeQuizLists(DB.get('quizzes')||[],cloudStorage.quizzes));
   if(cloudStorage.attempts&&cloudStorage.attempts.length){
     const local=DB.get('attempts')||[];
@@ -146,8 +277,46 @@ function mergeCloudData(cloudStorage){
     DB.set('progress',[...(DB.get('progress')||[]),...cloudStorage.progress].slice(-50));
   }
   if(cloudStorage.streak&&typeof cloudStorage.streak==='object'){
-    qfApplyCloudStreak(cloudStorage.streak);
+    if(qfApplyCloudStreak(cloudStorage.streak)){
+      const streakMeta=qfKvMeta();
+      streakMeta['qf3_streak']=Date.now();
+      qfKvMetaSave(streakMeta);
+    }
   }
+  if(Array.isArray(cloudStorage.likes)){
+    DB.set('likes',[...new Set([...(DB.get('likes')||[]),...cloudStorage.likes])]);
+  }
+  if(cloudStorage.kv && typeof cloudStorage.kv === 'object'){
+    const meta = qfKvMeta();
+    Object.entries(cloudStorage.kv).forEach(([k, entry]) => {
+      if(!qfIsSyncKey(k) || !entry || typeof entry !== 'object') return;
+      const ts = Number(entry.ts) || 0;
+      const localTs = Number(meta[k]) || 0;
+      const localRaw = localStorage.getItem(k);
+      if(entry.v === null || entry.v === undefined){
+        if(ts > localTs || (ts === localTs && ts > 0)){
+          if(localRaw != null) localStorage.removeItem(k);
+          meta[k] = ts;
+        }
+        return;
+      }
+      if(typeof entry.v !== 'string') return;
+      if(k === 'qf3_streak' && localRaw && entry.v !== localRaw){
+        const merged = qfMergeStreakRaw(localRaw, entry.v);
+        if(merged !== localRaw) localStorage.setItem(k, merged);
+        meta[k] = Math.max(ts, localTs, Date.now());
+        return;
+      }
+      if(localRaw != null && ts <= localTs) return;
+      if(localRaw !== entry.v) localStorage.setItem(k, entry.v);
+      meta[k] = ts;
+    });
+    qfKvMetaSave(meta);
+  }
+  }finally{
+    qfApplyingCloud = prevApplying;
+  }
+  if(typeof DB !== 'undefined' && DB.get('user')) DB.sync();
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2173,7 +2342,7 @@ function adminStopImpersonating(){
   nav('admin');
   // Reload admin's own data using localStorage directly (avoid sync loop)
   if(currentUser&&currentUser.username){
-    fetch('/api/v1/users/'+encodeURIComponent(currentUser.username)).then(r=>r.ok?r.json():null).then(data=>{
+    fetch('/api/v1/users/'+encodeURIComponent(currentUser.username),{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(data=>{
       if(data&&data.storage){
         localStorage.setItem('qf3_quizzes',JSON.stringify(data.storage.quizzes||[]));
         localStorage.setItem('qf3_attempts',JSON.stringify(data.storage.attempts||[]));
@@ -3119,7 +3288,7 @@ async function bootstrapSession(){
     currentUser={...d.user,joinedAt:d.user.joinedAt||Date.now()};
     localStorage.setItem('qf3_user',JSON.stringify(currentUser));
     updateNav();
-    const r2=await fetch('/api/v1/users/'+encodeURIComponent(currentUser.username));
+    const r2=await fetch('/api/v1/users/'+encodeURIComponent(currentUser.username),{headers:authHeaders()});
     if(r2.ok){
       const d2=await r2.json();
       if(d2.storage)mergeCloudData(d2.storage);
@@ -4174,6 +4343,8 @@ function startExam(resume){
     }
   });
 
+  const emptyScreen = document.getElementById("exam-empty-screen");
+  if(emptyScreen) emptyScreen.style.display = "none";
   document.getElementById("exam-paper-screen").style.display = "block";
   document.getElementById("exam-results-screen").style.display = "none";
   document.querySelectorAll(".mark-scheme").forEach(el => el.classList.remove("visible"));
@@ -4345,17 +4516,62 @@ function reviewExamAnswers(){
 function examRestoreDraft(){
   let last = '';
   try{ last = localStorage.getItem('qf3_exam_last') || ''; }catch{}
-  if(!last){ toast("Open a quiz to sit an exam", "warn"); nav("explore"); return; }
+  if(!last){ examShowPicker(); return; }
   const draft = examDraftLoad(last);
   if(!draft || !draft.quiz || !Array.isArray(draft.quiz.questions) || !draft.quiz.questions.length){
     try{ localStorage.removeItem('qf3_exam_last'); }catch{}
-    toast("Open a quiz to sit an exam", "warn");
-    nav("explore");
+    examShowPicker();
     return;
   }
   currentQuiz = normalizeQuiz(draft.quiz);
   toast(" Resumed your saved exam paper", "info");
   startExam(true);
+}
+
+function examShowPicker(){
+  const empty = document.getElementById('exam-empty-screen');
+  const paper = document.getElementById('exam-paper-screen');
+  const res = document.getElementById('exam-results-screen');
+  if(paper) paper.style.display = 'none';
+  if(res) res.style.display = 'none';
+  if(empty) empty.style.display = 'block';
+  const list = document.getElementById('exam-pick-list');
+  if(!list) return;
+  list.innerHTML = '<div class="efb-saved-empty">Loading…</div>';
+  const local = (DB.get('quizzes') || []).map(normalizeQuiz);
+  let pool = mergeQuizLists(local, (typeof exploreAll !== 'undefined' && exploreAll) || [])
+    .filter(q => (q.questions || []).length);
+  const render = () => {
+    if(!pool.length){
+      list.innerHTML = '<div class="efb-saved-empty">No questions in this quiz</div>';
+      return;
+    }
+    list.innerHTML = pool.slice(0, 12).map(q => (
+      '<button class="exam-pick-card" onclick="examPickQuiz(\'' + esc(q.id) + '\')">' +
+        '<b>' + esc(q.title) + '</b>' +
+        '<span>' + esc(q.category || 'General') + ' · ' + (q.questions || []).length + ' Q</span>' +
+      '</button>'
+    )).join('');
+  };
+  render();
+  if(!pool.length){
+    fetch('/api/v1/public/quizzes').then(r => r.ok ? r.json() : null).then(d => {
+      if(!d) return;
+      pool = mergeQuizLists(local, (d.quizzes || []).map(normalizeQuiz))
+        .filter(q => (q.questions || []).length);
+      render();
+    }).catch(() => {});
+  }
+}
+
+function examPickQuiz(id){
+  const pool = mergeQuizLists(DB.get('quizzes') || [], (typeof exploreAll !== 'undefined' && exploreAll) || []).map(normalizeQuiz);
+  const quiz = pool.find(q => q.id === id);
+  if(quiz){ currentQuiz = quiz; startExam(); return; }
+  fetch('/api/v1/quizzes/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(d => {
+    if(d && d.quiz){ currentQuiz = normalizeQuiz(d.quiz); startExam(); }
+    else toast('Pick a quiz first', 'warn');
+  }).catch(() => toast('Network error', 'warn'));
 }
 
 function initExam(){
@@ -19432,7 +19648,7 @@ function egRender(){
         '<button class="btn btn-primary btn-sm" onclick="egLaunchWorksheet(\'' + esc(b.id) + '\')">Worksheet</button>' +
         '<button class="btn btn-secondary btn-sm" onclick="egLaunchRoadmap(\'' + esc(b.id) + '\')">Study Roadmap</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="egLaunchTutor(\'' + esc(b.id) + '\')">Ask Tutor</button>' +
-        (b.pastPapersUrl ? '<a class="btn btn-ghost btn-sm" href="' + esc(b.pastPapersUrl) + '" target="_blank" rel="noopener">Past papers</a>' : '') +
+        '<button class="btn btn-ghost btn-sm" onclick="egOpenPastPapers(\'' + esc(b.id) + '\')">Past papers</button>' +
       '</div>' +
     '</article>'
   )).join('');
@@ -19440,6 +19656,13 @@ function egRender(){
 
 function egBoard(id){
   return egBoards.find(x => x.id === id) || null;
+}
+
+function egOpenPastPapers(boardId){
+  ppbState.pendingBoard = boardId || '';
+  ppbState.facets = null;
+  if(activeView === 'past-papers') ppbFetch(true);
+  else nav('past-papers');
 }
 
 function egLaunchWorksheet(id){
@@ -19483,7 +19706,7 @@ function egLaunchTutor(id){
 /* ═══════════════════════════════════════════════════════
    PAST PAPERS BROWSER
 ═══════════════════════════════════════════════════════ */
-let ppbState = { papers: [], total: 0, hasMore: false, loading: false, facets: null, searchTimer: null };
+let ppbState = { papers: [], total: 0, hasMore: false, loading: false, facets: null, searchTimer: null, pendingBoard: null };
 
 function ppbLoad(){
   if(!ppbState.facets) ppbFilter();
@@ -19500,6 +19723,7 @@ function ppbFilter(){
 }
 
 function ppbReset(){
+  ppbState.pendingBoard = null;
   ['ppb-search','ppb-subject','ppb-year'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const region = document.getElementById('ppb-region'); if(region) region.value = 'all';
   const board = document.getElementById('ppb-board'); if(board) board.value = '';
@@ -19525,6 +19749,15 @@ function ppbPopulateFacets(facets){
   const regionSel = document.getElementById('ppb-region');
   if(regionSel && regionSel.options.length) regionSel.options[0].value = 'all';
   fill('ppb-board', 'All exam boards', facets.boards || [], 'id', 'name');
+  if(ppbState.pendingBoard){
+    const boardSel2 = document.getElementById('ppb-board');
+    if(boardSel2){
+      boardSel2.value = ppbState.pendingBoard;
+      if(boardSel2.value !== ppbState.pendingBoard) boardSel2.value = '';
+      try { boardSel2.dispatchEvent(new Event('qf-options')); } catch {}
+    }
+    ppbState.pendingBoard = null;
+  }
   fill('ppb-subject', 'All subjects', facets.subjects || []);
   fill('ppb-year', 'All years', (facets.years || []).map(String));
 }
@@ -19533,7 +19766,9 @@ function ppbParams(offset){
   const params = new URLSearchParams();
   const search = (document.getElementById('ppb-search')?.value || '').trim();
   const region = document.getElementById('ppb-region')?.value || 'all';
-  const board = document.getElementById('ppb-board')?.value || '';
+  const board = ppbState.pendingBoard != null
+    ? ppbState.pendingBoard
+    : (document.getElementById('ppb-board')?.value || '');
   const subject = document.getElementById('ppb-subject')?.value || '';
   const year = document.getElementById('ppb-year')?.value || '';
   if(search) params.set('q', search);
