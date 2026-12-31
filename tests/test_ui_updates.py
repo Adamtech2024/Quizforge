@@ -70,12 +70,12 @@ def test_motion_layer_is_loaded_and_respects_reduced_motion():
     css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     html = (ROOT / "website" / "templates" / "index.html").read_text()
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
-    assert '/static/css/app.css?v=30' in html
+    assert '/static/css/app.css?v=31' in html
     assert '/static/js/app.js?v=35' in html
     for name in (
         "auroraDrift", "btnShine", "cardIn", "correctPop", "wrongShake",
         "modalSpring", "toastSpring", "progressShine",
-        "titleSheen", "orbFloat", "sweepAcross", "rippleOut", "confettiFly", "blockIn",
+        "titleGlow", "orbFloat", "sweepAcross", "rippleOut", "confettiFly", "blockIn",
     ):
         assert f"@keyframes {name}" in css
     tail = css[css.index("MOTION LAYER 2"):]
@@ -85,6 +85,7 @@ def test_motion_layer_is_loaded_and_respects_reduced_motion():
     layer3 = css[css.index("MOTION LAYER 3"):]
     assert "@media(prefers-reduced-motion:reduce)" in layer3
     assert ".lp-hero-title" in layer3 and ".qf-confetti" in layer3 and "animation:none!important" in layer3
+    assert "color:transparent" not in layer3 and "-webkit-text-fill-color:transparent" not in layer3
     assert "function qfMotionLayer3()" in js
     assert "window.qfCelebrate" in js and "window.qfOnNav" in js
     assert "qf-scroll-prog" in js and "qf-ripple" in js

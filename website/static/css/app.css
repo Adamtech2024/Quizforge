@@ -3512,12 +3512,6 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
 @keyframes glowPulse{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:.85;transform:scale(1.08)}}
 @keyframes gradientPan{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 
-/* ── Animated brand mark ── */
-.logo{
-  background:linear-gradient(110deg,var(--gold) 0%,#eaffb5 28%,var(--gold2) 52%,#8dffcf 74%,var(--gold) 100%);
-  background-size:220% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
-  animation:logoShift 8s linear infinite;
-}
 
 /* ── Landing aurora + glowing product preview ── */
 .lp-hero{position:relative;isolation:isolate}
@@ -3638,7 +3632,7 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
 .tut-in .tut-list li:nth-child(6){animation-delay:.34s}
 
 @media(prefers-reduced-motion:reduce){
-  .lp-hero::before,.lp-hero::after,.logo,.btn-primary::after,.lp-preview,
+  .lp-hero::before,.lp-hero::after,.btn-primary::after,.lp-preview,
   .lp-mark,.streak-panel::before,.prog-fill,.rm-progress-fill,.sr-progress-fill,.crs-progress-fill,.lp-preview-progress i{
     animation:none!important;
   }
@@ -3680,21 +3674,18 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
 }
 @keyframes statGlow{0%,100%{text-shadow:none}50%{text-shadow:0 0 22px rgba(198,255,61,.55)}}
 
-/* Kinetic gradient hero heading */
-.lp-hero-title{
-  background:linear-gradient(110deg,var(--text) 0%,var(--text) 34%,#eaffb5 46%,var(--gold) 50%,#8dffcf 54%,var(--text) 66%,var(--text) 100%);
-  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
-  animation:titleSheen 9s linear infinite;
+/* Kinetic hero heading — solid text with an animated glow (never clipped) */
+@keyframes titleGlow{
+  0%,100%{text-shadow:0 0 0 rgba(198,255,61,0)}
+  50%{text-shadow:0 0 36px rgba(198,255,61,.28)}
 }
-[data-theme=light] .lp-hero-title{
-  background:linear-gradient(110deg,var(--text) 0%,var(--text) 36%,#5c7a00 48%,#2a7a5a 52%,var(--text) 64%,var(--text) 100%);
-  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+.lp-hero-title{
+  color:var(--text);
+  animation:lpUp .65s cubic-bezier(.22,1,.36,1) .14s backwards,titleGlow 6s ease-in-out 1s infinite;
 }
 .lp-mark{
-  background:linear-gradient(120deg,var(--gold),#8dffcf,var(--gold));background-size:220% auto;
-  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
-  animation:lpFloat 5s ease-in-out infinite,logoShift 5s linear infinite;
-  filter:drop-shadow(0 0 22px rgba(198,255,61,.28));
+  color:var(--gold);text-shadow:0 0 26px rgba(198,255,61,.35);
+  animation:lpFloat 5s ease-in-out infinite;
 }
 .lp-orb{
   position:absolute!important;z-index:0!important;border-radius:50%;pointer-events:none;opacity:.55;
