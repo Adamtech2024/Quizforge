@@ -70,8 +70,8 @@ def test_motion_layer_is_loaded_and_respects_reduced_motion():
     css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     html = (ROOT / "website" / "templates" / "index.html").read_text()
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
-    assert '/static/css/app.css?v=32' in html
-    assert '/static/js/app.js?v=35' in html
+    assert '/static/css/app.css?v=33' in html
+    assert '/static/js/app.js?v=36' in html
     for name in (
         "auroraDrift", "btnShine", "cardIn", "correctPop", "wrongShake",
         "modalSpring", "toastSpring", "progressShine",
@@ -155,3 +155,20 @@ def test_update_sh_pulls_from_git_without_touching_sensitive_files(tmp_path):
     assert (work / ".env").read_text() == "SECRET=keepme\n"
     assert db.read_text() == "sqlite-data"
     assert (work / "data" / "uploads" / "file.txt").read_text() == "upload"
+
+
+def test_study_planner_calendar_is_wired_up():
+    html = (ROOT / "website" / "templates" / "index.html").read_text()
+    js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
+    css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
+    tools = (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text()
+    assert 'id="view-planner"' in html
+    assert 'id="plan-grid"' in html and 'id="plan-form"' in html and 'id="plan-upcoming"' in html
+    assert 'onclick="nav(\'planner\')"' in html
+    assert 'slug: "study-planner"' in tools and 'route: "planner"' in tools
+    assert "else if(view==='planner')planLoad();" in js
+    for fn in ("function planLoad()", "function planRender()", "function planSubmit()", "function planEdit(", "function planDelete(", "function planToggleDone(", "function planPrevMonth()", "function planNextMonth()"):
+        assert fn in js
+    assert "qf3_study_plan" in js
+    assert ".plan-grid" in css and ".plan-day" in css and ".plan-chip.test" in css
+    assert "plan-stats" in css

@@ -56,5 +56,5 @@ def test_cloud_sync_covers_streak_and_all_local_state():
     # Sync sends progress, likes and the generic kv map.
     assert "activity,progress,likes,kv" in js
     template = (ROOT / "website" / "templates" / "index.html").read_text()
-    assert '/static/js/app.js?v=35' in template
-    assert '/static/css/app.css?v=32' in template
+    assert '/static/js/app.js?v=36' in template
+    assert '/static/css/app.css?v=33' in template

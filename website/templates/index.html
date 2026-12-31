@@ -19,7 +19,7 @@
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=32">
+<link rel="stylesheet" href="/static/css/app.css?v=33">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 <script>
@@ -889,6 +889,7 @@ window.addEventListener('appinstalled', function(){
         <div class="lab-card">
           <div class="lab-card-title">Quick links</div>
           <div class="lab-quick">
+            <button class="btn btn-secondary btn-sm" onclick="nav('planner')">Study planner</button>
             <button class="btn btn-secondary btn-sm" onclick="nav('explore')">Explore quizzes</button>
             <button class="btn btn-secondary btn-sm" onclick="nav('create')">Create a quiz</button>
             <button class="btn btn-secondary btn-sm" onclick="nav('tools')">All tools</button>
@@ -3779,6 +3780,7 @@ Jun,86</textarea>
           <button class="hub-card" onclick="hubLaunch('presentation')"><span></span><b>Presentation</b><small>Build a visual slide deck</small></button>
           <button class="hub-card" onclick="hubLaunch('podcast')"><span></span><b>Podcast</b><small>Two-host audio discussion</small></button>
           <button class="hub-card" onclick="hubLaunch('roadmaps')"><span></span><b>Study Roadmap</b><small>Day-by-day revision plan</small></button>
+          <button class="hub-card" onclick="hubLaunch('planner')"><span></span><b>Study Planner</b><small>Calendar for tests &amp; study time</small></button>
           <button class="hub-card" onclick="hubLaunch('horizon')"><span></span><b>AuTron Horizon</b><small>Stage-calibrated worksheet</small></button>
           <button class="hub-card" onclick="hubLaunch('lecture')"><span></span><b>Lecture</b><small>Highlights, terms &amp; notes</small></button>
           <button class="hub-card" onclick="hubLaunch('create')"><span></span><b>Quiz / Cards</b><small>Generate practice questions</small></button>
@@ -4273,6 +4275,104 @@ Jun,86</textarea>
   </div>
 </div>
 
+<!-- ══ STUDY PLANNER ══════════════════════════════════ -->
+<div id="view-planner" class="view">
+  <div class="toolpage toolpage-wide">
+    <div class="view-hd lab-hd">
+      <h1 class="view-title">Study Planner</h1>
+      <p class="view-sub">Plan tests, study sessions, revision blocks, and deadlines on one calendar. Click any day to add something, or click an event to edit it.</p>
+    </div>
+
+    <div class="plan-stats">
+      <div class="plan-stat"><b id="plan-stat-tests">0</b><span>Upcoming tests</span></div>
+      <div class="plan-stat"><b id="plan-stat-hours">0h</b><span>Study time this week</span></div>
+      <div class="plan-stat"><b id="plan-stat-sessions">0</b><span>Planned items</span></div>
+      <div class="plan-stat"><b id="plan-stat-done">0</b><span>Completed</span></div>
+    </div>
+
+    <div class="plan-layout">
+      <section class="plan-cal-panel">
+        <div class="plan-cal-head">
+          <button class="btn btn-ghost btn-sm" onclick="planPrevMonth()" aria-label="Previous month">←</button>
+          <h2 id="plan-month-label" class="plan-month-label">Month</h2>
+          <div class="plan-cal-nav">
+            <button class="btn btn-secondary btn-sm" onclick="planGoToday()">Today</button>
+            <button class="btn btn-ghost btn-sm" onclick="planNextMonth()" aria-label="Next month">→</button>
+          </div>
+        </div>
+        <div class="plan-weekdays" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div class="plan-grid" id="plan-grid"></div>
+        <div class="plan-legend" aria-hidden="true">
+          <span><i class="plan-dot test"></i>Test / exam</span>
+          <span><i class="plan-dot study"></i>Study</span>
+          <span><i class="plan-dot revision"></i>Revision</span>
+          <span><i class="plan-dot deadline"></i>Deadline</span>
+          <span><i class="plan-dot other"></i>Other</span>
+        </div>
+        <div class="plan-day-panel">
+          <div class="plan-day-head">
+            <h3 id="plan-day-label">Selected day</h3>
+            <span class="plan-day-count" id="plan-day-count"></span>
+          </div>
+          <div id="plan-day-list" class="plan-day-list"></div>
+        </div>
+      </section>
+
+      <aside class="plan-side">
+        <section class="efb-panel plan-form-panel">
+          <div class="sum-panel-title" id="plan-form-title">Add to calendar</div>
+          <form id="plan-form" onsubmit="event.preventDefault();planSubmit()">
+            <input type="hidden" id="plan-edit-id"/>
+            <label class="conv-field"><span>Title</span>
+              <input class="input" id="plan-title" maxlength="120" placeholder="e.g. Maths mock paper" required/>
+            </label>
+            <div class="plan-form-row">
+              <label class="conv-field"><span>Type</span>
+                <select class="input" id="plan-type">
+                  <option value="test">Test / Exam</option>
+                  <option value="study" selected>Study session</option>
+                  <option value="revision">Revision</option>
+                  <option value="deadline">Deadline / Homework</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label class="conv-field"><span>Date</span>
+                <input class="input" type="date" id="plan-date" required/>
+              </label>
+            </div>
+            <div class="plan-form-row">
+              <label class="conv-field"><span>Start time</span>
+                <input class="input" type="time" id="plan-start"/>
+              </label>
+              <label class="conv-field"><span>Minutes</span>
+                <input class="input" type="number" id="plan-duration" min="0" max="600" step="5" placeholder="e.g. 45"/>
+              </label>
+            </div>
+            <label class="conv-field"><span>Subject</span>
+              <input class="input" id="plan-subject" maxlength="80" placeholder="e.g. Biology"/>
+            </label>
+            <label class="conv-field"><span>Notes</span>
+              <textarea class="textarea" id="plan-notes" rows="2" maxlength="500" placeholder="Topics, room, pages…"></textarea>
+            </label>
+            <div class="plan-form-actions">
+              <button class="btn btn-primary btn-sm" type="submit" id="plan-save-btn">Add to calendar</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="plan-cancel-btn" onclick="planCancelEdit()" style="display:none">Cancel</button>
+            </div>
+          </form>
+          <p class="gclass-hint" style="margin-top:10px">Saved on this device and synced to your account when signed in.</p>
+        </section>
+
+        <section class="efb-panel">
+          <div class="sum-panel-title">Upcoming</div>
+          <div id="plan-upcoming" class="plan-upcoming"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
 <!-- ══ HELP CENTER ═══════════════════════════════════ -->
 <div id="view-help" class="view">
   <div class="legal-page">
@@ -4558,9 +4658,9 @@ Jun,86</textarea>
     </div>
   </div>
 </div>
-<script src="/static/js/core/tools.js?v=33"></script>
+<script src="/static/js/core/tools.js?v=34"></script>
 <script src="/static/js/i18n-data.js?v=1"></script>
 <script src="/static/js/i18n.js?v=3"></script>
-<script src="/static/js/app.js?v=35"></script>
+<script src="/static/js/app.js?v=36"></script>
 </body>
 </html>

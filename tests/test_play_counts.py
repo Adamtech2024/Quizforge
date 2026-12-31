@@ -101,7 +101,7 @@ def test_frontend_play_and_ui_fixes():
     assert 'class="btn btn-ghost btn-icon btn-sm" onclick="editQuiz' in js  # text buttons keep btn-icon
 
     # Cache-busted tools.js + PWA cache version so HOT Learn Anything appears.
-    assert '/static/js/core/tools.js?v=33' in html
-    assert '/static/css/app.css?v=32' in html and '/static/js/app.js?v=35' in html
+    assert '/static/js/core/tools.js?v=34' in html
+    assert '/static/css/app.css?v=33' in html and '/static/js/app.js?v=36' in html
     assert "quizforge-pwa-v3.2.0" in sw
     assert 'slug: "learn-anything"' in (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text()

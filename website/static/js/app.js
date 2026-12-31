@@ -501,6 +501,7 @@ function nav(view,skipHash){
   else if(view==='memory')initMemory();
   else if(view==='train')loadTrain();
   else if(view==='settings')loadSettings();
+  else if(view==='planner')planLoad();
   else if(view==='scheduled-tests')schedLoad();
   else if(view==='mistake-bank')mbLoad();
   else if(view==='past-paper')ppLoad();
@@ -21661,3 +21662,283 @@ else setTimeout(qfTutorialMaybeAuto, 500);
     }, 70);
   }, {passive:true});
 })();
+
+/* ═══════════════════════════════════════════════════════
+   STUDY PLANNER — monthly calendar for tests, study
+   sessions, revision blocks, and deadlines.
+   Stored in qf3_study_plan (local + cloud sync).
+═══════════════════════════════════════════════════════ */
+const QF_PLAN_KEY = 'qf3_study_plan';
+const QF_PLAN_TYPES = ['test', 'study', 'revision', 'deadline', 'other'];
+let planState = { year: 0, month: 0, selected: '', events: [] };
+
+function planISO(d){
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+function planToday(){ return planISO(new Date()); }
+function planParse(iso){
+  const p = String(iso || '').split('-').map(Number);
+  if(p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+  const d = new Date(p[0], p[1] - 1, p[2]);
+  if(isNaN(d.getTime()) || d.getMonth() !== p[1] - 1) return null;
+  return d;
+}
+function planFmtLong(iso){
+  const d = planParse(iso);
+  if(!d) return String(iso || '');
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+function planFmtShort(iso){
+  const d = planParse(iso);
+  if(!d) return String(iso || '');
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function planLoadEvents(){
+  const raw = readJSON(QF_PLAN_KEY, []);
+  return Array.isArray(raw) ? raw.filter(e => e && typeof e === 'object' && e.date && e.title) : [];
+}
+function planSaveEvents(){
+  storeJSON(QF_PLAN_KEY, planState.events.slice().sort((a, b) =>
+    ((a.date || '') + (a.start || '')).localeCompare((b.date || '') + (b.start || ''))
+  ));
+}
+function planLoad(){
+  if(!document.getElementById('plan-grid')) return;
+  const now = new Date();
+  planState.year = now.getFullYear();
+  planState.month = now.getMonth();
+  planState.selected = planToday();
+  planState.events = planLoadEvents();
+  planResetForm();
+  planRender();
+}
+function planRender(){
+  const grid = document.getElementById('plan-grid');
+  if(!grid) return;
+  const events = planState.events;
+  const today = planToday();
+  const y = planState.year, m = planState.month;
+
+  /* Stats */
+  const upcomingTests = events.filter(e => e.type === 'test' && e.date >= today && !e.done).length;
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const weekStart = planISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow));
+  const weekEnd = planISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + 6));
+  let weekMinutes = 0;
+  events.forEach(e => {
+    if(e.done || e.date < weekStart || e.date > weekEnd) return;
+    weekMinutes += Math.max(0, Number(e.duration) || 0);
+  });
+  const hoursEl = document.getElementById('plan-stat-hours');
+  if(hoursEl){
+    const h = Math.floor(weekMinutes / 60), mins = weekMinutes % 60;
+    hoursEl.textContent = h ? (h + 'h' + (mins ? ' ' + mins + 'm' : '')) : (mins + 'm');
+  }
+  const setTxt = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
+  setTxt('plan-stat-tests', upcomingTests);
+  setTxt('plan-stat-sessions', events.length);
+  setTxt('plan-stat-done', events.filter(e => e.done).length);
+
+  /* Month label */
+  const monthLabel = document.getElementById('plan-month-label');
+  if(monthLabel) monthLabel.textContent = new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  /* Calendar grid (6 weeks, Monday-first) */
+  const first = new Date(y, m, 1);
+  const offset = (first.getDay() + 6) % 7;
+  const start = new Date(y, m, 1 - offset);
+  let cells = '';
+  for(let i = 0; i < 42; i++){
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const iso = planISO(d);
+    const inMonth = d.getMonth() === m;
+    const dayEvents = events
+      .filter(e => e.date === iso)
+      .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+    const chips = dayEvents.slice(0, 3).map(ev =>
+      `<button type="button" class="plan-chip ${esc(QF_PLAN_TYPES.includes(ev.type) ? ev.type : 'other')}${ev.done ? ' done' : ''}" title="${esc(ev.title)}" onclick="event.stopPropagation();planEdit('${escJs(ev.id)}')">${esc(ev.title)}</button>`
+    ).join('');
+    const more = dayEvents.length > 3 ? `<span class="plan-more">+${dayEvents.length - 3} more</span>` : '';
+    const selected = iso === planState.selected;
+    cells += `<div class="plan-day${inMonth ? '' : ' out'}${iso === today ? ' today' : ''}${selected ? ' selected' : ''}" role="button" tabindex="0" aria-label="${esc(planFmtLong(iso))}" onclick="planSelectDate('${iso}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();planSelectDate('${iso}')}">
+      <span class="plan-day-num">${d.getDate()}</span>
+      <span class="plan-day-events">${chips}${more}</span>
+    </div>`;
+  }
+  grid.innerHTML = cells;
+
+  /* Selected day list */
+  const selectedIso = planState.selected;
+  const selEvents = events
+    .filter(e => e.date === selectedIso)
+    .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  setTxt('plan-day-label', planFmtLong(selectedIso));
+  setTxt('plan-day-count', selEvents.length ? (selEvents.length + ' item' + (selEvents.length === 1 ? '' : 's')) : 'Nothing planned');
+  const dayList = document.getElementById('plan-day-list');
+  if(dayList){
+    dayList.innerHTML = selEvents.length ? selEvents.map(ev => `
+      <div class="plan-item${ev.done ? ' done' : ''}">
+        <span class="plan-item-dot ${esc(QF_PLAN_TYPES.includes(ev.type) ? ev.type : 'other')}"></span>
+        <div class="plan-item-main">
+          <div class="plan-item-title">${esc(ev.title)}</div>
+          <div class="plan-item-meta">${esc(planTypeLabel(ev.type))}${ev.start ? ' · ' + esc(ev.start) : ''}${ev.duration ? ' · ' + Number(ev.duration) + ' min' : ''}${ev.subject ? ' · ' + esc(ev.subject) : ''}</div>
+          ${ev.notes ? `<div class="plan-item-notes">${esc(ev.notes)}</div>` : ''}
+        </div>
+        <div class="plan-item-actions">
+          <button class="btn btn-ghost btn-sm" type="button" onclick="planToggleDone('${escJs(ev.id)}')" title="${ev.done ? 'Mark as not done' : 'Mark as done'}">${ev.done ? 'Undo' : 'Done'}</button>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="planEdit('${escJs(ev.id)}')">Edit</button>
+          <button class="btn btn-ghost btn-sm plan-del" type="button" onclick="planDelete('${escJs(ev.id)}')" aria-label="Delete ${esc(ev.title)}">✕</button>
+        </div>
+      </div>`).join('') : '<div class="plan-empty">Nothing planned for this day yet. Use the form to add a test, study session, or deadline.</div>';
+  }
+
+  /* Upcoming list */
+  const upcomingEl = document.getElementById('plan-upcoming');
+  if(upcomingEl){
+    const upcoming = events
+      .filter(e => e.date >= today && !e.done)
+      .sort((a, b) => ((a.date || '') + (a.start || '')).localeCompare((b.date || '') + (b.start || '')))
+      .slice(0, 10);
+    upcomingEl.innerHTML = upcoming.length ? upcoming.map(ev => `
+      <button type="button" class="plan-up-row" onclick="planEdit('${escJs(ev.id)}')">
+        <span class="plan-item-dot ${esc(QF_PLAN_TYPES.includes(ev.type) ? ev.type : 'other')}"></span>
+        <span class="plan-up-main">
+          <span class="plan-up-title">${esc(ev.title)}</span>
+          <span class="plan-up-meta">${esc(planFmtShort(ev.date))}${ev.start ? ' · ' + esc(ev.start) : ''}${ev.duration ? ' · ' + Number(ev.duration) + ' min' : ''}${ev.subject ? ' · ' + esc(ev.subject) : ''}</span>
+        </span>
+        <span class="plan-up-type">${esc(planTypeLabel(ev.type))}</span>
+      </button>`).join('') : '<div class="plan-empty">No upcoming events. Add a test date or a study session to get started.</div>';
+  }
+
+  /* Keep the form date synced with the selected day unless editing. */
+  const editId = document.getElementById('plan-edit-id');
+  const dateEl = document.getElementById('plan-date');
+  if(dateEl && !(editId && editId.value)) dateEl.value = planState.selected;
+}
+function planTypeLabel(type){
+  return ({ test: 'Test / Exam', study: 'Study session', revision: 'Revision', deadline: 'Deadline / Homework', other: 'Other' })[type] || 'Other';
+}
+function planPrevMonth(){
+  planState.month--;
+  if(planState.month < 0){ planState.month = 11; planState.year--; }
+  planRender();
+}
+function planNextMonth(){
+  planState.month++;
+  if(planState.month > 11){ planState.month = 0; planState.year++; }
+  planRender();
+}
+function planGoToday(){
+  const now = new Date();
+  planState.year = now.getFullYear();
+  planState.month = now.getMonth();
+  planState.selected = planToday();
+  planRender();
+}
+function planSelectDate(iso){
+  if(!planParse(iso)) return;
+  planState.selected = iso;
+  planRender();
+  const field = document.getElementById('plan-title');
+  if(field && !(document.getElementById('plan-edit-id') || {}).value) field.focus({ preventScroll: true });
+}
+function planResetForm(){
+  const ids = ['plan-edit-id', 'plan-title', 'plan-start', 'plan-duration', 'plan-subject', 'plan-notes'];
+  ids.forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+  const typeEl = document.getElementById('plan-type');
+  if(typeEl) typeEl.value = 'study';
+  const dateEl = document.getElementById('plan-date');
+  if(dateEl) dateEl.value = planState.selected || planToday();
+  const title = document.getElementById('plan-form-title');
+  if(title) title.textContent = 'Add to calendar';
+  const save = document.getElementById('plan-save-btn');
+  if(save) save.textContent = 'Add to calendar';
+  const cancel = document.getElementById('plan-cancel-btn');
+  if(cancel) cancel.style.display = 'none';
+}
+function planCancelEdit(){
+  planResetForm();
+  planRender();
+}
+function planSubmit(){
+  const titleEl = document.getElementById('plan-title');
+  const title = (titleEl ? titleEl.value : '').trim();
+  const date = (document.getElementById('plan-date') || {}).value || '';
+  if(!title){ toast('Add a title first'); if(titleEl) titleEl.focus(); return; }
+  if(!planParse(date)){ toast('Pick a valid date'); return; }
+  const typeRaw = (document.getElementById('plan-type') || {}).value || 'study';
+  const type = QF_PLAN_TYPES.includes(typeRaw) ? typeRaw : 'other';
+  const editId = (document.getElementById('plan-edit-id') || {}).value || '';
+  const existing = editId ? planState.events.find(e => e.id === editId) : null;
+  const ev = {
+    id: existing ? existing.id : ('p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+    title: title.slice(0, 120),
+    type,
+    date,
+    start: ((document.getElementById('plan-start') || {}).value || '').slice(0, 5),
+    duration: Math.max(0, Math.min(600, Number((document.getElementById('plan-duration') || {}).value) || 0)),
+    subject: ((document.getElementById('plan-subject') || {}).value || '').trim().slice(0, 80),
+    notes: ((document.getElementById('plan-notes') || {}).value || '').trim().slice(0, 500),
+    done: existing ? !!existing.done : false,
+    createdAt: existing ? (existing.createdAt || Date.now()) : Date.now()
+  };
+  if(existing){
+    planState.events = planState.events.map(e => e.id === ev.id ? ev : e);
+  } else {
+    planState.events.push(ev);
+  }
+  planSaveEvents();
+  planState.selected = ev.date;
+  const d = planParse(ev.date);
+  if(d){ planState.year = d.getFullYear(); planState.month = d.getMonth(); }
+  planResetForm();
+  planRender();
+  toast(existing ? 'Event updated' : 'Added to calendar');
+}
+function planEdit(id){
+  const ev = planState.events.find(e => e.id === id);
+  if(!ev) return;
+  const setVal = (fid, val) => { const el = document.getElementById(fid); if(el) el.value = val == null ? '' : val; };
+  setVal('plan-edit-id', ev.id);
+  setVal('plan-title', ev.title);
+  setVal('plan-type', QF_PLAN_TYPES.includes(ev.type) ? ev.type : 'other');
+  setVal('plan-date', ev.date);
+  setVal('plan-start', ev.start || '');
+  setVal('plan-duration', ev.duration || '');
+  setVal('plan-subject', ev.subject || '');
+  setVal('plan-notes', ev.notes || '');
+  const title = document.getElementById('plan-form-title');
+  if(title) title.textContent = 'Edit event';
+  const save = document.getElementById('plan-save-btn');
+  if(save) save.textContent = 'Save changes';
+  const cancel = document.getElementById('plan-cancel-btn');
+  if(cancel) cancel.style.display = '';
+  planState.selected = ev.date;
+  const d = planParse(ev.date);
+  if(d){ planState.year = d.getFullYear(); planState.month = d.getMonth(); }
+  planRender();
+  const panel = document.querySelector('.plan-form-panel');
+  if(panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function planDelete(id){
+  const ev = planState.events.find(e => e.id === id);
+  if(!ev) return;
+  planState.events = planState.events.filter(e => e.id !== id);
+  planSaveEvents();
+  const editId = (document.getElementById('plan-edit-id') || {}).value;
+  if(editId === id) planResetForm();
+  planRender();
+  toast('Event deleted');
+}
+function planToggleDone(id){
+  const ev = planState.events.find(e => e.id === id);
+  if(!ev) return;
+  ev.done = !ev.done;
+  planSaveEvents();
+  planRender();
+  toast(ev.done ? 'Marked as done' : 'Marked as not done');
+}

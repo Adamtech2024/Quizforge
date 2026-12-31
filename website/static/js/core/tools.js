@@ -28,6 +28,7 @@ window.QF_TOOLS = [
   { slug: "speed-reader", name: "Speed Reader", icon: "", category: "Learn", phase: 3, status: "live", route: "speed-read", desc: "RSVP and chunked reading with a comprehension check, WPM tracking, and saved texts." },
   { slug: "pomodoro", name: "AI Pomodoro", icon: "", category: "Learn", phase: 3, status: "live", route: "pomodoro", desc: "A focus timer that adapts each block to task difficulty and your energy, with a focus coach and session log." },
   { slug: "roadmaps", name: "Study Roadmaps", icon: "", category: "Learn", phase: 3, status: "live", route: "roadmaps", desc: "A day-by-day plan from your topics and deadline that adapts to your quiz mastery." },
+  { slug: "study-planner", name: "Study Planner", icon: "", category: "Learn", phase: 5, status: "live", hot: true, route: "planner", desc: "Plan tests, study sessions, revision blocks, and deadlines on a monthly calendar with weekly study-time totals and an upcoming list." },
   { slug: "dailys", name: "AuTron Dailys", icon: "", category: "Learn", phase: 3, status: "live", route: "dailys", desc: "A daily mastery curriculum built from your due cards and weak quizzes, with knowledge points, streaks, and a heatmap." },
   { slug: "arcade", name: "Arcade", icon: "", category: "Learn", phase: 3, status: "live", route: "arcade", desc: "Learning games: Match, 60-second Speed Quiz, Memory, and personal bests." },
 
