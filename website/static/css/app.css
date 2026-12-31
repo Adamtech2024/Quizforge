@@ -3684,7 +3684,7 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
   animation:lpUp .65s cubic-bezier(.22,1,.36,1) .14s backwards,titleGlow 6s ease-in-out 1s infinite;
 }
 .lp-mark{
-  color:var(--gold);text-shadow:0 0 26px rgba(198,255,61,.35);
+  color:var(--lime-ink);text-shadow:none;
   animation:lpFloat 5s ease-in-out infinite;
 }
 .lp-orb{
