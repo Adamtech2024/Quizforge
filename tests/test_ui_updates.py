@@ -98,6 +98,7 @@ def test_update_sh_pulls_from_git_without_touching_sensitive_files(tmp_path):
     script = (ROOT / "update.sh").read_text()
     assert "--source" in script and "IMPORT_MODE" in script
     assert "git fetch" in script and "git pull --ff-only" in script
+    assert "git stash push" in script
     assert "git reset --hard" not in script
     assert "git clean" not in script
 
@@ -141,9 +142,15 @@ def test_update_sh_pulls_from_git_without_touching_sensitive_files(tmp_path):
     subprocess.run([git, "commit", "-m", "v2"], cwd=other, check=True, capture_output=True, env=env)
     subprocess.run([git, "push", "origin", branch], cwd=other, check=True, capture_output=True, env=env)
 
+    # A local edit to a tracked file must be stashed, not discarded.
+    (work / "app.txt").write_text("local-edit")
     res = subprocess.run([str(work / "update.sh")], cwd=work, capture_output=True, text=True, env=env)
     assert res.returncode == 0, res.stderr
     assert (work / "app.txt").read_text() == "v2"
+    stashes = subprocess.run(
+        [git, "stash", "list"], cwd=work, check=True, capture_output=True, text=True
+    ).stdout
+    assert "quizforge-pre-update-" in stashes
     assert (work / ".env").read_text() == "SECRET=keepme\n"
     assert db.read_text() == "sqlite-data"
     assert (work / "data" / "uploads" / "file.txt").read_text() == "upload"

@@ -8,8 +8,8 @@
 #   * pulls the latest code from the repository's configured Git remote (origin)
 #   * NEVER touches .env, data/ (database, accounts, uploads, backups, logs),
 #     or any other untracked/ignored file
-#   * refuses to run when tracked files have uncommitted edits, so nothing
-#     local is overwritten; your .env and data/ are still untouched
+#   * saves any uncommitted edits to tracked files in a Git stash first
+#     (never discards them); .env and data/ are untracked and stay untouched
 #   * backs up the SQLite database first (into data/backups/)
 #   * leaves logged-in sessions valid because sessions live in the preserved
 #     database (no account is removed, no one is signed out)
@@ -86,12 +86,9 @@ if ! git remote get-url "$REMOTE" >/dev/null 2>&1; then
   git remote add "$REMOTE" "$FALLBACK_URL"
 fi
 
-# Refuse to overwrite local edits to tracked code files.
+STASH_NEEDED=0
 if ! git diff --quiet || ! git diff --cached --quiet; then
-  echo "You have uncommitted changes to tracked files." >&2
-  echo "Commit or stash them first, then run ./update.sh again." >&2
-  echo "Nothing was changed: .env, data/ and your accounts are untouched." >&2
-  exit 1
+  STASH_NEEDED=1
 fi
 
 # Keep a copy of the database before updating the code (non-destructive).
@@ -100,6 +97,18 @@ if [ -f data/database/quizforge.db ]; then
   STAMP="$(date +%Y%m%d-%H%M%S)"
   cp -p data/database/quizforge.db "data/backups/pre-update-$STAMP.db" 2>/dev/null || true
   echo "Database backed up to data/backups/pre-update-$STAMP.db"
+fi
+
+# Local edits to tracked code files are saved in a Git stash (never discarded,
+# and .env/data/ are untracked so they stay in place untouched).
+STASH_NAME=""
+if [ "$STASH_NEEDED" = "1" ]; then
+  STASH_NAME="quizforge-pre-update-$(date +%Y%m%d-%H%M%S)"
+  echo "Saving your uncommitted code changes to a Git stash ($STASH_NAME)..."
+  if ! git stash push -m "$STASH_NAME" >/dev/null; then
+    echo "Could not save local changes; nothing was changed." >&2
+    exit 1
+  fi
 fi
 
 BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
@@ -117,6 +126,13 @@ if [ -z "$BRANCH" ]; then
 fi
 echo "Updating branch '$BRANCH' (fast-forward only)..."
 if ! git pull --ff-only "$REMOTE" "$BRANCH"; then
+  if [ -n "$STASH_NAME" ]; then
+    if git stash pop >/dev/null 2>&1; then
+      echo "Restored your local code edits." >&2
+    else
+      echo "Your local code edits are still saved in Git stash '$STASH_NAME'." >&2
+    fi
+  fi
   echo "Update aborted: your branch has diverged from $REMOTE/$BRANCH." >&2
   echo "Nothing sensitive was changed: .env, data/ and your accounts are untouched." >&2
   exit 1
@@ -124,5 +140,9 @@ fi
 
 echo
 echo "QuizForge is now at $(git rev-parse --short HEAD) on '$BRANCH'."
+if [ -n "$STASH_NAME" ]; then
+  echo "Your previous local code edits are saved in Git stash '$STASH_NAME'."
+  echo "Restore them later with: git stash list && git stash pop"
+fi
 echo "Your .env, data/, accounts and active login sessions were NOT touched."
 echo "Restart QuizForge with ./run.sh to use the new version."

@@ -140,7 +140,7 @@ Additional guides: [OAUTH.md](OAUTH.md), [STT.md](STT.md), [VOICE.md](VOICE.md),
 
 ### Updating
 
-- `./update.sh` pulls the latest code from the configured Git remote (GitHub `origin`) with `git pull --ff-only`, after backing up `data/database/quizforge.db`. It never touches `.env`, `data/` (database, accounts, uploads, backups, logs) or untracked files, so accounts and active login sessions survive updates. It refuses to run if tracked code files have uncommitted local edits.
+- `./update.sh` pulls the latest code from the configured Git remote (GitHub `origin`) with `git pull --ff-only`, after backing up `data/database/quizforge.db`. It never touches `.env`, `data/` (database, accounts, uploads, backups, logs) or untracked files, so accounts and active login sessions survive updates. Any uncommitted edits to tracked code files are saved in a Git stash (`git stash list`) instead of being discarded.
 - `./update.sh --source PATH [--yes]` keeps the legacy import mode: backs up this installation, then imports an old folder, `.db`, or JSON/backup package safely with duplicate handling and validation.
 - `./upgrade.sh` inspects an old Version 2 / legacy installation and exports a portable backup package (database snapshot, JSON exports, uploads, manifest). It never modifies the original.
 
