@@ -122,6 +122,7 @@ def test_survey_crud_and_responses(client):
     assert public.status_code == 200
     assert public.json()["questionCount"] == 3
 
+    client.cookies.clear()
     bad = client.post(
         f"/api/v1/surveys/public/{survey['slug']}/respond",
         json={"answers": {"q1": "Great"}},
@@ -179,6 +180,7 @@ def test_summarize_open_answers_local(client):
     headers = auth_headers(signup(client, "surveyor3", "correct-horse-battery"))
     survey = client.post("/api/v1/surveys", json=survey_payload(), headers=headers).json()
     client.post(f"/api/v1/surveys/{survey['id']}/publish", headers=headers)
+    client.cookies.clear()
     for comment in ["The pace was great", "Pace was great but fast", "More practice"]:
         client.post(
             f"/api/v1/surveys/public/{survey['slug']}/respond",

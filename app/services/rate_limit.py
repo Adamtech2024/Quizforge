@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 import uuid
@@ -96,22 +97,32 @@ def _cleanup_memory_fallback(now: float) -> None:
             _RATE_LIMIT_MEMORY.pop(k, None)
 
 
+def reset_rate_limits() -> None:
+    """Clear the in-memory rate-limit store (used by tests)."""
+    _RATE_LIMIT_MEMORY.clear()
+
+
 def check_rate(
     request: Request, 
     bucket: str, 
     limit: int = 40,
     window: int = _RATE_WINDOW,
+    identifier: str = "",
 ) -> None:
     """
     Check rate limit for a request.
-    
+
     Args:
         request: FastAPI request object
         bucket: Rate limit bucket name (e.g., "generate", "upload")
         limit: Maximum requests per window
         window: Time window in seconds
+        identifier: Optional per-account/per-target scope (e.g. username)
     """
     client_ip = _client_ip(request)
+    if identifier:
+        digest = hashlib.sha256(str(identifier).strip().lower().encode("utf-8")).hexdigest()[:16]
+        bucket = f"{bucket}:{digest}"
     key = f"ratelimit:{bucket}:{client_ip}"
     now = time.time()
     
@@ -158,38 +169,3 @@ def check_rate(
     
     stamps.append(now)
     _RATE_LIMIT_MEMORY[key] = stamps
-
-
-def get_rate_limit_info(
-    request: Request,
-    bucket: str,
-    limit: int = 40,
-    window: int = _RATE_WINDOW,
-) -> dict[str, Any]:
-    """Get current rate limit status for a client."""
-    client_ip = _client_ip(request)
-    key = f"ratelimit:{bucket}:{client_ip}"
-    now = time.time()
-
-    redis_client = _get_redis()
-
-    if redis_client:
-        try:
-            redis_client.zremrangebyscore(key, 0, now - window)
-            current = redis_client.zcard(key)
-            ttl = redis_client.ttl(key)
-            return {
-                "limit": limit,
-                "remaining": max(0, limit - current),
-                "reset": int(now + ttl) if ttl > 0 else int(now + window),
-            }
-        except Exception:
-            pass
-
-    # In-memory fallback
-    stamps = [stamp for stamp in _RATE_LIMIT_MEMORY.get(key, []) if now - stamp < window]
-    return {
-        "limit": limit,
-        "remaining": max(0, limit - len(stamps)),
-        "reset": int(now + window),
-    }

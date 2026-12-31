@@ -114,6 +114,7 @@ def test_public_catalog_and_enrolment_flow(client):
     public = client.get(f"/api/v1/courses/public/{course['slug']}").json()
     assert public["stats"]["lessons"] == 3
 
+    client.cookies.clear()
     enrolled = client.post(
         f"/api/v1/courses/public/{course['slug']}/enroll", json={"name": "Sam"}
     )
@@ -177,6 +178,7 @@ def test_roster_reports_learners_and_completion(client):
     course = client.post("/api/v1/courses", json=course_payload(), headers=headers).json()
     client.post(f"/api/v1/courses/{course['id']}/publish", headers=headers)
 
+    client.cookies.clear()
     token = client.post(
         f"/api/v1/courses/public/{course['slug']}/enroll", json={"name": "Alex"}
     ).json()["token"]
@@ -216,6 +218,7 @@ def test_certificates_can_be_disabled(client):
         "/api/v1/courses", json=course_payload(certificateEnabled=False), headers=headers
     ).json()
     client.post(f"/api/v1/courses/{course['id']}/publish", headers=headers)
+    client.cookies.clear()
     token = client.post(f"/api/v1/courses/public/{course['slug']}/enroll", json={}).json()["token"]
     for lesson in ("m1l1", "m1l2", "m2l1"):
         client.post(

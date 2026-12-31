@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from app import models
 from app.accounts.auth import require_user
 from app.db import get_db
 from app.services.quizzes import get_storage, record_attempt, upsert_quiz
+from app.services.rate_limit import check_rate
 from app.services.streaks import merge_streaks
 
 router = APIRouter(prefix="/api/v1", tags=["sync"])
@@ -43,6 +44,7 @@ SYNC_KV_BLOCKED = {
 }
 SYNC_KV_MAX_KEYS = 600
 SYNC_KV_MAX_VALUE_BYTES = 2_000_000
+SYNC_KV_MAX_TOTAL_BYTES = 8_000_000
 
 
 def _sanitize_kv(raw_kv: Any) -> dict[str, dict[str, Any]]:
@@ -55,6 +57,7 @@ def _sanitize_kv(raw_kv: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(raw_kv, dict):
         return {}
     cleaned: dict[str, dict[str, Any]] = {}
+    total_bytes = 0
     for key, entry in list(raw_kv.items())[:SYNC_KV_MAX_KEYS]:
         if not isinstance(key, str) or len(key) > 120:
             continue
@@ -71,19 +74,28 @@ def _sanitize_kv(raw_kv: Any) -> dict[str, dict[str, Any]]:
         else:
             value = entry
             ts = 0
+        size = len(key.encode("utf-8"))
         if value is not None:
-            if not isinstance(value, str) or len(value.encode("utf-8")) > SYNC_KV_MAX_VALUE_BYTES:
+            if not isinstance(value, str):
                 continue
+            size += len(value.encode("utf-8"))
+            if size > SYNC_KV_MAX_VALUE_BYTES:
+                continue
+        total_bytes += size
+        if total_bytes > SYNC_KV_MAX_TOTAL_BYTES:
+            raise ValueError("Sync payload is too large")
         cleaned[key] = {"v": value, "ts": max(ts, 0)}
     return cleaned
 
 
 @router.post("/sync")
 def sync_data(
+    request: Request,
     data: dict[str, Any] = Body(...),
     user: models.User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    check_rate(request, "sync", limit=120, window=60, identifier=str(user.id))
     claimed = str((data.get("user") or {}).get("username") or "").strip().lower()
     if claimed and claimed != user.username:
         raise HTTPException(status_code=403, detail="Cannot sync another user's data")
@@ -100,6 +112,8 @@ def sync_data(
                 # A quiz the user doesn't own (stale local copy) must not abort
                 # the whole sync — attempts/scores/activity still deserve to land.
                 skipped_quizzes += 1
+            except (ValueError, TypeError):
+                skipped_quizzes += 1
 
     skipped_attempts = 0
     attempts = data.get("attempts")
@@ -108,7 +122,7 @@ def sync_data(
             if isinstance(raw, dict):
                 try:
                     record_attempt(db, user, raw)
-                except PermissionError:
+                except (PermissionError, ValueError, TypeError):
                     skipped_attempts += 1
 
     storage = get_storage(db, user)
@@ -143,7 +157,10 @@ def sync_data(
             existing_likes = [x for x in (blob.get("likes") or []) if isinstance(x, str)]
             blob["likes"] = list(dict.fromkeys(existing_likes + cleaned_likes))[-500:]
 
-    incoming_kv = _sanitize_kv(data.get("kv"))
+    try:
+        incoming_kv = _sanitize_kv(data.get("kv"))
+    except ValueError:
+        raise HTTPException(status_code=413, detail="Sync payload is too large")
     if incoming_kv:
         existing_kv = blob.get("kv")
         merged_kv = dict(existing_kv) if isinstance(existing_kv, dict) else {}
@@ -200,10 +217,12 @@ def sync_data(
 
 @router.post("/sync/attempts")
 def sync_attempts(
+    request: Request,
     data: dict[str, Any] = Body(...),
     user: models.User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    check_rate(request, "sync_attempts", limit=120, window=60, identifier=str(user.id))
     claimed = str(data.get("username") or "").strip().lower()
     if claimed and claimed != user.username:
         raise HTTPException(status_code=403, detail="Cannot sync another user's attempts")
@@ -217,7 +236,7 @@ def sync_attempts(
                 try:
                     record_attempt(db, user, raw)
                     count += 1
-                except PermissionError:
+                except (PermissionError, ValueError, TypeError):
                     skipped += 1
     db.commit()
     return {"status": "ok", "count": count, "skipped": skipped}

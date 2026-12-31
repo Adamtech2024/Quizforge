@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -14,7 +15,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
+
+import httpx
 
 try:  # optional: Argon2id is preferred when the wheel is available
     from argon2 import PasswordHasher
@@ -161,7 +164,10 @@ def verify_payload(value: str, secret: str, max_age: int = 600) -> dict[str, Any
         if not isinstance(payload, dict):
             return None
         issued = float(payload.get("iat", 0))
-        if max_age and time.time() - issued > max_age:
+        now = time.time()
+        if issued > now:
+            return None
+        if max_age and now - issued > max_age:
             return None
         return payload
     except Exception:
@@ -222,6 +228,51 @@ def validate_external_url(url: str) -> bool:
         return True
     except Exception:
         return False
+
+
+async def validate_external_url_async(url: str) -> bool:
+    """validate_external_url without blocking the event loop on DNS."""
+    return await asyncio.to_thread(validate_external_url, url)
+
+
+async def fetch_guarded(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    max_bytes: int,
+    max_redirects: int = 5,
+    headers: dict[str, str] | None = None,
+    validator=None,
+) -> tuple[str, int, bytes, httpx.Headers]:
+    """Fetch a public URL safely: manual redirects, pre-hop validation, byte cap.
+
+    The client must be created with ``follow_redirects=False``. Every hop is
+    validated before it is requested, and the body is streamed so oversized
+    responses are aborted instead of downloaded in full.
+    """
+    check = validator or validate_external_url_async
+    current = url
+    for hop in range(max_redirects + 1):
+        if not await check(current):
+            raise ValueError("Invalid or prohibited URL for security reasons.")
+        async with client.stream("GET", current, headers=headers) as response:
+            if response.status_code in {301, 302, 303, 307, 308}:
+                if hop >= max_redirects:
+                    raise ValueError("Too many redirects")
+                location = response.headers.get("location")
+                if not location:
+                    raise ValueError("Redirect without a target")
+                current = urljoin(str(response.url or current), location)
+                continue
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValueError("Response is too large")
+                chunks.append(chunk)
+            return current, response.status_code, b"".join(chunks), response.headers
+    raise ValueError("Too many redirects")
 
 
 def utcnow() -> datetime:

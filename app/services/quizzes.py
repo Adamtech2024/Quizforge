@@ -6,11 +6,12 @@ import hashlib
 import json
 import random
 import string
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import models
 from app.services.streaks import normalize_streak
@@ -79,6 +80,22 @@ def quiz_to_dict(quiz: models.Quiz, include_questions: bool = True) -> dict[str,
     return payload
 
 
+def _safe_media_url(raw: Any) -> str:
+    """Allow only http(s) URLs or leading-slash local paths for cover/image."""
+    value = str(raw or "").strip()
+    if not value:
+        return ""
+    if value.startswith("/") and not value.startswith("//"):
+        return value[:500]
+    try:
+        parsed = urlparse(value)
+    except Exception:
+        return ""
+    if parsed.scheme in {"http", "https"} and parsed.netloc:
+        return value[:500]
+    return ""
+
+
 def _clean_tags(raw: Any) -> list[str]:
     if not isinstance(raw, list):
         return []
@@ -105,7 +122,8 @@ def upsert_quiz(db: Session, user: models.User, data: dict[str, Any]) -> models.
     if quiz is not None and quiz.owner_id != user.id and not user.is_admin:
         raise PermissionError("You cannot modify this quiz")
 
-    if quiz is None:
+    is_new = quiz is None
+    if is_new:
         quiz = models.Quiz(id=quiz_id, owner_id=user.id)
         db.add(quiz)
 
@@ -117,8 +135,12 @@ def upsert_quiz(db: Session, user: models.User, data: dict[str, Any]) -> models.
     quiz.quiz_type = str(data.get("type") or "Mixed")[:20]
     quiz.focus = str(data.get("focus") or "Balanced")[:30]
     quiz.tone = str(data.get("tone") or "Neutral")[:30]
-    quiz.cover = str(data.get("cover") or "")[:500]
-    quiz.is_public = bool(data.get("public", True))
+    quiz.cover = _safe_media_url(data.get("cover"))
+    if "public" in data:
+        quiz.is_public = bool(data.get("public"))
+    elif is_new:
+        # Private by default; never publish a quiz just because the field was omitted.
+        quiz.is_public = False
     requested_slug = str(data.get("shareSlug") or "").strip()
     if requested_slug:
         quiz.share_slug = _unique_slug(db, requested_slug, quiz_id)
@@ -171,7 +193,7 @@ def upsert_quiz(db: Session, user: models.User, data: dict[str, Any]) -> models.
                     options=[str(o)[:2_000] for o in options][:30],
                     correct=correct,
                     explanation=str(raw.get("explanation") or "")[:5_000],
-                    image=str(raw.get("image") or "")[:500],
+                    image=_safe_media_url(raw.get("image")),
                 )
             )
 
@@ -209,8 +231,19 @@ def record_attempt(db: Session, user: models.User, data: dict[str, Any]) -> mode
     else:
         quiz_id = None
 
-    total = int(data.get("total") or 0)
-    score = int(data.get("score") or 0)
+    def _safe_int(value: Any, default: int = 0) -> int:
+        if value is None or value == "":
+            return default
+        if isinstance(value, bool):
+            raise ValueError("Invalid numeric field")
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid numeric field")
+
+    total = _safe_int(data.get("total"))
+    score = _safe_int(data.get("score"))
+    duration_ms = _safe_int(data.get("duration") or data.get("durationMs") or 0)
     percentage = data.get("percentage")
     try:
         percentage = float(percentage) if percentage is not None else (round(score / total * 100, 2) if total else 0.0)
@@ -226,7 +259,7 @@ def record_attempt(db: Session, user: models.User, data: dict[str, Any]) -> mode
         score=score,
         total=total,
         percentage=percentage,
-        duration_ms=int(data.get("duration") or data.get("durationMs") or 0),
+        duration_ms=duration_ms,
         answers=data.get("answers") if isinstance(data.get("answers"), list) else [],
     )
     created = _dt_from_ms(data.get("date") or data.get("createdAt"))
@@ -272,7 +305,12 @@ def get_storage(db: Session, user: models.User) -> models.UserStorage:
 
 def user_payload(db: Session, user: models.User, include_private: bool) -> dict[str, Any]:
     storage = (user.storage.data or {}) if user.storage else {}
-    quiz_stmt = select(models.Quiz).where(models.Quiz.owner_id == user.id).order_by(models.Quiz.updated_at.desc())
+    quiz_stmt = (
+        select(models.Quiz)
+        .options(selectinload(models.Quiz.owner), selectinload(models.Quiz.questions))
+        .where(models.Quiz.owner_id == user.id)
+        .order_by(models.Quiz.updated_at.desc())
+    )
     if not include_private:
         quiz_stmt = quiz_stmt.where(models.Quiz.is_public.is_(True))
     quizzes = [quiz_to_dict(q) for q in db.scalars(quiz_stmt).all()]
@@ -309,14 +347,28 @@ def user_payload(db: Session, user: models.User, include_private: bool) -> dict[
     }
     if include_private:
         payload["user"]["email"] = user.email or ""
-        attempts = db.scalars(
-            select(models.Attempt).where(models.Attempt.user_id == user.id).order_by(models.Attempt.created_at.asc())
-        ).all()
-        activities = db.scalars(
-            select(models.Activity).where(models.Activity.user_id == user.id).order_by(models.Activity.created_at.asc())
-        ).all()
-        payload["storage"]["attempts"] = [attempt_to_dict(a) for a in attempts][-200:]
-        payload["storage"]["activity"] = [activity_to_dict(a) for a in activities][-50:]
+        attempts = list(
+            reversed(
+                db.scalars(
+                    select(models.Attempt)
+                    .where(models.Attempt.user_id == user.id)
+                    .order_by(models.Attempt.created_at.desc())
+                    .limit(200)
+                ).all()
+            )
+        )
+        activities = list(
+            reversed(
+                db.scalars(
+                    select(models.Activity)
+                    .where(models.Activity.user_id == user.id)
+                    .order_by(models.Activity.created_at.desc())
+                    .limit(50)
+                ).all()
+            )
+        )
+        payload["storage"]["attempts"] = [attempt_to_dict(a) for a in attempts]
+        payload["storage"]["activity"] = [activity_to_dict(a) for a in activities]
         # Study streaks are private account data: only the owner (or an admin
         # viewing the private profile) receives them, never anonymous callers.
         streak = normalize_streak(storage.get("streak"))

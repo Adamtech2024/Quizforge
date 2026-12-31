@@ -4,7 +4,7 @@ An all-in-one study platform: quizzes, flashcards, exams, AI study tools, and
 research/translation utilities. FastAPI + SQLite + a server-rendered shell with
 vanilla ES modules — no Node build step, no Docker.
 
-Version: **3.1.3** — see [BETA.md](BETA.md) for the release checklist.
+Version: **3.2.0** — see [BETA.md](BETA.md) for the release checklist.
 
 ---
 
@@ -124,7 +124,7 @@ quizforge2/
 │   ├── backups/          automatic and pre-upgrade backups
 │   └── logs/             server logs (for example Pocket TTS)
 ├── upgrade.sh            export an older QuizForge installation into a backup package
-├── update.sh             import an old installation, backup, .db or JSON into this version
+├── update.sh             pull the latest code from GitHub safely (or import an old installation with --source)
 ├── run.sh                start QuizForge (and Pocket TTS when available)
 ├── requirements.txt      runtime Python dependencies
 ├── requirements-dev.txt  test dependencies
@@ -138,10 +138,11 @@ Additional guides: [OAUTH.md](OAUTH.md), [STT.md](STT.md), [VOICE.md](VOICE.md),
 [GMAIL-SMTP-SETUP.txt](GMAIL-SMTP-SETUP.txt), [BETA.md](BETA.md),
 [AUDIT.md](AUDIT.md), and [PLAN.md](PLAN.md).
 
-### Updating from an older QuizForge
+### Updating
 
+- `./update.sh` pulls the latest code from the configured Git remote (GitHub `origin`) with `git pull --ff-only`, after backing up `data/database/quizforge.db`. It never touches `.env`, `data/` (database, accounts, uploads, backups, logs) or untracked files, so accounts and active login sessions survive updates. It refuses to run if tracked code files have uncommitted local edits.
+- `./update.sh --source PATH [--yes]` keeps the legacy import mode: backs up this installation, then imports an old folder, `.db`, or JSON/backup package safely with duplicate handling and validation.
 - `./upgrade.sh` inspects an old Version 2 / legacy installation and exports a portable backup package (database snapshot, JSON exports, uploads, manifest). It never modifies the original.
-- `./update.sh` backs up this installation, then imports an old folder, `.db`, or JSON/backup package safely with duplicate handling and validation.
 
 ### Database migrations
 

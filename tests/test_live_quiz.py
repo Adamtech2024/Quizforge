@@ -48,6 +48,8 @@ def live_state(client, code, headers=None, token=""):
 
 
 def answer(client, code, token, index, choice):
+    # Player tokens are anonymous; drop any ambient user cookie from signup.
+    client.cookies.clear()
     return client.post(
         f"/api/v1/live-quiz/{code}/answer",
         json={"playerToken": token, "questionIndex": index, "choice": choice},

@@ -152,8 +152,8 @@ def test_i18n_catalogue_covers_requested_languages():
 
 def test_phase5_frontend_cache_bump_and_scripts():
     html = (ROOT / "website" / "templates" / "index.html").read_text()
-    assert '/static/css/app.css?v=26' in html
-    assert '/static/js/app.js?v=33' in html
+    assert '/static/css/app.css?v=29' in html
+    assert '/static/js/app.js?v=35' in html
     assert '/static/js/i18n.js?v=3' in html
 
 
@@ -206,7 +206,7 @@ def test_no_browser_tts_and_network_first_sw():
     assert "qfSpeakDescription" not in js
     # The only Audio construction is Pocket TTS playback.
     assert js.count("new Audio(") == 1
-    assert "quizforge-pwa-v3.1.3" in sw
+    assert "quizforge-pwa-v3.2.0" in sw
     assert "Network-first" in sw
 
 

@@ -27,10 +27,12 @@ from fastapi.testclient import TestClient
 
 from app.db import Base, engine
 from app.main import app
+from app.services.rate_limit import reset_rate_limits
 
 
 @pytest.fixture()
 def client():
+    reset_rate_limits()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with TestClient(app) as test_client:
@@ -39,6 +41,7 @@ def client():
 
 @pytest.fixture()
 def clean_db():
+    reset_rate_limits()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     return engine

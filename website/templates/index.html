@@ -19,9 +19,23 @@
 <!--QF_META-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css?v=26">
+<link rel="stylesheet" href="/static/css/app.css?v=29">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script>
+window.qfDeferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault();
+  window.qfDeferredInstallPrompt = e;
+  window.qfAppInstalled = false;
+  try { localStorage.removeItem('qf_app_installed'); } catch (err) {}
+});
+window.addEventListener('appinstalled', function(){
+  window.qfDeferredInstallPrompt = null;
+  window.qfAppInstalled = true;
+  try { localStorage.setItem('qf_app_installed', '1'); } catch (err) {}
+});
+</script>
 </head>
 <body>
 <a class="skip-link" href="#view-home">Skip to content</a>
@@ -60,7 +74,6 @@
 
 <!-- ══ HOME ══════════════════════════════════════════ -->
 <div id="view-home" class="view active">
-
   <!-- 1. HERO -->
   <section class="lp-hero">
     <div class="lp-hero-copy">
@@ -69,7 +82,7 @@
       <p class="lp-hero-sub">Type a topic, paste your notes, or drop a file. QuizForge builds quizzes, flashcards, and practice sets, then gives you tools to keep going.</p>
       <div class="lp-hero-actions">
         <button class="btn btn-primary btn-lg" onclick="lpTryQuiz()">Try a quiz</button>
-        <button class="btn btn-secondary btn-lg" onclick="qfInstallApp()">Install app</button>
+        <button class="btn btn-secondary btn-lg" id="home-install-btn" onclick="qfInstallApp()" style="display:none">Install app</button>
       </div>
     </div>
     <div class="lp-preview" aria-label="QuizForge product preview">
@@ -231,6 +244,8 @@
         <h4>Company</h4>
         <button onclick="nav('about')">About</button>
         <button onclick="nav('contact')">Contact</button>
+        <a href="https://autron.me" target="_blank" rel="noopener noreferrer">AuTron apps · autron.me</a>
+        <a href="https://autron-info.pages.dev" target="_blank" rel="noopener noreferrer">AuTron company site</a>
       </div>
       <div class="lp-footer-col">
         <h4>Links</h4>
@@ -700,7 +715,10 @@
           <select class="input qf-lang-select" id="settings-lang-select" aria-label="Language" onchange="qfSetLanguage(this.value)"></select>
         </div>
         <div class="settings-row"><div><div class="sr-label">Voice</div><div class="sr-sub">Voice for read-aloud tutor replies and oral questions</div></div>
-          <select class="input qf-voice-select" id="settings-voice-select" onchange="qfSaveVoice(this)"><option value="">Loading voices…</option></select>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+            <select class="input qf-voice-select" id="settings-voice-select" onchange="qfSaveVoice(this)"><option value="">Loading voices…</option></select>
+            <button type="button" class="btn btn-secondary btn-sm" id="settings-voice-preview" onclick="qfPreviewVoice()" title="Hear a short preview of the selected voice">Preview voice</button>
+          </div>
         </div>
         <p class="voice-note" style="padding:0 18px 14px">Read-aloud uses Pocket TTS only. Voices are generated on your QuizForge server; start it with ./run.sh. Voice controls are unavailable while Pocket TTS is stopped.</p>
       </div>
@@ -4412,6 +4430,8 @@ Jun,86</textarea>
     <button class="btn btn-ghost btn-sm tool-back" onclick="nav('home')">← Back to home</button>
     <h1 class="view-title">About QuizForge</h1>
     <p class="view-sub">Turn what you study into questions, then keep practising.</p>
+    <h2>Made by AuTron</h2>
+    <p>QuizForge is part of <b>AuTron's quiz app</b>. The company behind QuizForge is <b>AuTron</b>. All AuTron apps live in one place at <a href="https://autron.me" target="_blank" rel="noopener noreferrer">autron.me</a> — visit it to explore every app we make. For company information, visit the <a href="https://autron-info.pages.dev" target="_blank" rel="noopener noreferrer">AuTron company site</a>.</p>
     <p>QuizForge is an all-in-one study workspace. Paste notes, drop in a file, or share a link and generate quizzes, flashcards, worksheets, mind maps, presentations, and more. Every tool is built around active recall: make something to practise, get feedback, find weak spots, and try again.</p>
     <h2>What we believe</h2>
     <ul class="legal-list">
@@ -4433,6 +4453,7 @@ Jun,86</textarea>
     <h1 class="view-title">Contact</h1>
     <p class="view-sub">Questions, bug reports, and feature requests are welcome.</p>
     <div class="legal-cards legal-contact-cards">
+      <a class="legal-card" href="mailto:adam.autron@gmail.com"><b>Email</b><span>adam.autron@gmail.com — email Adam directly with questions, bug reports, or feature ideas.</span></a>
       <a class="legal-card" href="https://github.com/Adamtech2024/Quizforge/issues" target="_blank" rel="noopener"><b>GitHub Issues</b><span>Report a bug or request a feature with a description of what happened.</span></a>
       <button class="legal-card" onclick="nav('help')"><b>Help Center</b><span>Check the FAQ before sending a report.</span></button>
       <button class="legal-card" onclick="qfTutorialOpen(true)"><b>Replay the tutorial</b><span>Many answers are covered in the guided tour.</span></button>
@@ -4533,13 +4554,13 @@ Jun,86</textarea>
       <button class="btn btn-ghost btn-sm" onclick="qfTutorialClose()">Skip</button>
       <span style="flex:1"></span>
       <button class="btn btn-secondary btn-sm" id="tut-back" onclick="qfTutorialStep(-1)">Back</button>
-      <button class="btn btn-primary btn-sm" id="tut-next" onclick="qfTutorialStep(1)">Next</button>
+      <button class="btn btn-primary btn-sm" id="tut-next" onclick="qfTutorialNext()">Next</button>
     </div>
   </div>
 </div>
 <script src="/static/js/core/tools.js?v=33"></script>
 <script src="/static/js/i18n-data.js?v=1"></script>
 <script src="/static/js/i18n.js?v=3"></script>
-<script src="/static/js/app.js?v=33"></script>
+<script src="/static/js/app.js?v=35"></script>
 </body>
 </html>

@@ -3,11 +3,14 @@
  * cached shell and static assets are used when offline. API GETs are
  * network-first with no offline cache; API mutations always hit the network.
  */
-const CACHE_NAME = 'quizforge-pwa-v3.1.3';
+const CACHE_NAME = 'quizforge-pwa-v3.2.0';
 const SHELL_ASSETS = [
   '/',
   '/static/manifest.json',
   '/static/favicon.svg',
+  '/static/css/app.css',
+  '/static/js/app.js',
+  '/static/js/core/tools.js',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
   '/static/icons/icon-maskable-512.png',

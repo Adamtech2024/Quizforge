@@ -19,6 +19,8 @@ router = APIRouter(prefix="/api/v1", tags=["public"])
 @router.get("/public/quizzes")
 def public_quizzes(
     category: str | None = Query(default=None, max_length=40),
+    limit: int = Query(default=50, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
     stmt = (
@@ -26,7 +28,8 @@ def public_quizzes(
         .options(selectinload(models.Quiz.owner), selectinload(models.Quiz.questions))
         .where(models.Quiz.is_public.is_(True))
         .order_by(models.Quiz.updated_at.desc())
-        .limit(200)
+        .offset(offset)
+        .limit(limit)
     )
     if category and category.lower() != "all":
         stmt = stmt.where(func.lower(models.Quiz.category) == category.lower())

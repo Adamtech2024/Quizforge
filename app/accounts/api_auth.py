@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -39,7 +41,9 @@ from app.security import (
     verify_password,
 )
 from app.services.email import send_password_reset
+from app.services.rate_limit import check_rate
 
+log = logging.getLogger("quizforge.auth")
 router = APIRouter(prefix="/api/v1", tags=["auth"])
 
 
@@ -53,6 +57,7 @@ def _brief(user: models.User) -> dict:
 
 @router.post("/auth/signup")
 def signup(data: SignupIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    check_rate(request, "auth_signup", limit=5, window=3600, identifier=data.username)
     user = create_user(
         db,
         username=data.username,
@@ -67,6 +72,7 @@ def signup(data: SignupIn, request: Request, response: Response, db: Session = D
 
 @router.post("/auth/signin")
 def signin(data: SigninIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    check_rate(request, "auth_signin", limit=10, window=300, identifier=data.username)
     user = authenticate(db, data.username, data.password)
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid username or password")
@@ -109,30 +115,30 @@ def csrf_token(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/forgot-password")
-async def forgot_password(data: ForgotIn, db: Session = Depends(get_db)):
+async def forgot_password(data: ForgotIn, request: Request, db: Session = Depends(get_db)):
     value = (data.email or data.username or "").strip().lower()
+    check_rate(request, "auth_forgot", limit=5, window=3600, identifier=value)
     user = None
     if value:
         user = db.scalar(
             select(models.User).where(or_(models.User.email == value, models.User.username == value))
         )
 
-    payload: dict = {"status": "ok", "message": "If the account exists, a reset link has been sent."}
     if user is not None and user.email:
         raw = issue_password_reset(db, user)
         link = f"{settings.app_base_url}/?reset_token={raw}"
         await send_password_reset(user.email, link)
-        if settings.is_dev:
-            payload["dev_reset_url"] = link
-            payload["reset_link"] = link
-            payload["message"] = "Reset link created (development mode)."
+        # Never echo the reset link/token in the HTTP response. Console email
+        # mode already logs it server-side for development.
+        log.info("Password reset link issued for user id=%s via %s", user.id, settings.email_provider)
 
     # Always the same response, so the endpoint cannot be used to enumerate accounts.
-    return payload
+    return {"status": "ok", "message": "If the account exists, a reset link has been sent."}
 
 
 @router.post("/auth/reset-password")
-def reset(data: ResetIn, db: Session = Depends(get_db)):
+def reset(data: ResetIn, request: Request, db: Session = Depends(get_db)):
+    check_rate(request, "auth_reset", limit=10, window=900, identifier=data.token)
     reset_password(db, data.token, data.password)
     return {"status": "ok"}
 
@@ -179,6 +185,7 @@ def change_password(
     user: models.User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    check_rate(request, "auth_change_password", limit=5, window=3600, identifier=str(user.id))
     if user.password_hash and not verify_password(user.password_hash, data.currentPassword):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     try:

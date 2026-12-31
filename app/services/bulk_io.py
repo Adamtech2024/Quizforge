@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 
+MAX_APKG_DB_BYTES = 32 * 1024 * 1024
+
 def _clean_text(value: Any, limit: int = 2000) -> str:
     return str(value or "").strip()[:limit]
 
@@ -223,9 +225,21 @@ def parse_anki_apkg(blob: bytes, max_cards: int = 500) -> list[dict]:
         )
         if not db_name:
             raise ValueError("Invalid .apkg file: missing Anki collection database.")
+        info = zf.getinfo(db_name)
+        if info.file_size > MAX_APKG_DB_BYTES:
+            raise ValueError("Invalid .apkg file: collection is too large.")
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / db_name
-            db_path.write_bytes(zf.read(db_name))
+            with zf.open(db_name) as src, db_path.open("wb") as dst:
+                total = 0
+                while True:
+                    chunk = src.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_APKG_DB_BYTES:
+                        raise ValueError("Invalid .apkg file: collection is too large.")
+                    dst.write(chunk)
             conn = sqlite3.connect(str(db_path))
             try:
                 rows = conn.execute("SELECT flds FROM notes LIMIT ?", (max_cards,)).fetchall()

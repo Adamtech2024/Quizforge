@@ -1,1 +1,7 @@
 Generic single-database configuration.
+
+Note on drift: the application's init_db() calls Base.metadata.create_all()
+and an additive column helper on startup. That masks missing Alembic migrations
+on SQLite (tables/columns appear without a migration). When adding a model or
+column, generate an Alembic revision and apply it as well; do not rely on
+create_all() alone in deployed environments.

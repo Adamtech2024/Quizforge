@@ -28,6 +28,9 @@ quizforge-original/data/
 uploads/
 backups/
 
+# Local-only release handoff notes
+HANDOFF.md
+
 # Editor / OS
 .vscode/
 .idea/

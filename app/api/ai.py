@@ -16,9 +16,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
+from app import models
+from app.accounts.auth import require_user
 from app.config import settings
 from app.schemas import (
     AIGenerateIn,
@@ -32,7 +34,7 @@ from app.schemas import (
     SummarizeIn,
     WorksheetIn,
 )
-from app.security import sanitize_filename, validate_external_url
+from app.security import fetch_guarded, sanitize_filename, validate_external_url_async
 from app.services import extract as extract_service
 from app.services import tools as tool_service
 from app.services.ai import AIUnavailable, build_prompt, generate, parse_questions
@@ -157,8 +159,12 @@ def _quizlet_questions(raw: str) -> list[dict[str, Any]]:
 
 
 @router.post("/ai/upload")
-async def upload_file(request: Request, file: UploadFile = File(...)):
-    check_rate(request, "upload", limit=60)
+async def upload_file(
+    request: Request,
+    file: UploadFile = File(...),
+    user: models.User = Depends(require_user),
+):
+    check_rate(request, "upload", limit=60, identifier=str(user.id))
     safe_name = sanitize_filename(file.filename or "upload")
     temp_dir = Path(tempfile.mkdtemp(prefix="qf-upload-"))
     path = temp_dir / safe_name
@@ -204,26 +210,28 @@ async def import_quiz(
         questions = _pair_questions(text)
 
     if url and not questions:
-        if not validate_external_url(url):
+        if not await validate_external_url_async(url):
             raise HTTPException(status_code=400, detail="Invalid or prohibited URL for security reasons.")
-        host = (urlparse(url).hostname or "").lower()
         try:
             async with httpx.AsyncClient(
                 timeout=20,
-                follow_redirects=True,
+                follow_redirects=False,
                 headers={"User-Agent": "Mozilla/5.0 (compatible; QuizForge/2.0)"},
             ) as client:
-                response = await client.get(url)
-            if response.status_code != 200:
+                final_url, status_code, body, _ = await fetch_guarded(
+                    client, url, max_bytes=MAX_IMPORT_BYTES
+                )
+            if status_code != 200:
                 raise HTTPException(status_code=400, detail="The page could not be fetched")
-            if not validate_external_url(str(response.url)):
-                raise HTTPException(status_code=400, detail="The page redirected to a prohibited address.")
-            raw = response.text[:MAX_IMPORT_BYTES]
+            raw = body.decode("utf-8", errors="replace")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
         except HTTPException:
             raise
         except Exception:
             raise HTTPException(status_code=400, detail="The page could not be fetched")
 
+        host = (urlparse(final_url).hostname or "").lower()
         if "quizlet." in host:
             questions = _quizlet_questions(raw)
         if not questions:
@@ -306,26 +314,6 @@ async def ai_text(request: Request, data: AITextIn):
     return {"text": raw, "provider": provider}
 
 
-def _is_safe_host(hostname: str) -> bool:
-    """Validate hostname resolves to a public IP (prevent DNS rebinding/SSRF)."""
-    try:
-        hostname = hostname.lower().rstrip(".")
-        if not hostname:
-            return False
-        
-        # Resolve hostname
-        infos = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-        for info in infos:
-            ip_str = info[4][0]
-            ip = ipaddress.ip_address(ip_str)
-            # Reject private, loopback, link-local, multicast, reserved
-            if not ip.is_global:
-                return False
-        return True
-    except Exception:
-        return False
-
-
 async def _youtube_transcript(page: str) -> str:
     """Best-effort caption extraction from a YouTube watch page."""
     match = re.search(r'"captionTracks":(\[.*?\])', page)
@@ -358,26 +346,28 @@ async def _youtube_transcript(page: str) -> str:
         or caption_host.endswith(".googlevideo.com")
     ):
         return ""
-    # Validate resolved IP is public (prevent DNS rebinding)
-    if not _is_safe_host(caption_host):
-        return ""
-    try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            response = await client.get(url)
-        final_host = (response.url.host or "").lower()
-        if response.status_code != 200 or not (
-            final_host == "youtube.com"
-            or final_host.endswith(".youtube.com")
-            or final_host == "googlevideo.com"
-            or final_host.endswith(".googlevideo.com")
+    async def caption_validator(candidate: str) -> bool:
+        parsed_candidate = urlparse(candidate)
+        cand_host = (parsed_candidate.hostname or "").lower()
+        if not (
+            cand_host == "youtube.com"
+            or cand_host.endswith(".youtube.com")
+            or cand_host == "googlevideo.com"
+            or cand_host.endswith(".googlevideo.com")
         ):
-            return ""
-        # Validate final redirect host too
-        if not _is_safe_host(final_host):
-            return ""
+            return False
+        return await validate_external_url_async(candidate)
+
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+            _, status, body, _ = await fetch_guarded(
+                client, url, max_bytes=MAX_IMPORT_BYTES * 2, validator=caption_validator
+            )
     except Exception:
         return ""
-    rows = re.findall(r"<text[^>]*>(.*?)</text>", response.text, flags=re.DOTALL)
+    if status != 200:
+        return ""
+    rows = re.findall(r"<text[^>]*>(.*?)</text>", body.decode("utf-8", errors="replace"), flags=re.DOTALL)
     lines = []
     for row in rows:
         value = html.unescape(re.sub(r"<[^>]+>", "", row)).strip()
@@ -387,39 +377,31 @@ async def _youtube_transcript(page: str) -> str:
 
 
 async def _fetch_web_source(url: str) -> tuple[str, str]:
-    if not validate_external_url(url):
+    if not await validate_external_url_async(url):
         raise HTTPException(status_code=400, detail="Invalid or prohibited URL for security reasons.")
-    host = (urlparse(url).hostname or "").lower()
-    
-    # Pre-validate the initial host resolves to public IP
-    if not _is_safe_host(host):
-        raise HTTPException(status_code=400, detail="The host resolves to a private or invalid address.")
-    
     try:
         async with httpx.AsyncClient(
             timeout=25,
-            follow_redirects=True,
+            follow_redirects=False,
             headers={
                 "User-Agent": "Mozilla/5.0 (compatible; QuizForge/2.0; +https://quizforge.tunnelmy.app)",
                 "Accept-Language": "en",
             },
         ) as client:
-            response = await client.get(url)
-        if response.status_code != 200:
+            final_url, status_code, body, _ = await fetch_guarded(
+                client, url, max_bytes=MAX_IMPORT_BYTES * 2
+            )
+        if status_code != 200:
             raise HTTPException(status_code=400, detail="The page could not be fetched")
-        final_url = str(response.url)
-        if not validate_external_url(final_url):
-            raise HTTPException(status_code=400, detail="The page redirected to a prohibited address.")
-        # Validate final redirect host IP
-        final_host = (urlparse(final_url).hostname or "").lower()
-        if not _is_safe_host(final_host):
-            raise HTTPException(status_code=400, detail="The redirect target resolves to a private address.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(status_code=400, detail="The page could not be fetched")
 
-    raw = response.text[:MAX_IMPORT_BYTES * 2]
+    host = (urlparse(final_url).hostname or "").lower()
+    raw = body.decode("utf-8", errors="replace")
     if "youtube.com" in host or "youtu.be" in host:
         transcript = await _youtube_transcript(raw)
         if not transcript:

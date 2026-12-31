@@ -71,6 +71,7 @@ def test_play_endpoint_counts_exactly_once_per_call(client):
     client.post("/api/v1/sync/attempts", headers=headers, json={"attempts": [_attempt("qf3_play_2", "att_explicit_1")]})
     assert client.get("/api/v1/public/quizzes").json()["quizzes"][0]["plays"] == 4
 
+    client.cookies.clear()
     first = client.post("/api/v1/quizzes/qf3_play_2/play")
     assert first.status_code == 200 and first.json()["plays"] == 5
     second = client.post("/api/v1/quizzes/qf3_play_2/play")
@@ -101,6 +102,6 @@ def test_frontend_play_and_ui_fixes():
 
     # Cache-busted tools.js + PWA cache version so HOT Learn Anything appears.
     assert '/static/js/core/tools.js?v=33' in html
-    assert '/static/css/app.css?v=26' in html and '/static/js/app.js?v=33' in html
-    assert "quizforge-pwa-v3.1.3" in sw
+    assert '/static/css/app.css?v=29' in html and '/static/js/app.js?v=35' in html
+    assert "quizforge-pwa-v3.2.0" in sw
     assert 'slug: "learn-anything"' in (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text()

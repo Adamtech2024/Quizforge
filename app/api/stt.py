@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
+from app import models
+from app.accounts.auth import require_user
 from app.api import ai as ai_api
 from app.services import stt
 
@@ -26,9 +28,10 @@ async def stt_transcribe(
     file: UploadFile = File(...),
     language: str = Form(default=""),
     prompt: str = Form(default=""),
+    user: models.User = Depends(require_user),
 ):
     """Transcribe a 16 kHz mono 16-bit WAV recording."""
-    ai_api._check_rate(request, "stt", limit=300)
+    ai_api._check_rate(request, "stt", limit=300, identifier=str(user.id))
     data = await file.read(stt.MAX_AUDIO_BYTES + 1)
     if len(data) > stt.MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Audio is too large. Keep clips under 8 MB.")

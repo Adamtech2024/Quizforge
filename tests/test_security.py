@@ -64,6 +64,9 @@ def test_tokens_are_hashed_and_signed():
     stale = sign_payload({"username": "alice", "iat": int(time.time()) - 120}, "secret")
     assert verify_payload(stale, "secret", max_age=60) is None
 
+    future_payload = sign_payload({"username": "alice", "iat": int(time.time()) + 120}, "secret")
+    assert verify_payload(future_payload, "secret", max_age=600) is None
+
 
 def test_username_validation():
     assert validate_username(" Alice_1 ") == "alice_1"

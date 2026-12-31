@@ -41,11 +41,11 @@ EXAM_BOARDS: list[dict[str, Any]] = [
     _board("leaving-cert", "Leaving Cert", "Ireland", "Higher / Ordinary",
            "Structured long-question exam prep matched to Irish senior-cycle marking conventions.",
            ["Mathematics", "Biology", "Chemistry", "Physics", "Geography", "History", "English", "Irish", "Business", "Economics", "Accounting", "Computer Science", "French", "German"],
-           "https://www.examinations.ie/exammaterialarchive/"),
+           "https://www.examinations.ie/"),
     _board("junior-cert", "Junior Cycle", "Ireland", "Junior Cert",
            "Foundational skills, short-answer drills, and clear worked examples for core subjects.",
            ["Mathematics", "Science", "Geography", "History", "English", "Irish", "Business Studies", "French", "German", "Music", "Art", "Home Economics"],
-           "https://www.examinations.ie/exammaterialarchive/"),
+           "https://www.examinations.ie/"),
     # ── United Kingdom ───────────────────────────────────────────────────
     _board("gcse", "GCSE", "UK", "Ages 14–16",
            "AQA, Edexcel, OCR, and WJEC style structured questions, shorter marks, and extended responses.",

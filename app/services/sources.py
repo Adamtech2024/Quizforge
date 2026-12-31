@@ -18,7 +18,7 @@ from urllib.parse import quote, urlparse, urlunparse
 import httpx
 
 from app.config import settings
-from app.security import validate_external_url
+from app.security import fetch_guarded, validate_external_url_async
 from app.services.tools import clean_text
 
 USER_AGENT = "Mozilla/5.0 (compatible; QuizForge/2.0; +https://quizforge.tunnelmy.app)"
@@ -28,6 +28,7 @@ MAX_SOURCES = 12
 MAX_SNIPPET = 1400
 MAX_EXCERPT = 2600
 MAX_PAGE_CHARS = 40_000
+MAX_PAGE_BYTES = 2_000_000
 
 
 class SourceUnavailable(RuntimeError):
@@ -373,7 +374,7 @@ async def fetch_many(
     semaphore = asyncio.Semaphore(max(1, concurrency))
     async with httpx.AsyncClient(
         timeout=timeout,
-        follow_redirects=True,
+        follow_redirects=False,
         headers={"User-Agent": USER_AGENT, "Accept-Language": "en"},
     ) as client:
 
@@ -387,23 +388,26 @@ async def fetch_many(
 
 async def _fetch_page(client: httpx.AsyncClient, candidate: dict[str, Any]) -> dict[str, Any]:
     url = str(candidate.get("url") or "")
-    if not validate_external_url(url):
+    if not await validate_external_url_async(url):
         return {"text": "", "retrieved": False, "status": 0, "reason": "Blocked for security."}
     try:
-        response = await client.get(url)
+        final_url, status_code, body, headers = await fetch_guarded(
+            client, url, max_bytes=MAX_PAGE_BYTES
+        )
+    except ValueError as exc:
+        reason = "Blocked for security." if "prohibited" in str(exc).lower() or "redirect" in str(exc).lower() else str(exc)
+        return {"text": "", "retrieved": False, "status": 0, "reason": reason}
     except Exception:
         return {"text": "", "retrieved": False, "status": 0, "reason": "Could not be reached."}
-    if response.status_code != 200:
-        return {"text": "", "retrieved": False, "status": response.status_code, "reason": f"Returned HTTP {response.status_code}."}
-    if not validate_external_url(str(response.url)):
-        return {"text": "", "retrieved": False, "status": 0, "reason": "Redirected to a blocked address."}
-    content_type = response.headers.get("content-type", "").lower()
+    if status_code != 200:
+        return {"text": "", "retrieved": False, "status": status_code, "reason": f"Returned HTTP {status_code}."}
+    content_type = headers.get("content-type", "").lower()
     if "pdf" in content_type or url.lower().endswith(".pdf"):
         return {"text": "", "retrieved": False, "status": 200, "reason": "PDF (metadata only)."}
-    text = readable_text(response.text)
+    text = readable_text(body.decode("utf-8", errors="replace"))
     if len(text) < 120:
         return {"text": "", "retrieved": False, "status": 200, "reason": "No readable text on the page."}
-    return {"text": text, "retrieved": True, "status": 200, "reason": "", "final_url": str(response.url)}
+    return {"text": text, "retrieved": True, "status": 200, "reason": "", "final_url": final_url}
 
 
 # ─────────────────────────── sources list ───────────────────────────

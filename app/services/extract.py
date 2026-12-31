@@ -14,12 +14,30 @@ TEXT_EXTS = {
 }
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 MAX_CHARS = 60_000
+MAX_XML_BYTES = 20 * 1024 * 1024
+MAX_PDF_PAGES = 200
+
+
+def _read_limited(handle, limit: int | None = None) -> bytes:
+    """Read a zip member with a hard cap so decompression bombs fail closed."""
+    cap = MAX_XML_BYTES if limit is None else limit
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = handle.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > cap:
+            raise ValueError("Document is too large after decompression")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _docx_text(path: Path) -> str:
     with zipfile.ZipFile(path) as archive:
         with archive.open("word/document.xml") as handle:
-            root = ET.fromstring(handle.read())
+            root = ET.fromstring(_read_limited(handle))
     chunks: list[str] = []
     for node in root.iter():
         if node.tag.endswith("}t") and node.text:
@@ -32,7 +50,7 @@ def _docx_text(path: Path) -> str:
 def _odt_text(path: Path) -> str:
     with zipfile.ZipFile(path) as archive:
         with archive.open("content.xml") as handle:
-            root = ET.fromstring(handle.read())
+            root = ET.fromstring(_read_limited(handle))
     chunks: list[str] = []
     for node in root.iter():
         if node.text and node.text.strip():
@@ -69,7 +87,19 @@ def extract(path: Path, filename: str, mime: str = "") -> dict:
             from pypdf import PdfReader
 
             reader = PdfReader(str(path))
-            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise ValueError(f"PDF has too many pages (max {MAX_PDF_PAGES})")
+            parts: list[str] = []
+            length = 0
+            for page in reader.pages:
+                chunk = page.extract_text() or ""
+                parts.append(chunk)
+                length += len(chunk) + 1
+                if length >= MAX_CHARS:
+                    break
+            text = "\n".join(parts)
+        except ValueError:
+            raise
         except Exception:
             text = ""
         return {"type": "text", "content": text[:MAX_CHARS], "is_image": False, "filename": filename}
@@ -77,6 +107,8 @@ def extract(path: Path, filename: str, mime: str = "") -> dict:
     if ext == ".docx":
         try:
             text = _docx_text(path)
+        except ValueError:
+            raise
         except Exception:
             text = ""
         return {"type": "text", "content": text[:MAX_CHARS], "is_image": False, "filename": filename}
@@ -84,6 +116,8 @@ def extract(path: Path, filename: str, mime: str = "") -> dict:
     if ext == ".odt":
         try:
             text = _odt_text(path)
+        except ValueError:
+            raise
         except Exception:
             text = ""
         return {"type": "text", "content": text[:MAX_CHARS], "is_image": False, "filename": filename}

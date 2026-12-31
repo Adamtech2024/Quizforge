@@ -9,6 +9,29 @@ Entries are ordered **newest first** — the latest release is at the top and th
 
 ---
 
+## Version 3.2.0 — Big bug-fix batch, motion layer, safe self-update (2026-12-31)
+
+Major quality-of-life release: security and reliability fixes across the backend, a new motion system, cleaner AuTron links, and an update script that pulls from GitHub without touching user data.
+
+### Added
+
+- **Motion Layer 3** (`website/static/css/app.css`, `website/static/js/app.js`): kinetic gradient hero heading, floating hero orbs, 3D tilt on the product preview, gradient page-change sweep, button click ripples, correct-answer confetti/ring celebration, animated scroll progress bar, smoother eased stat count-ups, deeper scroll reveals, and staggered answer-option entrances. All decorative motion is disabled under `prefers-reduced-motion`.
+- **Safe GitHub self-update** (`update.sh`): runs `git fetch` + `git pull --ff-only` from the configured remote, backs up the SQLite database first, and never touches `.env`, `data/`, uploads, backups or accounts. Refuses to overwrite uncommitted tracked edits. Legacy `--source` import mode is preserved.
+- Homepage install button hides when the PWA is already installed; PWA install prompt captured early.
+
+### Changed
+
+- **AuTron links** in About/footer now read naturally: `autron.me` is described as the home for all AuTron apps, with the company site linked as "AuTron company site". Removed the raw URL labels and the outdated "coming soon" wording.
+- Removed the "An AuTron app" top banner from the homepage.
+- Version bumped to `3.2.0`.
+
+### Fixed
+
+- Security, CSRF/rate-limit, SSRF, extraction-limit, body-size and auth hardening across the API (see `tests/test_security_fixes.py`).
+- Leaving Cert / Junior Cycle past-paper links point at the live State Examinations Commission site (`examinations.ie`).
+- Voice preview button works with Pocket TTS; tutorial Finish closes on the last step; Create starts without a pre-placed question and has visible remove (✕) buttons.
+- Accounts, `.env` and active login sessions survive updates because the database and config are preserved.
+
 ## Version 3.1.3 — Full cloud sync & working examination links (2026-12-29)
 
 Patch release fixing examination entry points and extending cloud sync to all local study state. Version bumped to `3.1.3`.

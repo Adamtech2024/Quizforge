@@ -157,7 +157,7 @@ def test_new_repository_layout_and_paths():
         timeout=60,
     )
     assert heads.returncode == 0, heads.stderr
-    assert "4b237dac9974 (head)" in heads.stdout
+    assert "f39633c8b4f3 (head)" in heads.stdout
 
 
 def test_export_and_import_legacy_installation(tmp_path):

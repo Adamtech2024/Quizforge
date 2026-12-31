@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
@@ -28,6 +29,9 @@ from app.security import (
 SESSION_COOKIE = "qf_session"
 CSRF_COOKIE = "qf_csrf"
 SESSION_DAYS = 7
+
+# Used to keep sign-in timing similar for unknown accounts vs wrong passwords.
+_DUMMY_PASSWORD_HASH = hash_password("quizforge-dummy-password-for-timing")
 
 
 def create_user(
@@ -60,9 +64,13 @@ def create_user(
         plan="free",
     )
     db.add(user)
-    db.flush()
-    user.storage = models.UserStorage(user_id=user.id, data={})
-    db.commit()
+    try:
+        db.flush()
+        user.storage = models.UserStorage(user_id=user.id, data={})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Username or email already registered")
     db.refresh(user)
     return user
 
@@ -75,6 +83,8 @@ def authenticate(db: Session, identifier: str, password: str) -> models.User | N
         select(models.User).where(or_(models.User.username == value, models.User.email == value))
     )
     if user is None or not user.password_hash:
+        # Burn similar CPU time to a real verification to reduce timing leaks.
+        verify_password(_DUMMY_PASSWORD_HASH, password or "")
         return None
     if not verify_password(user.password_hash, password):
         return None
@@ -202,14 +212,16 @@ def validate_csrf(request: Request, db: Session = Depends(get_db)) -> None:
     if session is None:
         raise HTTPException(status_code=401, detail="Sign in required")
     
-    # Check CSRF token from header or cookie
+    # The header must be present and match both the session and the cookie.
+    # A cookie alone is ambient authority and must never satisfy CSRF.
     csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
     csrf_cookie = request.cookies.get(CSRF_COOKIE)
-    
-    # Allow either header or cookie (for form submissions)
-    provided_csrf = csrf_header or csrf_cookie
-    
-    if not provided_csrf or not hmac.compare_digest(provided_csrf, session.csrf_token):
+    if not csrf_header or not csrf_cookie:
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not (
+        hmac.compare_digest(csrf_header.encode("utf-8"), session.csrf_token.encode("utf-8"))
+        and hmac.compare_digest(csrf_header.encode("utf-8"), csrf_cookie.encode("utf-8"))
+    ):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
 

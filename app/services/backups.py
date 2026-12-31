@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -60,15 +61,19 @@ def create_backup(*, force: bool = False, keep: int = 14) -> dict:
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%S")
         dest = settings.backup_dir / f"quizforge-{stamp}.db"
 
-    tmp = dest.with_suffix(".db.tmp")
+    tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex}.tmp")
     src = sqlite3.connect(str(src_path))
     dst = sqlite3.connect(str(tmp))
     try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-    tmp.replace(dest)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        tmp.replace(dest)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     removed = rotate_backups(keep=keep)
     log.info("Created SQLite backup %s (%d bytes, rotated=%d)", dest.name, dest.stat().st_size, removed)
     return {

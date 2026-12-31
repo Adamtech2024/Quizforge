@@ -112,10 +112,23 @@ def test_transcribe_rejects_unsafe_language_and_unconfigured(whisper_settings, t
 
 
 def test_stt_endpoints(client, whisper_settings, tmp_path):
+    from tests.helpers import auth_headers, signup
+
     whisper_settings("", "")
     res = client.get("/api/v1/stt/status")
     assert res.status_code == 200
     assert res.json()["available"] is False
+
+    # Anonymous transcription is not allowed.
+    client.cookies.clear()
+    anon = client.post(
+        "/api/v1/stt/transcribe",
+        files={"file": ("speech.wav", _wav(), "audio/wav")},
+        data={"language": "en"},
+    )
+    assert anon.status_code == 401
+
+    headers = auth_headers(signup(client, "sttuser", "correct-horse-battery"))
 
     script, model, _ = _fake_whisper(tmp_path)
     whisper_settings(script, model)
@@ -126,6 +139,7 @@ def test_stt_endpoints(client, whisper_settings, tmp_path):
         "/api/v1/stt/transcribe",
         files={"file": ("speech.wav", _wav(), "audio/wav")},
         data={"language": "en"},
+        headers=headers,
     )
     assert res.status_code == 200, res.text
     assert res.json()["text"] == "hello from whisper"
@@ -133,26 +147,31 @@ def test_stt_endpoints(client, whisper_settings, tmp_path):
     res = client.post(
         "/api/v1/stt/transcribe",
         files={"file": ("speech.wav", b"not-a-wav", "audio/wav")},
+        headers=headers,
     )
     assert res.status_code == 400
 
-    res = client.post("/api/v1/stt/transcribe", data={"language": "en"})
+    res = client.post("/api/v1/stt/transcribe", data={"language": "en"}, headers=headers)
     assert res.status_code == 422
 
 
 def test_stt_endpoint_maps_service_errors(client, monkeypatch):
+    from tests.helpers import auth_headers, signup
+
+    headers = auth_headers(signup(client, "stterr", "correct-horse-battery"))
+
     def unavailable(*args, **kwargs):
         raise stt.STTUnavailable("not configured")
 
     monkeypatch.setattr(stt, "transcribe_wav", unavailable)
-    res = client.post("/api/v1/stt/transcribe", files={"file": ("a.wav", _wav(), "audio/wav")})
+    res = client.post("/api/v1/stt/transcribe", files={"file": ("a.wav", _wav(), "audio/wav")}, headers=headers)
     assert res.status_code == 503
 
     def timeout(*args, **kwargs):
         raise stt.STTTimeout("timed out")
 
     monkeypatch.setattr(stt, "transcribe_wav", timeout)
-    res = client.post("/api/v1/stt/transcribe", files={"file": ("a.wav", _wav(), "audio/wav")})
+    res = client.post("/api/v1/stt/transcribe", files={"file": ("a.wav", _wav(), "audio/wav")}, headers=headers)
     assert res.status_code == 504
 
 

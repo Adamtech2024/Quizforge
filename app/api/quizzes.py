@@ -7,7 +7,7 @@ resolve to a canonical quiz even if the owner's profile changes.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,6 +15,7 @@ from app import models
 from app.db import get_db
 from app.deps import optional_user
 from app.services.quizzes import quiz_to_dict
+from app.services.rate_limit import check_rate
 
 router = APIRouter(prefix="/api/v1", tags=["quizzes"])
 
@@ -47,9 +48,11 @@ def get_quiz(
 @router.post("/quizzes/{quiz_id}/play")
 def register_play(
     quiz_id: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Increment the public play counter once per play."""
+    check_rate(request, "play", limit=60, window=60, identifier=quiz_id)
     quiz = db.scalar(
         select(models.Quiz).where(
             or_(models.Quiz.id == quiz_id, models.Quiz.share_slug == quiz_id)

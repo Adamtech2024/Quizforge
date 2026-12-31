@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,6 +162,28 @@ if _ai_model_raw and ":" in _ai_model_raw:
             _ollama_model = _ai_model
 
 
+def validate_security_settings(app_env: str, cookie_secure: bool, session_secret: str) -> None:
+    """Refuse insecure production configuration; warn in local dev.
+
+    SESSION_SECRET signs OAuth/Classroom state cookies, so a weak or empty
+    value in a production-like environment is a hard startup error.
+    """
+    dev = app_env.lower() in {"dev", "development", "local"}
+    secret = (session_secret or "").strip()
+    weak_secret = (
+        not secret
+        or len(secret) < 32
+        or secret.lower() in {"change-me", "changeme", "change_me", "secret"}
+    )
+    if weak_secret:
+        message = "SESSION_SECRET must be a random value of at least 32 characters."
+        if not dev:
+            raise RuntimeError(message)
+        logging.getLogger("quizforge.config").warning("Insecure development config: %s", message)
+    if not dev and not cookie_secure:
+        raise RuntimeError("COOKIE_SECURE must be true in production-like environments.")
+
+
 _app_port = _int("APP_PORT", 8000)
 
 settings = Settings(
@@ -233,3 +256,5 @@ settings = Settings(
     migrate_on_start=_bool("MIGRATE_ON_START", False),
     redis_url=_str("REDIS_URL"),
 )
+
+validate_security_settings(settings.app_env, settings.cookie_secure, settings.session_secret)

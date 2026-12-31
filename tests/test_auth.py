@@ -91,14 +91,23 @@ def test_profile_update_and_password_change(client):
     assert client.get("/api/v1/me", headers=new_headers).status_code == 200
 
 
-def test_password_reset_flow(client):
+def test_password_reset_flow(client, monkeypatch):
     signup(client, "dave", "correct-horse-battery", email="dave@example.com")
 
+    captured = {}
+
+    async def fake_send(to, link):
+        captured["to"] = to
+        captured["link"] = link
+        return True
+
+    monkeypatch.setattr("app.accounts.api_auth.send_password_reset", fake_send)
     forgot = client.post("/api/v1/auth/forgot-password", json={"email": "dave@example.com"})
     assert forgot.status_code == 200
-    reset_link = forgot.json().get("reset_link")
-    assert reset_link, forgot.text
-    token = reset_link.split("reset_token=", 1)[1]
+    payload = forgot.json()
+    assert "reset_link" not in payload and "dev_reset_url" not in payload
+    assert captured["to"] == "dave@example.com"
+    token = captured["link"].split("reset_token=", 1)[1]
 
     reset = client.post(
         "/api/v1/auth/reset-password",

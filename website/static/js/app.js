@@ -359,7 +359,7 @@ function renderTools(){
   const filters = document.getElementById('tools-filters');
   if(filters && !filters.dataset.ready){
     filters.innerHTML = cats.map(cat =>
-      `<button class="pill${cat==='All'?' active':''}" data-cat="${esc(cat)}" onclick="setToolsCategory('${esc(cat)}')">${esc(cat)}</button>`
+      `<button class="pill${cat==='All'?' active':''}" data-cat="${esc(cat)}" onclick="setToolsCategory('${escJs(cat)}')">${esc(cat)}</button>`
     ).join('');
     filters.dataset.ready = '1';
   }
@@ -378,7 +378,7 @@ function renderTools(){
   if(!rows.length){
     grid.innerHTML = '<div class="empty"><div>No tools match that search.</div></div>';
   } else {
-    grid.innerHTML = rows.map(tool => `<button class="tool-card${tool.hot ? ' is-hot' : ''}" onclick="openTool('${esc(tool.slug)}')">
+    grid.innerHTML = rows.map(tool => `<button class="tool-card${tool.hot ? ' is-hot' : ''}" onclick="openTool('${escJs(tool.slug)}')">
         <span class="tool-card-icon">${toolLineIcon(tool)}</span>
         <span class="tool-card-topline"><span class="tool-card-name">${esc(tool.name)}</span>${tool.hot ? '<span class="tool-hot">HOT</span>' : ''}</span>
         <span class="tool-card-desc">${esc(tool.desc)}</span>
@@ -432,13 +432,25 @@ function openTool(slug, skipHash){
 function nav(view,skipHash){
   if(!view)view='home';
   if(activeView===view&&view!=='create')return;
+  const prevView=activeView;
   activeView=view;
+  if(prevView!==view){
+    if(view!=='study-rooms' && typeof studyStopPolling==='function') studyStopPolling();
+    if(view!=='live-quiz' && typeof liveStopPolling==='function') liveStopPolling();
+    if(typeof vtStopPlay==='function') vtStopPlay();
+    if(typeof dbStopPlay==='function') dbStopPlay();
+    if(typeof matchState!=='undefined' && matchState.timer){ clearInterval(matchState.timer); matchState.timer=null; }
+    if(typeof speedState!=='undefined' && speedState.timer){ clearInterval(speedState.timer); speedState.timer=null; }
+    if(typeof memoryState!=='undefined' && memoryState.timer){ clearInterval(memoryState.timer); memoryState.timer=null; }
+    if(typeof labTimerState!=='undefined' && labTimerState.interval && view!=='lab'){ clearInterval(labTimerState.interval); labTimerState.interval=null; labTimerState.running=false; }
+  }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.querySelectorAll('.nav-lnk').forEach(l=>l.classList.remove('active'));
   const el=document.getElementById('view-'+view);
   if(el){el.classList.add('active');el.classList.add('fade-in');setTimeout(()=>el.classList.remove('fade-in'),500)}
   document.querySelectorAll(`[data-view="${view}"]`).forEach(l=>l.classList.add('active'));
   window.scrollTo(0,0);closeMenu();
+  if(typeof qfOnNav==='function')qfOnNav(view);
   if(view==='explore')loadExplore();
   else if(view==='dashboard')loadDashboard();
   else if(view==='home'){animateStats();lpLoadDemo();}
@@ -496,7 +508,7 @@ function nav(view,skipHash){
   else if(view==='learn-anything')laLoad();
   else if(view==='snap-solve')ssLoad();
   else if(view==='mock-oral')moLoad();
-  else if(view==='formula-sheet')fsLoad();
+  else if(view==='formula-sheet')formulaLoad();
   else if(view==='create'&&!editingId)resetCreate();
   else if(view==='admin')loadAdminPanel();
   if(!skipHash){ var p='/'+view; if(p!==location.pathname)history.pushState(null,'',p); }
@@ -691,8 +703,14 @@ async function animateStats(){
 }
 function animN(id,target){
   const el=document.getElementById(id);if(!el)return;
-  let c=0;const step=Math.ceil(target/40);
-  const t=setInterval(()=>{c=Math.min(c+step,target);el.textContent=c.toLocaleString();if(c>=target)clearInterval(t)},28);
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=Number(target).toLocaleString();return;}
+  const start=performance.now(), dur=900;
+  function step(now){
+    const p=Math.min(1,(now-start)/dur), e=1-Math.pow(1-p,3);
+    el.textContent=Math.round(target*e).toLocaleString();
+    if(p<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -1134,13 +1152,13 @@ function renderShowcase(){
   if(filters && !filters.dataset.ready){
     filters.innerHTML = cats.map(c =>
       '<button class="pill' + (c === showcaseCategory ? " active" : "") + '" data-cat="' + esc(c) +
-      '" onclick="setShowcaseCategory(\'' + esc(c).replace(/'/g, "\\'") + '\')">' + esc(c) + "</button>"
+      '" onclick="setShowcaseCategory(\'' + escJs(c).replace(/'/g, "\\'") + '\')">' + esc(c) + "</button>"
     ).join("");
     filters.dataset.ready = "1";
   }
   const rows = showcaseCategory === "All" ? tools : tools.filter(t => t.category === showcaseCategory);
   grid.innerHTML = rows.map(t =>
-    '<button class="showcase-card" onclick="openTool(\'' + esc(t.slug) + '\')">'
+    '<button class="showcase-card" onclick="openTool(\'' + escJs(t.slug) + '\')">'
     + '<div class="showcase-card-top"><span class="showcase-card-icon">' + (t.icon || "") + "</span>"
     + '<span class="showcase-card-cat">' + esc(t.category) + "</span></div>"
     + '<span class="showcase-card-name">' + esc(t.name) + "</span>"
@@ -1224,7 +1242,6 @@ function resetCreate(){
   document.getElementById('q-list').innerHTML='';
   document.getElementById('chips').innerHTML='<span style="font-size:12.5px;color:var(--dim)">No sources yet</span>';
   document.getElementById('import-url').value='';document.getElementById('import-text').value='';document.getElementById('import-status').style.display='none';
-  addQ();
 }
 function editQuiz(id){
   const quizzes=DB.get('quizzes')||[];
@@ -1272,11 +1289,11 @@ function renderQList(){
         <select class="input" style="flex:1;max-width:180px;padding:5px 8px;font-size:12px;font-weight:600" onchange="setQType(${i},this.value)">
           ${Object.entries(typeLabels).map(([value,label])=>`<option value="${value}"${qtype===value?' selected':''}>${label}</option>`).join('')}
         </select>
-        <button class="btn btn-ghost btn-icon btn-sm" onclick="removeQ(${i})" style="color:var(--dim)"></button>
+        <button class="btn btn-ghost btn-icon btn-sm" onclick="removeQ(${i})" style="color:var(--dim)" aria-label="Remove question ${i+1}" title="Remove question">✕</button>
       </div>
       <label class="label">Question</label>
       <input class="input" value="${esc(q.q)}" onchange="qDraft[${i}].q=this.value" placeholder="Enter your question..." style="margin-bottom:9px"/>
-      ${q.image?`<div style="position:relative;margin-bottom:9px;display:inline-block"><img src="${esc(q.image)}" style="max-height:120px;border-radius:var(--rs);border:1px solid var(--border)"/><button class="btn btn-ghost btn-icon btn-sm" onclick="qDraft[${i}].image='';renderQList()" style="position:absolute;top:-6px;right:-6px;background:var(--bg);border-radius:50%;padding:2px;font-size:12px"></button></div>`:''}
+      ${q.image?`<div style="position:relative;margin-bottom:9px;display:inline-block"><img src="${esc(q.image)}" style="max-height:120px;border-radius:var(--rs);border:1px solid var(--border)"/><button class="btn btn-ghost btn-icon btn-sm" onclick="qDraft[${i}].image='';renderQList()" style="position:absolute;top:-6px;right:-6px;background:var(--bg);border-radius:50%;padding:2px;font-size:12px" aria-label="Remove question image" title="Remove image">✕</button></div>`:''}
       <button class="btn btn-ghost btn-sm" onclick="document.getElementById('q-img-${i}').click()" style="margin-bottom:9px;font-size:12px"> ${q.image?'Change Image':'Add Image'}</button>
       <input type="file" id="q-img-${i}" accept="image/*" style="display:none" onchange="addQuestionImage(${i},this)"/>
       ${isWritten?`
@@ -1965,8 +1982,23 @@ function loadSettings(){
 }
 /* ── PWA install + Offline Quiz Queue ── */
 const QF_OFFLINE_QUEUE_KEY = 'qf_offline_queue';
-let qfInstallPrompt = null;
+const QF_INSTALLED_KEY = 'qf_app_installed';
+let qfInstallPrompt = window.qfDeferredInstallPrompt || null;
 let qfPwaRegistered = false;
+
+function qfHasInstalledFlag(){
+  try{ return localStorage.getItem(QF_INSTALLED_KEY) === '1'; }catch{ return false; }
+}
+function qfIsInstalledApp(){
+  return qfIsStandalone() || window.qfAppInstalled === true || qfHasInstalledFlag();
+}
+function qfMarkInstalled(){
+  window.qfAppInstalled = true;
+  qfInstallPrompt = null;
+  window.qfDeferredInstallPrompt = null;
+  try{ localStorage.setItem(QF_INSTALLED_KEY, '1'); }catch{}
+  qfRenderPwaDev();
+}
 
 function qfLoadOfflineQueue(){
   try{ return JSON.parse(localStorage.getItem(QF_OFFLINE_QUEUE_KEY) || '[]') || []; }catch{ return []; }
@@ -2008,20 +2040,27 @@ function qfIsStandalone(){
   }catch{ return false; }
 }
 function qfInstallStateText(){
-  if(qfIsStandalone()) return 'Installed — running as an app';
+  if(qfIsInstalledApp()){
+    return qfIsStandalone() ? 'Installed — running as an app' : 'Installed on this device';
+  }
   if(qfInstallPrompt) return 'Ready to install on this device';
   if(!('serviceWorker' in navigator)) return 'Use your browser menu → Install app / Add to Home screen';
   if(/iphone|ipad|ipod/i.test(navigator.userAgent || '')) return 'On iPhone/iPad: Share → Add to Home Screen';
   return 'Use your browser menu → Install app / Add to Home screen';
 }
 function qfRenderPwaDev(){
+  const installed = qfIsInstalledApp();
   const st = document.getElementById('pwa-install-status');
   if(st) st.textContent = qfInstallStateText();
   const btn = document.getElementById('pwa-install-btn');
   if(btn){
-    const installed = qfIsStandalone();
     btn.textContent = installed ? 'Installed' : (qfInstallPrompt ? 'Install app' : 'How to install');
     btn.disabled = installed;
+  }
+  const homeBtn = document.getElementById('home-install-btn');
+  if(homeBtn){
+    homeBtn.hidden = installed;
+    homeBtn.style.display = installed ? 'none' : '';
   }
   const qs = document.getElementById('pwa-queue-status');
   if(qs){
@@ -2030,22 +2069,31 @@ function qfRenderPwaDev(){
   }
 }
 async function qfInstallApp(){
-  if(qfIsStandalone()){
+  if(qfIsInstalledApp()){
     toast('QuizForge is already installed');
+    qfRenderPwaDev();
     return;
   }
   if(qfInstallPrompt){
     const promptEvent = qfInstallPrompt;
-    qfInstallPrompt = null;
     try{
-      promptEvent.prompt();
+      await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
-      if(choice && choice.outcome === 'accepted') toast('QuizForge installed');
-      else toast('Install cancelled');
+      qfInstallPrompt = null;
+      window.qfDeferredInstallPrompt = null;
+      if(choice && choice.outcome === 'accepted'){
+        qfMarkInstalled();
+        toast('QuizForge installed');
+      }else{
+        toast('Install cancelled');
+        qfRenderPwaDev();
+      }
     }catch(e){
+      qfInstallPrompt = null;
+      window.qfDeferredInstallPrompt = null;
       toast('Could not open the install prompt', 'warn');
+      qfRenderPwaDev();
     }
-    qfRenderPwaDev();
     return;
   }
   const ua = navigator.userAgent || '';
@@ -2055,11 +2103,13 @@ async function qfInstallApp(){
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   qfInstallPrompt = e;
+  window.qfDeferredInstallPrompt = e;
+  window.qfAppInstalled = false;
+  try{ localStorage.removeItem(QF_INSTALLED_KEY); }catch{}
   qfRenderPwaDev();
 });
 window.addEventListener('appinstalled', () => {
-  qfInstallPrompt = null;
-  qfRenderPwaDev();
+  qfMarkInstalled();
   toast('QuizForge installed');
 });
 window.addEventListener('online', () => { if(qfLoadOfflineQueue().length) qfFlushOfflineQueue(); qfRenderPwaDev(); });
@@ -2438,7 +2488,8 @@ function addActivity(type,text){
 }
 function toggleMenu(){const m=document.getElementById('nav-links'),b=document.getElementById('burger');if(!m)return;const open=m.classList.toggle('open');if(b){b.setAttribute('aria-expanded',open?'true':'false');b.setAttribute('aria-label',open?'Close menu':'Open menu')}}
 function closeMenu(){const m=document.getElementById('nav-links');if(m)m.classList.remove('open');const b=document.getElementById('burger');if(b){b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Open menu')}}
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function escJs(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,'\\u0027').replace(/"/g,'\\u0022').replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026')}
 
 /* Lightweight, XSS-safe Markdown + KaTeX renderer for question text/explanations. */
 function renderRichText(raw){
@@ -2908,7 +2959,7 @@ function renderStreakCard(){
           '<div class="streak-reward-info"><b>' + esc(r.daysOff) + ' days off</b>' +
           '<small>' + esc(r.colorName) + ' · ' + esc(r.milestone) + '-day streak · earned ' + esc(earned) + '</small>' +
           (used ? '<small>Used: ' + esc(r.offFrom) + ' → ' + esc(r.offTo) + '</small>' : '') + '</div>' +
-          (used ? '<span class="badge">Used</span>' : '<button class="btn btn-primary btn-sm" onclick="qfUseStreakReward(\'' + esc(r.id) + '\')">Use</button>') +
+          (used ? '<span class="badge">Used</span>' : '<button class="btn btn-primary btn-sm" onclick="qfUseStreakReward(\'' + escJs(r.id) + '\')">Use</button>') +
           '</div>';
       }).join('');
     }
@@ -3622,14 +3673,14 @@ function loadStudyLab(){
       <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
       <div class="lab-next-title">Review ${due.total} due card${due.total === 1 ? '' : 's'}</div>
       <div class="lab-next-sub">Start with <strong>${esc(first.quiz.title)}</strong> — spaced repetition keeps it in long-term memory.</div></div>
-      <button class="btn btn-primary" onclick="labReviewDue('${esc(first.quiz.id)}')">Review now</button>`;
+      <button class="btn btn-primary" onclick="labReviewDue('${escJs(first.quiz.id)}')">Review now</button>`;
   } else if(weak.length){
     const row = weak[0];
     next.innerHTML = `<div class="lab-next-icon"></div>
       <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
       <div class="lab-next-title">Practice your weakest quiz</div>
       <div class="lab-next-sub"><strong>${esc(row.title)}</strong> averages ${row.avg}% across ${row.count} attempt${row.count === 1 ? '' : 's'}.</div></div>
-      <button class="btn btn-primary" onclick="labPractice('${esc(row.quizId)}')">Practice</button>`;
+      <button class="btn btn-primary" onclick="labPractice('${escJs(row.quizId)}')">Practice</button>`;
   } else if(quizzes.length){
     next.innerHTML = `<div class="lab-next-icon"></div>
       <div class="lab-next-body"><div class="lab-next-kicker">Next best action</div>
@@ -3650,7 +3701,7 @@ function loadStudyLab(){
       <div class="lab-row-icon"></div>
       <div class="lab-row-main"><div class="lab-row-name">${esc(row.quiz.title)}</div>
         <div class="lab-row-meta">${row.due} due · ${esc(row.quiz.category || 'General')}</div></div>
-      <button class="btn btn-secondary btn-sm" onclick="labReviewDue('${esc(row.quiz.id)}')">Review</button>
+      <button class="btn btn-secondary btn-sm" onclick="labReviewDue('${escJs(row.quiz.id)}')">Review</button>
     </div>`).join('') : '<div class="lab-empty">No cards are due right now. Start a flashcard session to build your schedule.</div>';
 
   const weakList = document.getElementById('lab-weak-list');
@@ -3659,7 +3710,7 @@ function loadStudyLab(){
       <div class="lab-row-icon"></div>
       <div class="lab-row-main"><div class="lab-row-name">${esc(row.title)}</div>
         <div class="lab-row-meta">${row.avg}% average · ${row.count} attempt${row.count === 1 ? '' : 's'}</div></div>
-      <button class="btn btn-secondary btn-sm" onclick="labPractice('${esc(row.quizId)}')">Practice</button>
+      <button class="btn btn-secondary btn-sm" onclick="labPractice('${escJs(row.quizId)}')">Practice</button>
     </div>`).join('') : '<div class="lab-empty">No attempts yet. Play a quiz and your weak spots will appear here.</div>';
 
   labTimerRender();
@@ -3771,7 +3822,7 @@ function calcHistoryRender(){
   const box = document.getElementById('calc-history');
   if(!box) return;
   box.innerHTML = calcState.history.length
-    ? calcState.history.map(row => `<button class="calc-hist-row" onclick="calcReuse('${esc(row.expr)}')"><span class="calc-hist-expr">${esc(row.expr)}</span><span class="calc-hist-val">= ${esc(row.result)}</span></button>`).join('')
+    ? calcState.history.map(row => `<button class="calc-hist-row" onclick="calcReuse('${escJs(row.expr)}')"><span class="calc-hist-expr">${esc(row.expr)}</span><span class="calc-hist-val">= ${esc(row.result)}</span></button>`).join('')
     : '<div class="calc-hist-empty">Your calculations will appear here.</div>';
 }
 
@@ -4547,7 +4598,7 @@ function examShowPicker(){
       return;
     }
     list.innerHTML = pool.slice(0, 12).map(q => (
-      '<button class="exam-pick-card" onclick="examPickQuiz(\'' + esc(q.id) + '\')">' +
+      '<button class="exam-pick-card" onclick="examPickQuiz(\'' + escJs(q.id) + '\')">' +
         '<b>' + esc(q.title) + '</b>' +
         '<span>' + esc(q.category || 'General') + ' · ' + (q.questions || []).length + ' Q</span>' +
       '</button>'
@@ -7380,7 +7431,7 @@ function notesRenderList(){
     ? rows.map(note => {
         const snippet = String(note.content || '').replace(/[#*_>`\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64);
         const folder = note.folder ? `<span class="notes-row-folder">${esc(note.folder)}</span>` : '';
-        return `<button class="notes-row ${note.id === notesState.currentId ? 'active' : ''}" onclick="notesSelect('${esc(note.id)}')">
+        return `<button class="notes-row ${note.id === notesState.currentId ? 'active' : ''}" onclick="notesSelect('${escJs(note.id)}')">
           <div class="notes-row-title">${folder}${esc(note.title || 'Untitled note')}</div>
           <div class="notes-row-snippet">${esc(snippet || 'Empty note')}</div>
           <div class="notes-row-date">${new Date(note.updatedAt || Date.now()).toLocaleDateString()}</div>
@@ -7927,8 +7978,8 @@ function flowNodeMarkup(node, selected){
     ? `<rect class="flow-selection" x="${x - 6}" y="${y - 6}" width="${w + 12}" height="${h + 12}" rx="11"/>`
     : '';
   return `<g class="flow-node ${selected ? 'selected' : ''}" data-node="${esc(node.id)}" tabindex="0"
-      onpointerdown="flowStartDrag(event,'${esc(node.id)}')"
-      onkeydown="if(event.key==='Enter'){flowNodeClick('${esc(node.id)}')}">
+      onpointerdown="flowStartDrag(event,'${escJs(node.id)}')"
+      onkeydown="if(event.key==='Enter'){flowNodeClick('${escJs(node.id)}')}">
     ${selectedRing}
     ${shape}
     <text text-anchor="middle">${text}</text>
@@ -8053,8 +8104,8 @@ function flowRenderInspector(){
         const direction = edge.from === node.id ? '→' : '←';
         return `<div class="flow-edge-row">
           <span>${direction} ${esc((flowNodeById(other) || {}).text || 'Node')}</span>
-          <input class="input" style="width:78px;padding:4px 6px;font-size:10.5px" value="${esc(edge.label)}" placeholder="label" oninput="flowEdgeLabel('${esc(edge.id)}',this.value)"/>
-          <button class="btn btn-ghost btn-sm" onclick="flowDeleteEdge('${esc(edge.id)}')"></button>
+          <input class="input" style="width:78px;padding:4px 6px;font-size:10.5px" value="${esc(edge.label)}" placeholder="label" oninput="flowEdgeLabel('${escJs(edge.id)}',this.value)"/>
+          <button class="btn btn-ghost btn-sm" onclick="flowDeleteEdge('${escJs(edge.id)}')"></button>
         </div>`;
       }).join('') : '<div class="flow-inspector-empty">No connections yet.</div>'}
     </div>`;
@@ -10577,7 +10628,7 @@ function readerRenderCheck(){
           <label>
             <input type="radio" name="sr-q-${questionIndex}" value="${esc(option)}"
               ${readerState.answers[questionIndex] === option ? 'checked' : ''}
-              onchange="readerSetAnswer(${questionIndex},'${esc(option)}')"/>
+              onchange="readerSetAnswer(${questionIndex},'${escJs(option)}')"/>
             <span>${esc(option)}</span>
           </label>`).join('')}
       </div>
@@ -11365,7 +11416,7 @@ function dlyRender(){
     list.innerHTML = items.length
       ? items.map(item => `
         <label class="dly-item ${item.done ? 'done' : ''}">
-          <input type="checkbox" ${item.done ? 'checked' : ''} onchange="dlyToggle('${esc(item.id)}')"/>
+          <input type="checkbox" ${item.done ? 'checked' : ''} onchange="dlyToggle('${escJs(item.id)}')"/>
           <span class="dly-item-body">
             <span class="dly-item-label">${esc(item.label)}</span>
             <span class="dly-item-sub">${esc(item.sub || '')}</span>
@@ -11518,7 +11569,7 @@ function tplRenderFilters(){
   const box = document.getElementById('tpl-filters');
   if(!box) return;
   box.innerHTML = TPL_CATEGORIES.map(cat =>
-    `<button class="pill${cat === tplState.category ? ' active' : ''}" onclick="tplSetCategory('${esc(cat)}')">${esc(cat)}</button>`
+    `<button class="pill${cat === tplState.category ? ' active' : ''}" onclick="tplSetCategory('${escJs(cat)}')">${esc(cat)}</button>`
   ).join('');
 }
 
@@ -11553,8 +11604,8 @@ function tplRender(){
         <div class="tpl-card-name">${esc(tpl.name)}</div>
         <div class="tpl-card-desc">${esc(tpl.desc)}</div>
         <div class="tpl-card-actions">
-          <button class="btn btn-primary btn-sm" onclick="tplPreview('${esc(tpl.id)}')">Preview</button>
-          <button class="btn btn-secondary btn-sm" onclick="tplOpen('${esc(tpl.id)}')">Open in ${esc(tplTargetLabel(tpl.target))}</button>
+          <button class="btn btn-primary btn-sm" onclick="tplPreview('${escJs(tpl.id)}')">Preview</button>
+          <button class="btn btn-secondary btn-sm" onclick="tplOpen('${escJs(tpl.id)}')">Open in ${esc(tplTargetLabel(tpl.target))}</button>
         </div>
       </div>`).join('')
     : '<div class="tpl-saved-empty">No templates match that search.</div>';
@@ -15157,11 +15208,11 @@ function acaModuleHTML(m, mi){
   return '<div class="aca-module">' +
     '<div class="aca-mod-head">' +
       '<span class="aca-mod-num">' + (mi + 1) + '</span>' +
-      '<input class="aca-title-input" value="' + esc(m.title || '') + '" oninput="acaEditModule(\'' + esc(m.id) + '\',\'title\',this.value)" placeholder="Module title"/>' +
-      '<button class="btn btn-ghost btn-sm" onclick="acaAddLesson(\'' + esc(m.id) + '\')">+ Lesson</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveModule(\'' + esc(m.id) + '\')" title="Remove module"></button>' +
+      '<input class="aca-title-input" value="' + esc(m.title || '') + '" oninput="acaEditModule(\'' + escJs(m.id) + '\',\'title\',this.value)" placeholder="Module title"/>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaAddLesson(\'' + escJs(m.id) + '\')">+ Lesson</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveModule(\'' + escJs(m.id) + '\')" title="Remove module"></button>' +
     '</div>' +
-    '<input class="aca-mod-sum" value="' + esc(m.summary || '') + '" oninput="acaEditModule(\'' + esc(m.id) + '\',\'summary\',this.value)" placeholder="One-line module summary"/>' +
+    '<input class="aca-mod-sum" value="' + esc(m.summary || '') + '" oninput="acaEditModule(\'' + escJs(m.id) + '\',\'summary\',this.value)" placeholder="One-line module summary"/>' +
     '<div class="aca-lessons">' + (count ? lessons : '<div class="mail-empty">No lessons in this module yet.</div>') + '</div>' +
   '</div>';
 }
@@ -15172,10 +15223,10 @@ function acaLessonHTML(m, l){
   const body = open ? acaLessonBodyHTML(m, l) : '';
   return '<div class="aca-lesson' + (open ? ' open' : '') + '">' +
     '<div class="aca-les-head">' +
-      '<button class="aca-chev" onclick="acaToggleLesson(\'' + esc(l.id) + '\')" aria-label="Toggle lesson">' + (open ? '▾' : '▸') + '</button>' +
-      '<input class="aca-les-title" value="' + esc(l.title || '') + '" oninput="acaEditLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',\'title\',this.value)" placeholder="Lesson title"/>' +
+      '<button class="aca-chev" onclick="acaToggleLesson(\'' + escJs(l.id) + '\')" aria-label="Toggle lesson">' + (open ? '▾' : '▸') + '</button>' +
+      '<input class="aca-les-title" value="' + esc(l.title || '') + '" oninput="acaEditLesson(\'' + escJs(m.id) + '\',\'' + escJs(l.id) + '\',\'title\',this.value)" placeholder="Lesson title"/>' +
       '<span class="aca-les-meta">' + (parseInt(l.minutes, 10) || 20) + ' min · ' + quizCount + ' Q' + (l.content ? ' · ' : '') + '</span>' +
-      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\')" title="Remove lesson"></button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="acaRemoveLesson(\'' + escJs(m.id) + '\',\'' + escJs(l.id) + '\')" title="Remove lesson"></button>' +
     '</div>' + body +
   '</div>';
 }
@@ -15186,11 +15237,11 @@ function acaLessonBodyHTML(m, l){
   const content = l.content
     ? '<div class="aca-content">' + esc(l.content) + '</div>'
     : '<div class="mail-empty">This lesson has no written content yet. Use “ Write lesson” to generate it.</div>';
-  const write = '<button class="btn btn-secondary btn-sm" onclick="acaWriteLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\')"> ' + (l.content ? 'Rewrite lesson' : 'Write lesson') + '</button>';
+  const write = '<button class="btn btn-secondary btn-sm" onclick="acaWriteLesson(\'' + escJs(m.id) + '\',\'' + escJs(l.id) + '\')"> ' + (l.content ? 'Rewrite lesson' : 'Write lesson') + '</button>';
   return '<div class="aca-les-body">' +
     '<label class="conv-field"><span>Objectives (one per line)</span>' +
-      '<textarea class="textarea aca-obj" oninput="acaEditObjectives(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',this.value)">' + esc((l.objectives || []).join('\n')) + '</textarea></label>' +
-    '<label class="conv-field"><span>Minutes</span><input class="input aca-min" type="number" min="1" max="600" value="' + (parseInt(l.minutes, 10) || 20) + '" oninput="acaEditLesson(\'' + esc(m.id) + '\',\'' + esc(l.id) + '\',\'minutes\',this.value)"/></label>' +
+      '<textarea class="textarea aca-obj" oninput="acaEditObjectives(\'' + escJs(m.id) + '\',\'' + escJs(l.id) + '\',this.value)">' + esc((l.objectives || []).join('\n')) + '</textarea></label>' +
+    '<label class="conv-field"><span>Minutes</span><input class="input aca-min" type="number" min="1" max="600" value="' + (parseInt(l.minutes, 10) || 20) + '" oninput="acaEditLesson(\'' + escJs(m.id) + '\',\'' + escJs(l.id) + '\',\'minutes\',this.value)"/></label>' +
     content +
     (terms ? '<div class="sum-block-title">Key terms</div><div class="aca-terms">' + terms + '</div>' : '') +
     (practice ? '<div class="sum-block-title">Practice</div><ul class="sum-points">' + practice + '</ul>' : '') +
@@ -15476,7 +15527,7 @@ function crCardHTML(c){
     '<div class="cr-card-title">' + esc(c.title) + '</div>' +
     '<div class="cr-card-desc">' + esc((c.description || '').slice(0, 140)) + '</div>' +
     '<div class="cr-card-meta">' + (s.lessons || 0) + ' lessons · ' + (s.hours || 0) + 'h · ' + (s.questions || 0) + ' quiz Q · ' + (c.enrollCount || 0) + ' enrolled</div>' +
-    '<div class="cr-card-foot"><button class="btn btn-primary btn-sm" onclick="crOpen(\'' + esc(c.slug) + '\')">Open course →</button></div>' +
+    '<div class="cr-card-foot"><button class="btn btn-primary btn-sm" onclick="crOpen(\'' + escJs(c.slug) + '\')">Open course →</button></div>' +
   '</div>';
 }
 
@@ -15504,15 +15555,15 @@ function crItemHTML(c){
   const badge = status === 'published' ? 'badge-gold' : '';
   let actions = '';
   if(status === 'published'){
-    actions += '<button class="btn btn-ghost btn-sm" onclick="crOpen(\'' + esc(c.slug) + '\')">Open</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="crCopyLink(\'' + esc(c.slug) + '\')"> Link</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="crUnpublish(\'' + esc(c.id) + '\')">Unpublish</button>';
+    actions += '<button class="btn btn-ghost btn-sm" onclick="crOpen(\'' + escJs(c.slug) + '\')">Open</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="crCopyLink(\'' + escJs(c.slug) + '\')"> Link</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="crUnpublish(\'' + escJs(c.id) + '\')">Unpublish</button>';
   }else{
-    actions += '<button class="btn btn-primary btn-sm" onclick="crPublish(\'' + esc(c.id) + '\')">Publish</button>';
+    actions += '<button class="btn btn-primary btn-sm" onclick="crPublish(\'' + escJs(c.id) + '\')">Publish</button>';
   }
-  actions += '<button class="btn btn-ghost btn-sm" onclick="crEdit(\'' + esc(c.id) + '\')"> Edit</button>' +
-    '<button class="btn btn-ghost btn-sm" onclick="crRoster(\'' + esc(c.id) + '\')"> Roster</button>' +
-    '<button class="btn btn-ghost btn-sm" onclick="crDelete(\'' + esc(c.id) + '\')"></button>';
+  actions += '<button class="btn btn-ghost btn-sm" onclick="crEdit(\'' + escJs(c.id) + '\')"> Edit</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="crRoster(\'' + escJs(c.id) + '\')"> Roster</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="crDelete(\'' + escJs(c.id) + '\')"></button>';
   return '<div class="mail-item">' +
     '<div class="mail-item-top"><span class="mail-item-sub">' + esc(c.title) + '</span><span class="badge ' + badge + '">' + esc(status) + '</span></div>' +
     '<div class="mail-item-meta">' + (s.modules || 0) + ' modules · ' + (s.lessons || 0) + ' lessons · ' + (c.enrollCount || 0) + ' enrolled</div>' +
@@ -15719,7 +15770,7 @@ function crsLessonHTML(m, l){
     : '';
   return '<div class="crs-lesson' + (done ? ' done' : '') + '">' +
     '<div class="crs-les-head">' +
-      '<label class="crs-check"><input type="checkbox"' + (done ? ' checked' : '') + ' onchange="crsToggle(\'' + esc(l.id) + '\',this.checked)"/><span></span></label>' +
+      '<label class="crs-check"><input type="checkbox"' + (done ? ' checked' : '') + ' onchange="crsToggle(\'' + escJs(l.id) + '\',this.checked)"/><span></span></label>' +
       '<div class="crs-les-title">' + esc(l.title) + '</div>' +
       '<span class="aca-les-meta">' + (parseInt(l.minutes, 10) || 20) + ' min</span>' +
     '</div>' +
@@ -15743,7 +15794,7 @@ function crsQuizHTML(l, m, lesson){
         '<li' + (correct.indexOf(oi) >= 0 ? ' data-correct="1"' : '') + '>' + esc(o) + '</li>').join('') + '</ul>';
     }
     return '<div class="aca-quiz-q"><div class="aca-quiz-prompt">' + (qi + 1) + '. ' + esc(q.q) + '</div>' + opts +
-      '<button class="btn btn-ghost btn-sm" onclick="crsReveal(\'' + esc(qid) + '\')"> Reveal</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="crsReveal(\'' + escJs(qid) + '\')"> Reveal</button>' +
       (q.explanation ? '<div class="aca-quiz-exp" id="' + esc(qid) + '-exp" style="display:none">' + esc(q.explanation) + '</div>' : '') +
     '</div>';
   }).join('') + '</div>';
@@ -15849,7 +15900,7 @@ function crsShowCert(code){
     '<div class="crs-cert-name">' + esc(crsState.name || 'Learner') + '</div>' +
     '<div class="crs-cert-course">' + esc(title) + '</div>' +
     '<div class="crs-cert-code">Code <b>' + esc(code) + '</b></div>' +
-    '<div class="crs-cert-actions"><button class="btn btn-secondary btn-sm" onclick="crsCopyCert(\'' + esc(code) + '\')"> Copy verify link</button></div>' +
+    '<div class="crs-cert-actions"><button class="btn btn-secondary btn-sm" onclick="crsCopyCert(\'' + escJs(code) + '\')"> Copy verify link</button></div>' +
   '</div>';
 }
 
@@ -15950,7 +16001,7 @@ async function clsLoadMyAssignments(){
       else if(a.isOverdue) badge = '<span class="badge badge-red">Overdue</span>';
       const scoreTxt = (a.status === 'graded' && a.score != null) ? (' · ' + a.score + '/' + (a.total || a.points) + ' pts') : '';
       const startBtn = a.quizId
-        ? '<button class="btn btn-primary btn-sm" onclick="openDetail(\'' + esc(a.quizId) + '\')">▶ Start quiz</button>'
+        ? '<button class="btn btn-primary btn-sm" onclick="openDetail(\'' + escJs(a.quizId) + '\')">▶ Start quiz</button>'
         : '';
       return '<div class="cls-asg">' +
         '<div class="cls-asg-head"><b>' + esc(a.title) + '</b> ' + badge + '</div>' +
@@ -15961,7 +16012,7 @@ async function clsLoadMyAssignments(){
         (a.instructions ? '<div class="cls-asg-inst">' + esc(a.instructions) + '</div>' : '') +
         (a.feedback ? '<div class="gclass-muted">Feedback: ' + esc(a.feedback) + '</div>' : '') +
         '<div class="cls-asg-actions">' + startBtn +
-          '<button class="btn btn-ghost btn-sm" onclick="clsOpen(\'' + esc(a.classroomId) + '\')">Open class</button>' +
+          '<button class="btn btn-ghost btn-sm" onclick="clsOpen(\'' + escJs(a.classroomId) + '\')">Open class</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -16014,7 +16065,7 @@ function clsCardHTML(c){
   const archived = c.status !== 'active' ? '<span class="badge badge-red">archived</span>' : '';
   const code = c.role === 'teacher' && c.joinCode
     ? '<div class="cls-code">Code <b>' + esc(c.joinCode) + '</b></div>' : '';
-  return '<div class="cls-card" onclick="clsOpen(\'' + esc(c.id) + '\')">' +
+  return '<div class="cls-card" onclick="clsOpen(\'' + escJs(c.id) + '\')">' +
     '<div class="cls-card-top"><span class="badge badge-gold">' + esc(c.subject || 'Class') + '</span>' + archived + '</div>' +
     '<div class="cls-card-title">' + esc(c.name) + '</div>' +
     '<div class="cls-card-meta">' + (c.memberCount||0) + ' students · ' + (c.assignmentCount||0) + ' assignments</div>' +
@@ -16106,7 +16157,7 @@ function clsRenderDetail(){
   '</div>' +
   (c.description ? '<p class="cls-desc">' + esc(c.description) + '</p>' : '') +
   (isTeacher && c.joinCode ? '<div class="cls-code-bar"><span>Join code</span><b>' + esc(c.joinCode) + '</b>' +
-    '<button class="btn btn-ghost btn-sm" onclick="clsCopyCode(\'' + esc(c.joinCode) + '\')"> Copy</button></div>' : '') +
+    '<button class="btn btn-ghost btn-sm" onclick="clsCopyCode(\'' + escJs(c.joinCode) + '\')"> Copy</button></div>' : '') +
   (isTeacher ? gclassPanelHTML(c) : '') +
   (isTeacher ? clsTeacherSections(c) : clsStudentSections(c));
   det.innerHTML = html;
@@ -16165,11 +16216,11 @@ function clsTeacherSections(c){
         if(gc){
           gcActions =
             (gcLink ? '<a class="btn btn-ghost btn-sm" href="' + esc(gcLink) + '" target="_blank" rel="noopener">↗ Classroom</a>' : '') +
-            '<button class="btn btn-secondary btn-sm" onclick="gclassSyncAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')"> Sync grades</button>' +
-            '<button class="btn btn-secondary btn-sm" onclick="gclassPushGrades(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')"> Push grades</button>' +
-            '<button class="btn btn-ghost btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\',true)">Update post</button>';
+            '<button class="btn btn-secondary btn-sm" onclick="gclassSyncAssignment(\'' + escJs(c.id) + '\',\'' + escJs(a.id) + '\')"> Sync grades</button>' +
+            '<button class="btn btn-secondary btn-sm" onclick="gclassPushGrades(\'' + escJs(c.id) + '\',\'' + escJs(a.id) + '\')"> Push grades</button>' +
+            '<button class="btn btn-ghost btn-sm" onclick="gclassPostAssignment(\'' + escJs(c.id) + '\',\'' + escJs(a.id) + '\',true)">Update post</button>';
         }else{
-          gcActions = '<button class="btn btn-secondary btn-sm" onclick="gclassPostAssignment(\'' + esc(c.id) + '\',\'' + esc(a.id) + '\')"> Post to Google Classroom</button>';
+          gcActions = '<button class="btn btn-secondary btn-sm" onclick="gclassPostAssignment(\'' + escJs(c.id) + '\',\'' + escJs(a.id) + '\')"> Post to Google Classroom</button>';
         }
       }
       const rows = members.length ? members.map(m => {
@@ -16180,7 +16231,7 @@ function clsTeacherSections(c){
           '<span class="cls-grade-name">' + esc(m.name) + '</span>' +
           '<input class="input cls-score" id="clsg-score-' + esc(a.id) + '-' + m.id + '" type="number" min="0" value="' + score + '" placeholder="/ ' + a.points + '"/>' +
           '<input class="input" id="clsg-fb-' + esc(a.id) + '-' + m.id + '" value="' + esc(fb) + '" placeholder="Feedback"/>' +
-          '<button class="btn btn-primary btn-sm" onclick="clsSaveGrade(\'' + esc(a.id) + '\',' + m.id + ')">Save</button>' +
+          '<button class="btn btn-primary btn-sm" onclick="clsSaveGrade(\'' + escJs(a.id) + '\',' + m.id + ')">Save</button>' +
         '</div>';
       }).join('') : '<div class="mail-empty">Add students first.</div>';
       return '<div class="cls-asg">' +
@@ -16191,9 +16242,9 @@ function clsTeacherSections(c){
           (a.average == null ? '—' : a.average + '%') + '</div>' +
         gcMeta +
         '<div class="cls-asg-actions">' +
-          '<button class="btn btn-secondary btn-sm" onclick="clsToggleGrade(\'' + esc(a.id) + '\')">Grade</button>' +
+          '<button class="btn btn-secondary btn-sm" onclick="clsToggleGrade(\'' + escJs(a.id) + '\')">Grade</button>' +
           gcActions +
-          '<button class="btn btn-ghost btn-sm" onclick="clsDeleteAssignment(\'' + esc(a.id) + '\')">Delete</button>' +
+          '<button class="btn btn-ghost btn-sm" onclick="clsDeleteAssignment(\'' + escJs(a.id) + '\')">Delete</button>' +
         '</div>' +
         '<div class="cls-grade" id="cls-grade-' + esc(a.id) + '" style="display:none">' + rows + '</div>' +
       '</div>';
@@ -16259,7 +16310,7 @@ function clsStudentSections(c){
           (score ? ' · ' + score : '') + '</div>' +
         (a.quizId ? '<div class="cls-asg-meta">Quiz: <a href="/quiz/' + encodeURIComponent(a.quizId) + '">open quiz</a></div>' : '') +
         fb +
-        (status !== 'graded' ? '<div class="cls-asg-actions"><button class="btn btn-primary btn-sm" onclick="clsSubmit(\'' + esc(a.id) + '\')">' +
+        (status !== 'graded' ? '<div class="cls-asg-actions"><button class="btn btn-primary btn-sm" onclick="clsSubmit(\'' + escJs(a.id) + '\')">' +
           (s ? 'Update hand-in' : 'Mark as done') + '</button></div>' : '') +
       '</div>';
     }).join('');
@@ -16544,7 +16595,7 @@ function gclassPanelHTML(c){
         '<span class="gclass-muted">Connected' + (email ? ' as ' + esc(email) : '') + '</span></div>' +
       '<p class="gclass-hint">Link this class to one of your Google Classroom courses to post assignments and import students.</p>' +
       '<div class="gclass-row"><select class="input" id="gclass-course-select"><option value="">Loading courses…</option></select>' +
-        '<button class="btn btn-primary btn-sm" onclick="gclassLink(\'' + esc(c.id) + '\')">Link course</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="gclassLink(\'' + escJs(c.id) + '\')">Link course</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="gclassLoadCourses(true)" title="Refresh Google courses">↻</button></div>' +
       '<div id="gclass-course-note" class="gclass-muted"></div></div>';
   }
@@ -16559,8 +16610,8 @@ function gclassPanelHTML(c){
     '</div>' +
     '<p class="gclass-hint">Import the Google roster, then post any assignment below. “Sync grades” pulls completion and marks from Google Classroom back into this class.</p>' +
     '<div class="gclass-actions">' +
-      '<button class="btn btn-secondary btn-sm" onclick="gclassImportRoster(\'' + esc(c.id) + '\')"> Import Google roster</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="gclassUnlink(\'' + esc(c.id) + '\')">Unlink</button>' +
+      '<button class="btn btn-secondary btn-sm" onclick="gclassImportRoster(\'' + escJs(c.id) + '\')"> Import Google roster</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="gclassUnlink(\'' + escJs(c.id) + '\')">Unlink</button>' +
     '</div></div>';
 }
 
@@ -16795,18 +16846,18 @@ function schedRenderList(){
         return link ? '<a class="sched-source" href="' + esc(link) + '" target="_blank" rel="noopener">' + label + '</a>' : '<span class="sched-source">' + label + '</span>';
       }).join('') + '</div>' : '') +
       '<div class="sched-actions">' +
-        '<button class="btn btn-primary btn-sm" onclick="schedBuild(\'' + esc(s.id) + '\')">' + (s.lastInsufficient ? 'Try again' : 'Build now') + '</button>' +
-        (s.lastQuizId ? '<button class="btn btn-secondary btn-sm" onclick="schedOpenQuiz(\'' + esc(s.lastQuizId) + '\')">Open quiz</button>' : '') +
-        '<button class="btn btn-ghost btn-sm" onclick="schedSkip(\'' + esc(s.id) + '\')">Skip suggestion</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="schedToggle(\'' + esc(s.id) + '\',' + (s.enabled ? 'false' : 'true') + ')">' + (s.enabled ? 'Turn off' : 'Turn on') + '</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="schedDelete(\'' + esc(s.id) + '\')">Delete</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="schedBuild(\'' + escJs(s.id) + '\')">' + (s.lastInsufficient ? 'Try again' : 'Build now') + '</button>' +
+        (s.lastQuizId ? '<button class="btn btn-secondary btn-sm" onclick="schedOpenQuiz(\'' + escJs(s.lastQuizId) + '\')">Open quiz</button>' : '') +
+        '<button class="btn btn-ghost btn-sm" onclick="schedSkip(\'' + escJs(s.id) + '\')">Skip suggestion</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="schedToggle(\'' + escJs(s.id) + '\',' + (s.enabled ? 'false' : 'true') + ')">' + (s.enabled ? 'Turn off' : 'Turn on') + '</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="schedDelete(\'' + escJs(s.id) + '\')">Delete</button>' +
       '</div>' +
       '<div class="sched-edit">' +
         '<label>Weeks<input class="input" id="sched-weeks-' + esc(s.id) + '" type="number" min="1" max="12" value="' + s.weeks + '"/></label>' +
         '<label>Every<select class="input" id="sched-freq-' + esc(s.id) + '">' +
           [1,2,3,4].map(n => '<option value="' + n + '"' + (Number(s.frequencyWeeks) === n ? ' selected' : '') + '>' + n + ' week' + (n === 1 ? '' : 's') + '</option>').join('') +
         '</select></label>' +
-        '<button class="btn btn-secondary btn-sm" onclick="schedUpdate(\'' + esc(s.id) + '\')">Save changes</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="schedUpdate(\'' + escJs(s.id) + '\')">Save changes</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -16824,7 +16875,7 @@ function schedShowResult(d){
   } else if(quiz){
     html += '<h3>' + esc(quiz.title || 'Suggested quiz ready') + '</h3>' +
       '<p>' + esc(message || 'Built from your Google Classroom material.') + ' · ' + ((quiz.questions && quiz.questions.length) || 0) + ' questions</p>' +
-      '<div class="sched-actions"><button class="btn btn-primary btn-sm" onclick="schedOpenQuiz(\'' + esc(quiz.id) + '\')">Open quiz</button></div>';
+      '<div class="sched-actions"><button class="btn btn-primary btn-sm" onclick="schedOpenQuiz(\'' + escJs(quiz.id) + '\')">Open quiz</button></div>';
   } else {
     html += '<h3>Build result</h3><p>' + esc(message || 'No quiz was generated.') + '</p>';
   }
@@ -17077,9 +17128,9 @@ function parLinkCard(l, side){
       (l.classroomCount != null ? ' · ' + l.classroomCount + ' classes' : '') +
       (l.quizAverage != null ? ' · quiz avg ' + l.quizAverage + '%' : '') + '</div>' +
     '<div class="mail-item-actions">' +
-      '<button class="btn btn-secondary btn-sm" onclick="parOpenChild(\'' + esc(l.id) + '\')">Open</button>' +
-      (side === 'parent' ? '' : (l.status !== 'revoked' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(l.id) + '\',\'' + (l.status === 'active' ? 'paused' : 'active') + '\')">' + pauseLabel + '</button>' : '')) +
-      (side === 'child' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(l.id) + '\',\'revoked\')">Revoke</button>' : '') +
+      '<button class="btn btn-secondary btn-sm" onclick="parOpenChild(\'' + escJs(l.id) + '\')">Open</button>' +
+      (side === 'parent' ? '' : (l.status !== 'revoked' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + escJs(l.id) + '\',\'' + (l.status === 'active' ? 'paused' : 'active') + '\')">' + pauseLabel + '</button>' : '')) +
+      (side === 'child' ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + escJs(l.id) + '\',\'revoked\')">Revoke</button>' : '') +
     '</div>' +
   '</div>';
 }
@@ -17173,11 +17224,11 @@ function parRenderChild(){
   let html = '<div class="cls-detail-head"><button class="btn btn-ghost btn-sm" onclick="parBack()">← Back</button><span style="flex:1"></span>';
   if(role === 'parent' && status !== 'revoked'){
     html += status === 'active'
-      ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'paused\')">⏸ Pause access</button>'
-      : '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'active\')">▶ Resume access</button>';
+      ? '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + escJs(c.id) + '\',\'paused\')">⏸ Pause access</button>'
+      : '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + escJs(c.id) + '\',\'active\')">▶ Resume access</button>';
   }
   if(role === 'student' && status !== 'revoked'){
-    html += '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + esc(c.id) + '\',\'revoked\')">Revoke access</button>';
+    html += '<button class="btn btn-ghost btn-sm" onclick="parSetStatus(\'' + escJs(c.id) + '\',\'revoked\')">Revoke access</button>';
   }
   html += '</div>' +
     '<div class="cls-detail-title">' + esc(student.displayName || student.username || 'Student') + '</div>' +
@@ -17321,7 +17372,7 @@ function comRenderTags(){
   const side = document.getElementById('com-side-tags');
   const tags = comState.tags || [];
   const chips = tags.map(t =>
-    '<button class="com-tag' + (comState.tag === t.tag ? ' active' : '') + '" onclick="comSetTag(\'' + esc(t.tag) + '\')">#' +
+    '<button class="com-tag' + (comState.tag === t.tag ? ' active' : '') + '" onclick="comSetTag(\'' + escJs(t.tag) + '\')">#' +
       esc(t.tag) + ' <span>' + (t.count || 0) + '</span></button>').join('');
   if(bar){
     bar.innerHTML = (comState.tag
@@ -17401,7 +17452,7 @@ function comAuthor(author){
     return '<span class="com-author"><span class="com-av">?</span><span class="com-author-name">Deleted user</span></span>';
   }
   const name = author.displayName || author.username;
-  return '<button class="com-author" onclick="comOpenProfile(\'' + esc(author.username) + '\')">' +
+  return '<button class="com-author" onclick="comOpenProfile(\'' + escJs(author.username) + '\')">' +
     '<span class="com-av">' + esc(String(name).charAt(0).toUpperCase()) + '</span>' +
     '<span class="com-author-name">' + esc(name) + '</span>' +
     '<span class="com-author-handle">@' + esc(author.username) + '</span>' +
@@ -17410,7 +17461,7 @@ function comAuthor(author){
 
 function comTagChips(tags){
   return (tags || []).map(tag =>
-    '<button class="com-tag" onclick="comSetTag(\'' + esc(tag) + '\')">#' + esc(tag) + '</button>').join('');
+    '<button class="com-tag" onclick="comSetTag(\'' + escJs(tag) + '\')">#' + esc(tag) + '</button>').join('');
 }
 
 function comPollHTML(post){
@@ -17436,19 +17487,19 @@ function comPostActions(post, inDetail){
   let html = '<button class="com-act' + (post.likedByMe ? ' active' : '') + '" onclick="comToggleLike(\'' +
     esc(post.id) + '\')">' + (post.likedByMe ? '' : '') + ' ' + (post.likeCount || 0) + '</button>';
   if(!inDetail){
-    html += '<button class="com-act" onclick="comOpenPost(\'' + esc(post.id) + '\')"> ' + (post.replyCount || 0) + '</button>';
+    html += '<button class="com-act" onclick="comOpenPost(\'' + escJs(post.id) + '\')"> ' + (post.replyCount || 0) + '</button>';
   }
   if(!post.mine){
-    html += '<button class="com-act" onclick="comReport(\'post\',\'' + esc(post.id) + '\')"> Report</button>';
+    html += '<button class="com-act" onclick="comReport(\'post\',\'' + escJs(post.id) + '\')"> Report</button>';
   }
   if(post.mine){
-    html += '<button class="com-act" onclick="comEditPost(\'' + esc(post.id) + '\')"> Edit</button>';
+    html += '<button class="com-act" onclick="comEditPost(\'' + escJs(post.id) + '\')"> Edit</button>';
   }
   if(post.mine || admin){
-    html += '<button class="com-act" onclick="comDeletePost(\'' + esc(post.id) + '\')"> Delete</button>';
+    html += '<button class="com-act" onclick="comDeletePost(\'' + escJs(post.id) + '\')"> Delete</button>';
   }
   if(admin){
-    html += '<button class="com-act" onclick="comPinPost(\'' + esc(post.id) + '\')">' +
+    html += '<button class="com-act" onclick="comPinPost(\'' + escJs(post.id) + '\')">' +
       (post.pinned ? ' Unpin' : ' Pin') + '</button>';
   }
   return html;
@@ -17459,7 +17510,7 @@ function comPostCard(post, inDetail){
   const status = post.status && post.status !== 'visible'
     ? '<span class="badge badge-red">' + esc(post.status) + '</span>' : '';
   const title = post.title
-    ? '<div class="com-post-title" onclick="comOpenPost(\'' + esc(post.id) + '\')">' + esc(post.title) + '</div>' : '';
+    ? '<div class="com-post-title" onclick="comOpenPost(\'' + escJs(post.id) + '\')">' + esc(post.title) + '</div>' : '';
   const body = post.body
     ? '<div class="com-post-body">' + esc(comExcerpt(post.body, inDetail ? 20000 : 520)) + '</div>' : '';
   const poll = post.kind === 'poll' ? comPollHTML(post) : '';
@@ -17566,7 +17617,7 @@ function comRenderDetail(){
       '<button class="btn btn-ghost btn-sm" onclick="comBackToFeed()">← Back to feed</button>' +
       '<span style="flex:1"></span>' +
       (comIsAdmin()
-        ? '<button class="btn btn-ghost btn-sm" onclick="comPinPost(\'' + esc(post.id) + '\')">' +
+        ? '<button class="btn btn-ghost btn-sm" onclick="comPinPost(\'' + escJs(post.id) + '\')">' +
           (post.pinned ? ' Unpin' : ' Pin') + '</button>' : '') +
     '</div>' +
     comPostCard(post, true) +
@@ -17944,8 +17995,8 @@ function comRenderModeration(){
       '<b>' + esc(post.title || 'Untitled post') + '</b>' +
       '<div class="com-mod-target">' + esc(post.body || '') + '</div>' +
       '<div class="com-actions">' +
-        '<button class="btn btn-secondary btn-sm" onclick="comSetPostStatus(\'' + esc(post.id) + '\',\'restore\')">Restore</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="comSetPostStatus(\'' + esc(post.id) + '\',\'remove\')">Remove</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="comSetPostStatus(\'' + escJs(post.id) + '\',\'restore\')">Restore</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="comSetPostStatus(\'' + escJs(post.id) + '\',\'remove\')">Remove</button>' +
       '</div>' +
     '</div>').join('');
   box.innerHTML = '<div class="com-detail-head">' +
@@ -18089,7 +18140,7 @@ function studyRenderList(){
   }
   grid.innerHTML = srState.list.map(room => {
     const closed = room.status !== 'open';
-    return `<div class="study-room-card${closed ? ' closed' : ''}" onclick="studyOpen('${esc(room.id)}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'){studyOpen('${esc(room.id)}')}">
+    return `<div class="study-room-card${closed ? ' closed' : ''}" onclick="studyOpen('${escJs(room.id)}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'){studyOpen('${escJs(room.id)}')}">
       <div class="study-room-card-top">
         <span class="study-room-card-name">${esc(room.name)}</span>
         <span class="badge ${closed ? 'badge-dim' : 'badge-gold'}">${closed ? 'Closed' : 'Open'}</span>
@@ -18616,7 +18667,7 @@ function liveRenderRecent(data){
     const list = Array.isArray(data.hosted) ? data.hosted : [];
     hosted.innerHTML = list.length
       ? '<div class="live-recent-title">Your hosted games</div>' + list.map(item =>
-          `<button class="live-recent-item" onclick="liveOpenHosted('${esc(item.code)}')">
+          `<button class="live-recent-item" onclick="liveOpenHosted('${escJs(item.code)}')">
             <span class="live-recent-code">${esc(item.code)}</span>
             <span class="live-recent-name">${esc(item.quizTitle || 'Live quiz')}</span>
             <span class="live-recent-meta">${item.status === 'lobby' ? 'Lobby' : item.status === 'active' ? 'Live now' : 'Finished'} · ${Number(item.playerCount || 0)} players →</span>
@@ -18628,7 +18679,7 @@ function liveRenderRecent(data){
     const list = Array.isArray(data.joined) ? data.joined.filter(item => tokens[item.code]) : [];
     joined.innerHTML = list.length
       ? '<div class="live-recent-title">Games you joined</div>' + list.map(item =>
-          `<button class="live-recent-item" onclick="liveOpenJoined('${esc(item.code)}')">
+          `<button class="live-recent-item" onclick="liveOpenJoined('${escJs(item.code)}')">
             <span class="live-recent-code">${esc(item.code)}</span>
             <span class="live-recent-name">${esc(item.quizTitle || 'Live quiz')}</span>
             <span class="live-recent-meta">${item.status === 'lobby' ? 'Lobby' : item.status === 'active' ? 'Live now' : 'Finished'} →</span>
@@ -19308,10 +19359,10 @@ function hubRenderSaved(){
   }
   host.innerHTML = packs.map(p => (
     '<div class="hub-saved-card">' +
-      '<button onclick="hubOpenPack(\'' + esc(p.id) + '\')"><b>' + esc(p.title) + '</b><small>' +
+      '<button onclick="hubOpenPack(\'' + escJs(p.id) + '\')"><b>' + esc(p.title) + '</b><small>' +
       esc(String(p.source || '').length + ' chars · ' + new Date(p.updatedAt || Date.now()).toLocaleDateString()) +
       '</small></button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="hubDeletePack(\'' + esc(p.id) + '\')" title="Delete"></button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="hubDeletePack(\'' + escJs(p.id) + '\')" title="Delete"></button>' +
     '</div>'
   )).join('');
 }
@@ -19645,10 +19696,10 @@ function egRender(){
       '<p class="eg-card-desc">' + esc(b.desc) + '</p>' +
       '<div class="eg-chips">' + (b.subjects || []).map(s => '<span class="eg-chip">' + esc(s) + '</span>').join('') + '</div>' +
       '<div class="eg-actions">' +
-        '<button class="btn btn-primary btn-sm" onclick="egLaunchWorksheet(\'' + esc(b.id) + '\')">Worksheet</button>' +
-        '<button class="btn btn-secondary btn-sm" onclick="egLaunchRoadmap(\'' + esc(b.id) + '\')">Study Roadmap</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="egLaunchTutor(\'' + esc(b.id) + '\')">Ask Tutor</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="egOpenPastPapers(\'' + esc(b.id) + '\')">Past papers</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="egLaunchWorksheet(\'' + escJs(b.id) + '\')">Worksheet</button>' +
+        '<button class="btn btn-secondary btn-sm" onclick="egLaunchRoadmap(\'' + escJs(b.id) + '\')">Study Roadmap</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="egLaunchTutor(\'' + escJs(b.id) + '\')">Ask Tutor</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="egOpenPastPapers(\'' + escJs(b.id) + '\')">Past papers</button>' +
       '</div>' +
     '</article>'
   )).join('');
@@ -19833,8 +19884,8 @@ function ppbRender(){
       '<div class="efb-meta">' + esc(p.level) + '</div>' +
       '<div class="ppb-actions">' +
         '<a class="btn btn-secondary btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener">Official archive</a>' +
-        '<button class="btn btn-primary btn-sm" onclick="ppbPractice(\'' + esc(p.id) + '\')">Practise</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="ppbAnalyse(\'' + esc(p.id) + '\')">Analyse</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="ppbPractice(\'' + escJs(p.id) + '\')">Practise</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="ppbAnalyse(\'' + escJs(p.id) + '\')">Analyse</button>' +
       '</div>' +
     '</article>'
   )).join('');
@@ -20006,10 +20057,10 @@ function feynmanRenderSaved(){
   }
   host.innerHTML = rows.map(r => (
     '<div class="efb-saved-card">' +
-      '<button onclick="feynmanOpen(\'' + esc(r.id) + '\')"><b>' + esc(r.topic || 'Untitled') + '</b><small>' +
+      '<button onclick="feynmanOpen(\'' + escJs(r.id) + '\')"><b>' + esc(r.topic || 'Untitled') + '</b><small>' +
       esc(String(r.overall ?? 0) + '/100 · ' + new Date(r.savedAt || Date.now()).toLocaleDateString()) +
       '</small></button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="feynmanDelete(\'' + esc(r.id) + '\')"></button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="feynmanDelete(\'' + escJs(r.id) + '\')"></button>' +
     '</div>'
   )).join('');
 }
@@ -20287,6 +20338,20 @@ function qfSaveVoice(sel){
   if(!sel || !sel.value) return;
   try { localStorage.setItem(QF_VOICE_KEY, sel.value); } catch {}
   toast('Voice saved');
+}
+
+function qfPreviewVoice(){
+  qfStopSpeech();
+  const sel = document.getElementById('settings-voice-select');
+  const voice = (sel && sel.value) ? sel.value : qfEffectiveVoice();
+  if(!voice || !voice.startsWith('pocket:')){
+    toast('No Pocket TTS voice is available — start it with ./run.sh and try again.', 'warn');
+    return;
+  }
+  const voiceId = voice.slice(7);
+  const meta = (qfServerVoices || []).find(v => v.id === voiceId);
+  const label = (meta && meta.name) ? meta.name : voiceId;
+  qfSpeakText('Hi! This is ' + label + ', a preview of my voice in QuizForge.', {voice: voice});
 }
 
 function qfRefreshVoices(){
@@ -20942,7 +21007,7 @@ function moRenderGrade(i, d){
 /* ═══════════════════════════════════════════════════════
    PHASE 4 — FORMULA SHEET MAKER
 ═══════════════════════════════════════════════════════ */
-function fsLoad(){}
+function formulaLoad(){}
 
 async function fsGenerate(){
   const topic = ((document.getElementById('fs-topic') || {}).value || '').trim();
@@ -21396,6 +21461,11 @@ function qfTutorialStep(delta){
   qfTutorialRender(true);
 }
 
+function qfTutorialNext(){
+  if(qfTutIndex >= QF_TUTORIAL_STEPS.length - 1){ qfTutorialClose(); return; }
+  qfTutorialStep(1);
+}
+
 function qfTutorialRender(animate){
   const step = QF_TUTORIAL_STEPS[qfTutIndex] || QF_TUTORIAL_STEPS[0];
   const total = QF_TUTORIAL_STEPS.length;
@@ -21450,3 +21520,144 @@ function qfTutorialMaybeAuto(){
 
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(qfTutorialMaybeAuto, 500));
 else setTimeout(qfTutorialMaybeAuto, 500);
+
+/* ═══════════════════════════════════════════════════════
+   MOTION LAYER 3 — kinetic hero orbs, 3D preview tilt,
+   page-change sweep, button ripples, answer confetti,
+   scroll progress bar. Respects prefers-reduced-motion.
+═══════════════════════════════════════════════════════ */
+(function qfMotionLayer3(){
+  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function ready(fn){
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', fn, {once:true});
+    else fn();
+  }
+
+  /* ── Scroll progress bar ── */
+  const bar = document.createElement('div');
+  bar.id = 'qf-scroll-prog';
+  bar.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(bar);
+  let barTick = false;
+  function paintBar(){
+    barTick = false;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    bar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+  }
+  window.addEventListener('scroll', function(){
+    if(!barTick){ barTick = true; requestAnimationFrame(paintBar); }
+  }, {passive:true});
+  window.addEventListener('resize', paintBar, {passive:true});
+  paintBar();
+
+  /* ── Page-change gradient sweep ── */
+  window.qfOnNav = function(){
+    paintBar();
+    if(reduce) return;
+    const old = document.querySelector('.qf-sweep');
+    if(old) old.remove();
+    const sw = document.createElement('div');
+    sw.className = 'qf-sweep';
+    sw.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(sw);
+    setTimeout(function(){ sw.remove(); }, 750);
+  };
+
+  /* ── Hero floating orbs + 3D preview tilt ── */
+  ready(function(){
+    const hero = document.querySelector('.lp-hero');
+    if(!hero || reduce) return;
+    for(let i = 0; i < 7; i++){
+      const orb = document.createElement('span');
+      orb.className = 'lp-orb';
+      orb.setAttribute('aria-hidden', 'true');
+      const size = 6 + Math.random() * 14;
+      orb.style.width = orb.style.height = size.toFixed(1) + 'px';
+      orb.style.left = (6 + Math.random() * 88).toFixed(1) + '%';
+      orb.style.top = (8 + Math.random() * 84).toFixed(1) + '%';
+      orb.style.setProperty('--dur', (5 + Math.random() * 6).toFixed(2) + 's');
+      orb.style.setProperty('--delay', (-Math.random() * 6).toFixed(2) + 's');
+      hero.appendChild(orb);
+    }
+    const preview = hero.querySelector('.lp-preview');
+    if(preview && window.matchMedia && window.matchMedia('(pointer:fine)').matches){
+      let raf = null;
+      hero.addEventListener('pointermove', function(e){
+        if(e.pointerType && e.pointerType !== 'mouse') return;
+        if(raf) return;
+        raf = requestAnimationFrame(function(){
+          raf = null;
+          const r = hero.getBoundingClientRect();
+          if(!r.width || !r.height) return;
+          const x = (e.clientX - r.left) / r.width - .5;
+          const y = (e.clientY - r.top) / r.height - .5;
+          preview.style.transform = 'rotateY(' + (x * 10).toFixed(2) + 'deg) rotateX(' + (-y * 8).toFixed(2) + 'deg)';
+        });
+      }, {passive:true});
+      hero.addEventListener('pointerleave', function(){ preview.style.transform = ''; });
+    }
+  });
+
+  /* ── Button click ripple ── */
+  document.addEventListener('pointerdown', function(e){
+    if(reduce) return;
+    const btn = e.target && e.target.closest ? e.target.closest('.btn') : null;
+    if(!btn) return;
+    const r = btn.getBoundingClientRect();
+    const size = Math.max(r.width, r.height);
+    const rip = document.createElement('span');
+    rip.className = 'qf-ripple';
+    rip.style.width = rip.style.height = size + 'px';
+    rip.style.left = (e.clientX - r.left - size / 2) + 'px';
+    rip.style.top = (e.clientY - r.top - size / 2) + 'px';
+    btn.appendChild(rip);
+    setTimeout(function(){ rip.remove(); }, 700);
+  }, {passive:true});
+
+  /* ── Correct-answer confetti + ring ── */
+  const CONFETTI_COLORS = ['#C6FF3D','#8dffcf','#f1ffd0','#ffd76a','#7ad7ff','#ff94c2'];
+  window.qfCelebrate = function(x, y){
+    if(reduce) return;
+    const host = document.createElement('div');
+    host.className = 'qf-confetti';
+    host.setAttribute('aria-hidden', 'true');
+    host.style.left = x + 'px';
+    host.style.top = y + 'px';
+    const n = 26;
+    for(let i = 0; i < n; i++){
+      const p = document.createElement('i');
+      const ang = (Math.PI * 2 * i / n) + Math.random() * 0.5;
+      const dist = 55 + Math.random() * 115;
+      p.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      p.style.setProperty('--dy', (Math.sin(ang) * dist - 28 + Math.random() * 36).toFixed(1) + 'px');
+      p.style.setProperty('--rot', (Math.random() * 720 - 360).toFixed(0) + 'deg');
+      p.style.setProperty('--clr', CONFETTI_COLORS[i % CONFETTI_COLORS.length]);
+      p.style.setProperty('--w', (5 + Math.random() * 5).toFixed(1) + 'px');
+      p.style.setProperty('--h', (7 + Math.random() * 7).toFixed(1) + 'px');
+      p.style.setProperty('--dur', (0.7 + Math.random() * 0.45).toFixed(2) + 's');
+      p.style.animationDelay = (Math.random() * 0.08).toFixed(2) + 's';
+      host.appendChild(p);
+    }
+    document.body.appendChild(host);
+    const ring = document.createElement('span');
+    ring.className = 'qf-celebrate-ring';
+    const d = 46;
+    ring.style.width = ring.style.height = d + 'px';
+    ring.style.left = (x - d / 2) + 'px';
+    ring.style.top = (y - d / 2) + 'px';
+    document.body.appendChild(ring);
+    setTimeout(function(){ host.remove(); ring.remove(); }, 1300);
+  };
+  const ANSWER_SEL = '.opt-btn,.speed-opt,.train-option,.ol-opt,.live-option,.lp-quiz-opt,.demo-opt';
+  document.addEventListener('click', function(e){
+    if(reduce) return;
+    const opt = e.target && e.target.closest ? e.target.closest(ANSWER_SEL) : null;
+    if(!opt) return;
+    setTimeout(function(){
+      if(!opt.isConnected || !opt.classList.contains('correct')) return;
+      const r = opt.getBoundingClientRect();
+      window.qfCelebrate(r.left + r.width / 2, r.top + Math.min(r.height / 2, 26));
+    }, 70);
+  }, {passive:true});
+})();

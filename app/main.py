@@ -8,7 +8,6 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -134,19 +133,85 @@ MAX_BODY_SIZE = 10 * 1024 * 1024
 UPLOAD_MAX_BODY_SIZE = 25 * 1024 * 1024
 
 
-@app.middleware("http")
-async def limit_body_size(request: Request, call_next):
-    content_length = request.headers.get("content-length")
-    if content_length:
-        length = int(content_length)
-        is_upload = (request.url.path.startswith("/api/v1/ai/upload") or request.url.path.startswith("/api/v1/media") or request.url.path.startswith("/api/v1/stt/"))
+class BodySizeLimitMiddleware:
+    """Cap request bodies for both Content-Length and chunked transfers."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        is_upload = (
+            path.startswith("/api/v1/ai/upload")
+            or path.startswith("/api/v1/media")
+            or path.startswith("/api/v1/stt/")
+        )
         max_size = UPLOAD_MAX_BODY_SIZE if is_upload else MAX_BODY_SIZE
-        if length > max_size:
-            return JSONResponse(
-                {"detail": f"Request body too large. Maximum {max_size // (1024*1024)}MB"},
-                status_code=413,
-            )
-    return await call_next(request)
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        content_length = headers.get("content-length")
+        if content_length is not None:
+            try:
+                length = int(content_length)
+                if length < 0:
+                    raise ValueError
+            except ValueError:
+                response = JSONResponse({"detail": "Invalid Content-Length header"}, status_code=400)
+                await response(scope, receive, send)
+                return
+            if length > max_size:
+                response = JSONResponse(
+                    {"detail": f"Request body too large. Maximum {max_size // (1024*1024)}MB"},
+                    status_code=413,
+                )
+                await response(scope, receive, send)
+                return
+
+        if content_length is None:
+            # Chunked/streamed request: buffer up to the cap before handing it
+            # to the app so a missing Content-Length cannot bypass the limit.
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                message = await receive()
+                if message.get("type") == "http.disconnect":
+                    break
+                if message.get("type") != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                total += len(chunk)
+                if total > max_size:
+                    response = JSONResponse(
+                        {"detail": f"Request body too large. Maximum {max_size // (1024*1024)}MB"},
+                        status_code=413,
+                    )
+                    await response(scope, receive, send)
+                    return
+                chunks.append(chunk)
+                if not message.get("more_body", False):
+                    break
+            body = b"".join(chunks)
+            sent = False
+
+            async def replay_receive():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            await self.app(scope, replay_receive, send)
+            return
+
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(BodySizeLimitMiddleware)
 
 
 @app.middleware("http")
@@ -182,7 +247,7 @@ async def csrf_protection(request: Request, call_next):
     
     # Exempt paths starting with these prefixes
     # (auth endpoints run pre-session so CSRF can't apply; /health is at root)
-    exempt_prefixes = ("/api/v1/auth/", "/api/v1/public/", "/health")
+    exempt_prefixes = ("/api/v1/public/", "/health")
     if any(request.url.path.startswith(p) for p in exempt_prefixes):
         return await call_next(request)
     
@@ -228,8 +293,16 @@ async def csrf_protection(request: Request, call_next):
                 if session is not None:
                     csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
                     csrf_cookie = request.cookies.get("qf_csrf")
-                    provided_csrf = csrf_header or csrf_cookie
-                    if not provided_csrf or not hmac.compare_digest(provided_csrf, session.csrf_token):
+                    if not csrf_header or not csrf_cookie:
+                        return JSONResponse(
+                            {"detail": "Invalid CSRF token"},
+                            status_code=403,
+                        )
+                    header_bytes = csrf_header.encode("utf-8")
+                    if not (
+                        hmac.compare_digest(header_bytes, session.csrf_token.encode("utf-8"))
+                        and hmac.compare_digest(header_bytes, csrf_cookie.encode("utf-8"))
+                    ):
                         return JSONResponse(
                             {"detail": "Invalid CSRF token"},
                             status_code=403,
@@ -248,6 +321,9 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
     # CSP in all environments (dev uses 'unsafe-eval' for inline scripts)
+    # TODO(security hardening): inline event handlers throughout app.js require
+    # 'unsafe-inline' here; move handlers to delegated listeners so CSP can use
+    # nonces/hashes and drop 'unsafe-inline'.
     csp = (
         "default-src 'self'; "
         "img-src 'self' data: https:; "
@@ -275,11 +351,14 @@ def health():
     except Exception:
         db_status = "error"
     
-    return {
-        "status": "ok" if db_status == "ok" else "degraded",
-        "version": __version__,
-        "database": db_status,
-    }
+    return JSONResponse(
+        {
+            "status": "ok" if db_status == "ok" else "degraded",
+            "version": __version__,
+            "database": db_status,
+        },
+        status_code=200 if db_status == "ok" else 503,
+    )
 
 
 def _render_index(
