@@ -3473,7 +3473,7 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
   40%{transform:translate3d(-10%,7%,0) scale(.93)}
   75%{transform:translate3d(6%,-5%,0) scale(1.12)}
 }
-@keyframes logoShift{to{background-position:220% center}}
+@keyframes logoShift{from{background-position:0% center}to{background-position:100% center}}
 @keyframes btnShine{
   0%{transform:translateX(-180%) skewX(-20deg)}
   55%,100%{transform:translateX(360%) skewX(-20deg)}
@@ -3508,14 +3508,14 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
   from{opacity:0;transform:translateY(18px) scale(.93)}
   to{opacity:1;transform:translateY(0) scale(1)}
 }
-@keyframes progressShine{to{background-position:220% center}}
+@keyframes progressShine{from{background-position:0% center}to{background-position:100% center}}
 @keyframes glowPulse{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:.85;transform:scale(1.08)}}
 @keyframes gradientPan{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 
 /* ── Animated brand mark ── */
 .logo{
   background:linear-gradient(110deg,var(--gold) 0%,#eaffb5 28%,var(--gold2) 52%,#8dffcf 74%,var(--gold) 100%);
-  background-size:220% auto;-webkit-background-clip:text;background-clip:text;
+  background-size:220% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   animation:logoShift 8s linear infinite;
 }
 
@@ -3652,7 +3652,7 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
    page sweep, button ripple, answer confetti, scroll progress.
    Every effect is disabled for prefers-reduced-motion.
 ═══════════════════════════════════════════════════════════════ */
-@keyframes titleSheen{0%{background-position:200% center}100%{background-position:-200% center}}
+@keyframes titleSheen{from{background-position:0% center}to{background-position:100% center}}
 @keyframes orbFloat{
   0%,100%{transform:translate3d(0,0,0) scale(1)}
   33%{transform:translate3d(8px,-18px,0) scale(1.08)}
@@ -3683,16 +3683,16 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
 /* Kinetic gradient hero heading */
 .lp-hero-title{
   background:linear-gradient(110deg,var(--text) 0%,var(--text) 34%,#eaffb5 46%,var(--gold) 50%,#8dffcf 54%,var(--text) 66%,var(--text) 100%);
-  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
   animation:titleSheen 9s linear infinite;
 }
 [data-theme=light] .lp-hero-title{
   background:linear-gradient(110deg,var(--text) 0%,var(--text) 36%,#5c7a00 48%,#2a7a5a 52%,var(--text) 64%,var(--text) 100%);
-  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  background-size:260% auto;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
 }
 .lp-mark{
   background:linear-gradient(120deg,var(--gold),#8dffcf,var(--gold));background-size:220% auto;
-  -webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
   animation:lpFloat 5s ease-in-out infinite,logoShift 5s linear infinite;
   filter:drop-shadow(0 0 22px rgba(198,255,61,.28));
 }

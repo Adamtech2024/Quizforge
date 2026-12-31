@@ -70,7 +70,7 @@ def test_motion_layer_is_loaded_and_respects_reduced_motion():
     css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     html = (ROOT / "website" / "templates" / "index.html").read_text()
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
-    assert '/static/css/app.css?v=29' in html
+    assert '/static/css/app.css?v=30' in html
     assert '/static/js/app.js?v=35' in html
     for name in (
         "auroraDrift", "btnShine", "cardIn", "correctPop", "wrongShake",

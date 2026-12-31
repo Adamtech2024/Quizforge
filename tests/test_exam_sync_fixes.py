@@ -57,4 +57,4 @@ def test_cloud_sync_covers_streak_and_all_local_state():
     assert "activity,progress,likes,kv" in js
     template = (ROOT / "website" / "templates" / "index.html").read_text()
     assert '/static/js/app.js?v=35' in template
-    assert '/static/css/app.css?v=29' in template
+    assert '/static/css/app.css?v=30' in template

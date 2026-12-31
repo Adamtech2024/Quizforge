@@ -152,7 +152,7 @@ def test_i18n_catalogue_covers_requested_languages():
 
 def test_phase5_frontend_cache_bump_and_scripts():
     html = (ROOT / "website" / "templates" / "index.html").read_text()
-    assert '/static/css/app.css?v=29' in html
+    assert '/static/css/app.css?v=30' in html
     assert '/static/js/app.js?v=35' in html
     assert '/static/js/i18n.js?v=3' in html
 
