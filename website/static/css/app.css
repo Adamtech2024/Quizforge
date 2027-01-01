@@ -3844,3 +3844,22 @@ html[dir=rtl] .tut-in{animation-name:tutStepInRtl}
   .plan-chip:nth-child(n+2){display:none}
   .plan-form-row{grid-template-columns:1fr}
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   SOLID BUTTON FALLBACKS
+   The 2D pass removes all background-images (background-image:none
+   !important), so controls that relied on a gradient alone lost their
+   fill while keeping dark ink text — invisible on dark backgrounds.
+   Give those controls a solid lime fill in both themes.
+═══════════════════════════════════════════════════════════════ */
+.gen-btn,.next-btn{background:var(--lime);color:var(--lime-ink);border:1px solid var(--lime)}
+.gen-btn:hover,.next-btn:hover{background:var(--lime);color:var(--lime-ink);opacity:.9}
+.gen-btn:disabled{background:var(--lime);color:var(--lime-ink);opacity:.45}
+.pill.active{background:var(--lime);color:var(--lime-ink);border-color:var(--lime)}
+.avatar,.avatar-lg{background:var(--lime);color:var(--lime-ink)}
+.aca-mod-num{background:var(--lime);color:var(--lime-ink)}
+.crs-check input:checked + span{background:var(--lime);border-color:var(--lime);color:var(--lime-ink)}
+.trw-tone.active{background:var(--lime);color:var(--lime-ink);border-color:var(--lime)}
+.dly-cell.l4{background:var(--lime)}
+.donate-card{background:rgba(198,255,61,.07)}
+.pres-stage,.sr-stage{background:var(--bg2)}

@@ -70,7 +70,7 @@ def test_motion_layer_is_loaded_and_respects_reduced_motion():
     css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
     html = (ROOT / "website" / "templates" / "index.html").read_text()
     js = (ROOT / "website" / "static" / "js" / "app.js").read_text()
-    assert '/static/css/app.css?v=33' in html
+    assert '/static/css/app.css?v=34' in html
     assert '/static/js/app.js?v=36' in html
     for name in (
         "auroraDrift", "btnShine", "cardIn", "correctPop", "wrongShake",
@@ -172,3 +172,14 @@ def test_study_planner_calendar_is_wired_up():
     assert "qf3_study_plan" in js
     assert ".plan-grid" in css and ".plan-day" in css and ".plan-chip.test" in css
     assert "plan-stats" in css
+
+
+def test_gradient_buttons_have_solid_fallbacks():
+    """2D pass strips background-images; gradient-only buttons must keep a solid fill."""
+    css = (ROOT / "website" / "static" / "css" / "app.css").read_text()
+    assert "SOLID BUTTON FALLBACKS" in css
+    assert ".gen-btn,.next-btn{background:var(--lime);color:var(--lime-ink);border:1px solid var(--lime)}" in css
+    for sel in (".pill.active{background:var(--lime)", ".avatar,.avatar-lg{background:var(--lime)",
+                ".aca-mod-num{background:var(--lime)", ".trw-tone.active{background:var(--lime)"):
+        assert sel in css
+    assert ".gen-btn,.next-btn{background:var(--lime)" in css

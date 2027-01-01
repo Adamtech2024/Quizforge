@@ -102,6 +102,6 @@ def test_frontend_play_and_ui_fixes():
 
     # Cache-busted tools.js + PWA cache version so HOT Learn Anything appears.
     assert '/static/js/core/tools.js?v=34' in html
-    assert '/static/css/app.css?v=33' in html and '/static/js/app.js?v=36' in html
+    assert '/static/css/app.css?v=34' in html and '/static/js/app.js?v=36' in html
     assert "quizforge-pwa-v3.2.0" in sw
     assert 'slug: "learn-anything"' in (ROOT / "website" / "static" / "js" / "core" / "tools.js").read_text()
